@@ -1,20 +1,33 @@
 <script setup lang="ts">
 import clientDefaults from '../../data/client-defaults.resource'
-import { cloneData } from '../../calc/dataClone'
-const components_profile_CreditsPane_config_clientDefaults = clientDefaults.modules.components_profile_CreditsPane
+import { t } from '../../ui/i18n'
 
+const calculatorNotes = {
+  label: '计算器更新说明',
+  href: 'https://miaomiao-sleep.pages.dev/updates?version=3.8.0#pokemon',
+}
 
-const SOURCES = ((cloneData(components_profile_CreditsPane_config_clientDefaults["SOURCES"]) as unknown as readonly [{readonly "name":"金属佬";readonly "note":"感谢金属佬对宝宝效率 tab 和各个岛屿保底睡姿的校对。";readonly "links":readonly []},{readonly "name":"RaenonX";readonly "note":"资料与研究来源：RaenonX Pokémon Sleep 攻略及其研究团队。引用图鉴、树果与食材能量、食谱、主副技能、十项全能、性格、经验、活力、睡姿与地图资料，以及 DPR 和睡姿抽选规则；道具分类、进化道具获取途径与活动资料亦参考该站。食材率与技能率原始研究来自 RP Model。";readonly "links":readonly [{readonly "label":"来源署名说明";readonly "href":"https://pks.raenonx.cc/zh/docs/view/site/credits"},{readonly "label":"资料站";readonly "href":"https://pks.raenonx.cc/zh"},{readonly "label":"图鉴";readonly "href":"https://pks.raenonx.cc/zh/pokedex"},{readonly "label":"树果";readonly "href":"https://pks.raenonx.cc/zh/berry/info"},{readonly "label":"食材";readonly "href":"https://pks.raenonx.cc/zh/ingredient/info"},{readonly "label":"食谱";readonly "href":"https://pks.raenonx.cc/zh/meal"},{readonly "label":"主技能";readonly "href":"https://pks.raenonx.cc/zh/mainskill/info"},{readonly "label":"副技能";readonly "href":"https://pks.raenonx.cc/zh/stats/subskill"},{readonly "label":"副技能抽选概率（研究推定）";readonly "href":"https://pks.raenonx.cc/zh/docs/view/mechanics/subskill-probability"},{readonly "label":"十项全能";readonly "href":"https://pks.raenonx.cc/zh/mainskill/info/34"},{readonly "label":"进化道具来源";readonly "href":"https://pks.raenonx.cc/zh/item/source/21"},{readonly "label":"三周年活动资料";readonly "href":"https://pks.raenonx.cc/zh/event/list/3rdAnniv"},{readonly "label":"性格";readonly "href":"https://pks.raenonx.cc/zh/stats/nature"},{readonly "label":"经验";readonly "href":"https://pks.raenonx.cc/zh/xp"},{readonly "label":"活力";readonly "href":"https://pks.raenonx.cc/zh/energy"},{readonly "label":"睡姿名称";readonly "href":"https://pks.raenonx.cc/zh/sleepdex/lookup"},{readonly "label":"各地图睡姿";readonly "href":"https://pks.raenonx.cc/zh/map"},{readonly "label":"睡意之力说明";readonly "href":"https://pks.raenonx.cc/zh/docs/view/help/sleep-styles"},{readonly "label":"公式备忘";readonly "href":"https://hackmd.io/@raenonx-pokemon-sleep/ByCr_TEebx"}]},{readonly "name":"日文 Wiki";readonly "note":"副技能、养成经验、活力与持有数、薰香和哨子规则，以及末位与耗尽保底排序、跨睡眠类型抽选等机制参考。普通出现率尚未完全确定；哨子产物在取整边界附近可能与实测存在少量差异。";readonly "links":readonly [{readonly "label":"睡姿出现场景与保底";readonly "href":"https://wikiwiki.jp/poke_sleep/睡眠リサーチ/ねむけパワー/寝顔出現の法則"},{readonly "label":"EX 营地效果与研究";readonly "href":"https://wikiwiki.jp/poke_sleep/リサーチフィールド/EXモード"},{readonly "label":"跨睡眠类型验证";readonly "href":"https://wikiwiki.jp/poke_sleep/検証/他の睡眠タイプのポケモンの出現確率"},{readonly "label":"睡姿图鉴";readonly "href":"https://wikiwiki.jp/poke_sleep/寝顔図鑑"},{readonly "label":"副技能";readonly "href":"https://wikiwiki.jp/poke_sleep/サブスキル"},{readonly "label":"等级与经验";readonly "href":"https://wikiwiki.jp/poke_sleep/育成/レベル"},{readonly "label":"活力";readonly "href":"https://wikiwiki.jp/poke_sleep/げんき"},{readonly "label":"持有上限";readonly "href":"https://wikiwiki.jp/poke_sleep/最大所持数"},{readonly "label":"薰香";readonly "href":"https://wikiwiki.jp/poke_sleep/どうぐ/おこう"},{readonly "label":"哨子规则与 EX 加成";readonly "href":"https://wikiwiki.jp/poke_sleep/どうぐ/おてつだいホイッスル"}]},{readonly "name":"PokeSleepCalc";readonly "note":"帮忙间隔、持有上限、遇见只数与实现参考。经该站整理的食材率、技能率，原始来源为 RaenonX / RP Model。";readonly "links":readonly [{readonly "label":"睡眠计算";readonly "href":"https://sdrice.name/pokesleepcalc/zh/sleepcalc"},{readonly "label":"抽取实现";readonly "href":"https://github.com/bennyhe/pokeSleepCalc"}]},{readonly "name":"喵喵";readonly "note":"捕捉刷糖和糖果增强的规划对照。";readonly "links":readonly [{readonly "label":"数据汇";readonly "href":"https://miaomiao-sleep.pages.dev/?version=3.8.2"},{readonly "label":"捕捉刷糖";readonly "href":"https://miaomiao-sleep.pages.dev/catch-planner"},{readonly "label":"糖果增强";readonly "href":"https://miaomiao-sleep.pages.dev/candy-planner"}]},{readonly "name":"PokéSleep Super Wiki";readonly "note":"进化道具的常驻兑换处资料参考。";readonly "links":readonly [{readonly "label":"常驻兑换处";readonly "href":"https://wiki.pokesleep.com/zht/shop"}]},{readonly "name":"なまけもの的实测记录";readonly "note":"帮手哨子产物与取整方式的实测参考。";readonly "links":readonly [{readonly "label":"吹哨产物实测";readonly "href":"https://namakemono289.hatenablog.com/entry/2025/12/23/011054"}]},{readonly "name":"官方";readonly "note":"游戏版本更新、机制调整与活动规则的优先参考，包括等级与糖果经验、技能种子、午睡岛及三周年彩庆花活动。资料存在冲突时，按官方公告、RaenonX、Wiki 的顺序采用。";readonly "links":readonly [{readonly "label":"游戏公告";readonly "href":"https://www.pokemonsleep.net/zh/news/"},{readonly "label":"友情徽章与金色副技能规则";readonly "href":"https://www.pokemonsleep.net/zh/news/323537323733323635393039363631363937/"},{readonly "label":"小卡比兽的午睡岛";readonly "href":"https://www.pokemonsleep.net/zh/news/343231333934393334303030353137313236/"},{readonly "label":"官方三周年活动说明";readonly "href":"https://www.pokemonsleep.net/news/343138353434383532363837333838363733/"}]}]))
-
+const SOURCES = [
+  ...clientDefaults.modules.components_profile_CreditsPane.SOURCES.map(source =>
+    source.name === '喵喵'
+      ? {
+          ...source,
+          note: '捕捉刷糖和糖果增强的规划对照，并参考其活动兑换计算器。',
+          links: [...source.links, calculatorNotes],
+        }
+      : source
+  ),
+  { name: 'bigchi', note: '感谢 bigchi 提供面板概率计算器。', links: [] },
+]
 </script>
 <template>
     <article class="card stack">
       <h3>数据来源与致谢</h3>
       <section v-for="source in SOURCES" :key="source.name" class="source-block">
         <strong>{{ source.name }}</strong>
-        <p class="muted">{{ source.note }}</p>
+        <p class="muted">{{ t(source.note) }}</p>
         <p class="source-links">
-          <a v-for="link in source.links" :key="link.href" :href="link.href" target="_blank" rel="noopener noreferrer">{{ link.label }}</a>
+          <a v-for="link in source.links" :key="link.href" :href="link.href" target="_blank" rel="noopener noreferrer">{{ t(link.label) }}</a>
         </p>
       </section>
     </article>

@@ -2,7 +2,7 @@
 import { t as translateUi, language, t } from '../../../core/src/ui/i18n'
 import GuideTour from '../generated/components/shared/GuideTour.vue'
 import { computed, onMounted, shallowRef, watch } from 'vue'
-import Taro, { useDidShow } from '@tarojs/taro'
+import Taro, { useDidHide, useDidShow } from '@tarojs/taro'
 import { taskNavigationLocked } from '../../../core/src/composables/taskNavigationLock'
 import { hydrate } from '../platform/hydrate'
 import { isPrivateSharePage, isSinglePageMode } from '../platform/share'
@@ -10,7 +10,7 @@ import { usePageTab } from '../../../core/src/composables/usePageTab'
 import { activatePage, providePageRoute, route } from '../platform/router'
 import { useAppearanceStore } from '../../../core/src/stores/appearance'
 import { luminance } from '../../../core/src/ui/appearance'
-import { useViewport } from '../platform/viewport'
+import { releaseViewportKeyboard, useViewport } from '../platform/viewport'
 import { viewportVariables } from '../../../core/src/ui/responsive'
 const props = defineProps<{ page: string }>()
 const pageRoute = providePageRoute(props.page)
@@ -54,6 +54,7 @@ function active() {
 async function load() { try { await hydrate(); applyLanguage(); ready.value = true; error.value = '' } catch (cause) { error.value = cause instanceof Error ? cause.message : '本机数据无法加载，请重试' } }
 onMounted(() => { active(); void load(); refreshShareMode() })
 useDidShow(() => { active(); applyBars(); applyLanguage(); refreshShareMode() })
+useDidHide(releaseViewportKeyboard)
 </script>
 <template>
   <view class="appearance-root" :class="{ 'dex-page-shell': page === 'pokemon' && pokemonTab === 'dex', 'fixed-tabs-shell': page === 'plan' || page === 'data' || page === 'team' }" :style="layoutVariables">

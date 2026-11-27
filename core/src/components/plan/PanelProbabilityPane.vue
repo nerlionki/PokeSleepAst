@@ -4,6 +4,7 @@ import { NATURES, POKEDEX, SUBSKILLS, pokeById } from '../../calc/data'
 import { boxLabel } from '../../calc/boxFilter'
 import { friendTiers } from '../../calc/ingredients'
 import { SUBSKILL_GATES } from '../../calc/member'
+import { STAT_LABEL } from '../../calc/natureLabels'
 import { cloneData } from '../../calc/dataClone'
 import { calculatePanelProbability, firstRandomPanelFriendship, panelFriendshipTier, panelGoldMask, panelGoldSlotsEditable, panelIngredientSpreads, panelProbabilitySteps } from '../../calc/panelProbability'
 import { useBoxStore } from '../../stores/box'
@@ -13,6 +14,8 @@ import PokePicker from '#platform/PokePicker.vue'
 import Dialog from '#platform/Dialog.vue'
 import PanelSkillGroupFields from './PanelSkillGroupFields.vue'
 import type { PanelSkillGroup } from '../../calc/panelProbability'
+import type { NatureStat } from '../../types'
+import SubskillIcon from '../shared/SubskillIcon.vue'
 import ToggleField from '../shared/ToggleField.vue'
 import ProgressDialog from '../shared/ProgressDialog.vue'
 
@@ -30,6 +33,14 @@ const draftGroup = ref<PanelSkillGroup | null>(null)
 let calculation = 0
 const pokemon = computed(() => pokeById(store.selected))
 const plan = computed(() => store.plans[store.selected])
+const selectedGroups = computed(() => (plan.value?.groups ?? []).filter(group => group.skills.length))
+const natureBoosts = computed(() => {
+  const selected = new Set(plan.value?.natures ?? [])
+  return [...new Set(NATURES.flatMap(nature =>
+    selected.has(nature.name) && nature.up ? [nature.up as NatureStat] : []
+  ))]
+})
+const groupModeLabels = { all: '全部满足', minimum: '至少满足', exclude: '全部排除' } as const
 const spreads = computed(() => pokemon.value ? panelIngredientSpreads(pokemon.value) : [])
 const boxMembers = computed(() => box.pokemon.filter(member => available.has(member.pokeId)))
 const tiers = computed(() => friendTiers(pokemon.value?.medalGroup))
@@ -144,6 +155,19 @@ function lockedLevels(mask: number) {
     <div class="field">
       <label>{{ t('选择宝可梦') }}</label>
       <PokePicker :model-value="store.selected" :allowed-ids="pokemonIds" editor-title="面板概率" @update:model-value="choose">
+        <template v-if="selectedGroups.length || natureBoosts.length" #summary>
+          <div class="panel-summary">
+            <div v-for="(group, index) in selectedGroups" :key="index"
+              class="panel-summary-row" role="group" :aria-label="t(groupModeLabels[group.mode])">
+              <span v-if="group.mode === 'minimum'" class="muted">≥{{ group.minimum }}</span>
+              <span v-else-if="group.mode === 'exclude'" class="rose">×</span>
+              <SubskillIcon v-for="id in group.skills" :key="id" :id="id" />
+            </div>
+            <div v-if="natureBoosts.length" class="panel-summary-row sage" role="group" :aria-label="t('性格')">
+              <span v-for="stat in natureBoosts" :key="stat">↑ {{ gameText(STAT_LABEL[stat]) }}</span>
+            </div>
+          </div>
+        </template>
         <template #editor>
           <div class="stack panel-target-editor">
             <section class="stack">
@@ -252,4 +276,6 @@ function lockedLevels(mask: number) {
 .panel-result-target strong { font-size: var(--font-22); color: var(--sage); }
 .panel-choices { flex-wrap: wrap; gap: .4rem; }
 .panel-group { padding: .75rem; border: 1px solid var(--line); border-radius: .75rem; }
+.panel-summary { --subskill-icon-size: 18px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; }
+.panel-summary-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: var(--font-12); overflow-wrap: anywhere; }
 </style>

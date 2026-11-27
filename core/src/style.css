@@ -547,6 +547,10 @@ h3 {
   display: grid;
   gap: 2px;
 }
+.poke-pick.has-summary {
+  grid-template-columns: 56px minmax(0, .9fr) minmax(0, 1.1fr);
+}
+.poke-pick-summary { min-width: 0; }
 .picker-overlay {
   z-index: 30;
   align-items: stretch;
@@ -1539,8 +1543,8 @@ button.ing-token.on {
   color: var(--muted);
 }
 .sub-ico {
-  width: 28px;
-  height: 28px;
+  width: var(--subskill-icon-size, 28px);
+  height: var(--subskill-icon-size, 28px);
   display: inline-block;
   flex: 0 0 auto;
   background-color: currentColor;

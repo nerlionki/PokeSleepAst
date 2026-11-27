@@ -34,12 +34,13 @@ const scrollTarget = computed(() => {
 
 <template>
   <div>
-    <button v-if="!dialogOnly" class="poke-pick" type="button" @click="open = true">
+    <button v-if="!dialogOnly" class="poke-pick" :class="{ 'has-summary': slots.summary }" type="button" @click="open = true">
       <PokeSprite :id="current.id" :name="current.name" />
       <div class="poke-pick-txt">
         <strong>{{ props.nameOverrides?.[current.id] ?? gameText(current.name) }}</strong>
         <view class="wx-inline muted berry-name">#{{ current.id }} · <BerryIcon :name="current.berry" small />{{ gameText(current.berryType) }}</view>
       </div>
+      <view v-if="slots.summary" class="poke-pick-summary"><slot name="summary" /></view>
     </button>
     <Dialog v-if="open" variant="picker"
       :title="translateUi(editing ? (props.editorTitle ?? '编辑个体') : (props.title ?? '选择宝可梦'))"

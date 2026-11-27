@@ -44,7 +44,11 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="app-shell" :class="{ 'dex-shell': route.name === 'pokemon' && pokemonTab === 'dex', 'fixed-tabs-shell': route.name === 'plan' || route.name === 'data' || route.name === 'team' }">
+  <div class="app-shell" :class="{
+    'dex-shell': route.name === 'pokemon' && pokemonTab === 'dex',
+    'pokemon-list-shell': route.name === 'pokemon' && pokemonTab !== 'dex',
+    'fixed-tabs-shell': route.name === 'plan' || route.name === 'data' || route.name === 'team',
+  }">
     <main class="page">
       <RouterView />
     </main>
