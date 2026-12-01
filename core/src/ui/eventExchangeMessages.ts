@@ -1,5 +1,10 @@
 export const eventExchangeMessages: Record<string, Record<string, string>> = {
   "zh-TW": {
+    "每日睡眠收入": "每日睡眠收入",
+    "每日社群收入": "每日社群收入",
+    "社群研究收入": "社群研究收入",
+    "收入": "收入",
+    "支出": "支出",
     "活动兑换": "活動兌換",
     "兑换道具": "兌換道具",
     "前往兑换规划": "前往兌換規劃",
@@ -50,6 +55,11 @@ export const eventExchangeMessages: Record<string, Record<string, string>> = {
     "暂无兑换活动资料。": "暫無兌換活動資料。"
   },
   "ja": {
+    "每日睡眠收入": "1日あたりの睡眠リサーチ獲得数",
+    "每日社群收入": "1日あたりのソーシャルリサーチ獲得数",
+    "社群研究收入": "ソーシャルリサーチ獲得数",
+    "收入": "収入",
+    "支出": "支出",
     "活动兑换": "イベント交換",
     "兑换道具": "交換できるどうぐ",
     "前往兑换规划": "交換計画を開く",
@@ -100,6 +110,11 @@ export const eventExchangeMessages: Record<string, Record<string, string>> = {
     "暂无兑换活动资料。": "交換イベントのデータがありません。"
   },
   "en": {
+    "每日睡眠收入": "Daily sleep research income",
+    "每日社群收入": "Daily community research income",
+    "社群研究收入": "Research Community income",
+    "收入": "Income",
+    "支出": "Spending",
     "活动兑换": "Event Exchange",
     "兑换道具": "Exchange items",
     "前往兑换规划": "Open exchange planner",

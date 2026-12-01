@@ -91,6 +91,37 @@ export interface PixelImage {
   height: number
 }
 
+/** 横向拼图的详情页顶部有等间距的绿标题条。先切开，避免整图缩小后漏读小字。 */
+export function splitDetailCollage(image: PixelImage): PixelImage[] {
+  const { width, height, data } = image
+  if (width < height * 0.75) return [image]
+  const step = Math.max(1, Math.round(width / 900))
+  for (let y = Math.round(height * 0.01); y < height * 0.12; y += Math.max(1, Math.round(height / 220))) {
+    const starts: number[] = []
+    let start = -1
+    for (let x = 0; x <= width + step; x += step) {
+      const i = (y * width + x) * 4
+      const green = x < width && data[i + 1]! > 130 && data[i + 1]! - data[i]! > 70
+        && data[i + 1]! - data[i + 2]! > 55
+      if (green) {
+        if (start < 0) start = x
+      } else if (start >= 0) {
+        if (x - start >= height * 0.24) starts.push(start)
+        start = -1
+      }
+    }
+    if (starts.length < 2) continue
+    const column = width / starts.length
+    if (column < height * 0.32 || column > height * 0.66 || starts[0]! > column * 0.32
+      || starts.some((x, index) => Math.abs(x - starts[0]! - index * column) > column * 0.07)) continue
+    return starts.map((_, index) => {
+      const left = Math.round(index * column)
+      return crop(image, left, 0, Math.round((index + 1) * column) - left, height)
+    })
+  }
+  return [image]
+}
+
 export function crop(image: PixelImage, x: number, y: number, width: number, height: number): PixelImage {
   const left = Math.max(0, Math.floor(x))
   const top = Math.max(0, Math.floor(y))

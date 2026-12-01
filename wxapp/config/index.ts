@@ -62,6 +62,9 @@ export default defineConfig({
       htmltransform: { enable: true, config: { removeCursorStyle: false } }
     },
     webpackChain(chain) {
+      // Native assets and entrypoints use the package budget, not the web default.
+      const packageBudget = 2 * 1024 * 1024;
+      chain.performance.maxAssetSize(packageBudget).maxEntrypointSize(packageBudget);
       chain.resolve.modules.add(path.resolve(__dirname, '../node_modules'));
       chain.module
         .rule('compressed-core-data')

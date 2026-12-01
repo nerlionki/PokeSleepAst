@@ -1,5 +1,8 @@
 export const panelProbabilityMessages: Record<string, Record<string, string>> = {
   "zh-TW": {
+    "性格过滤": "性格篩選",
+    "帮速": "幫忙速度",
+    "排除{stat}↓": "排除{stat}↓",
     "锁金": "鎖金",
     "正在计算面板概率": "正在計算面板機率",
     "高级条件": "進階條件",
@@ -32,6 +35,9 @@ export const panelProbabilityMessages: Record<string, Record<string, string>> = 
     "首只特殊宝可梦的性格和副技能固定，从第二只开始计算。": "首隻特殊寶可夢的性格和副技能固定，從第二隻開始計算。"
   },
   "ja": {
+    "性格过滤": "せいかくの絞り込み",
+    "帮速": "おてつだい",
+    "排除{stat}↓": "{stat}↓を除外",
     "锁金": "金スキル確定",
     "正在计算面板概率": "個体の出現確率を計算中",
     "高级条件": "詳細条件",
@@ -64,6 +70,9 @@ export const panelProbabilityMessages: Record<string, Record<string, string>> = 
     "首只特殊宝可梦的性格和副技能固定，从第二只开始计算。": "特別なポケモンは初回のせいかくとサブスキルが固定されるため、2匹目から計算します。"
   },
   "en": {
+    "性格过滤": "Nature filter",
+    "帮速": "Speed",
+    "排除{stat}↓": "Exclude {stat}↓",
     "锁金": "Gold lock",
     "正在计算面板概率": "Calculating panel probability",
     "高级条件": "Advanced criteria",

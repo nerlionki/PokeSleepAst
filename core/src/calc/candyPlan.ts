@@ -53,8 +53,9 @@ export const CANDY_PLANNING_ACTIVITY: ActivityContext = {
 
 export function candyBoostPolicy(mode: CandyBoostId, activity?: ActivitySelection) {
   const base = CANDY_BOOSTS[mode]
-  const event = mode === 'mini' ? activityMiniCandyBoost(createActivityContext('research', activity)) : undefined
-  return { ...base, ...(event ?? {}), quota: event ? event.dailyLimit : event === null ? 0 : base.quota ?? Infinity, available: event !== null, daily: !!event }
+  if (mode !== 'mini') return { ...base, quota: base.quota ?? Infinity }
+  const event = activityMiniCandyBoost(createActivityContext('research', activity))
+  return { ...base, exp: event?.exp ?? base.exp, shards: event?.shards ?? base.shards, quota: Infinity }
 }
 
 const MAX_LEVEL = (candyPlan_config_extracted0.MAX_LEVEL as 70)
@@ -121,7 +122,6 @@ function levelGap(exp: number[], level: number): number {
 
 export function calculateCandy(row: CandyRow, mode: CandyBoostId, useOverride?: number, activity?: ActivitySelection, island = ''): CandyResult {
   const boost = candyBoostPolicy(mode, activity)
-  if (!boost.available) return { candies: 0, shards: 0, level: row.start, missing: 0, unused: 0, error: '当前活动日期未开放迷你糖果增强' }
   const poke = pokeById(row.pokeId)
   if (!poke) return { candies: 0, shards: 0, level: row.start, missing: 0, unused: 0, error: '请选择宝可梦' }
   assertActivitySupported(createActivityContext('research', activity), 'candy', 240, island)
@@ -139,8 +139,10 @@ export function calculateCandy(row: CandyRow, mode: CandyBoostId, useOverride?: 
   if (row.method === 'target' && (!Number.isInteger(row.target) || row.target < row.start || row.target > MAX_LEVEL)) {
     return { candies: 0, shards: 0, level: row.start, missing: 0, unused: 0, error: `目标等级需在 ${row.start}–${MAX_LEVEL}` }
   }
-  if (row.method === 'manual' && (!Number.isInteger(use) || use < 0 || use > (candyPlan_calculateCandy_runtimeParameters.p001 as 100000))) {
-    return { candies: 0, shards: 0, level: row.start, missing: 0, unused: 0, error: '使用糖果需为 0–100000 的整数' }
+  const useLimit = mode === 'mini' ? Infinity : candyPlan_calculateCandy_runtimeParameters.p001 as number
+  if (row.method === 'manual' && (!Number.isSafeInteger(use) || use < 0 || use > useLimit)) {
+    const error = mode === 'mini' ? '使用糖果需为非负整数' : '使用糖果需为 0–100000 的整数'
+    return { candies: 0, shards: 0, level: row.start, missing: 0, unused: 0, error }
   }
 
   let level = row.start
@@ -194,7 +196,5 @@ export function planCandy(rows: CandyRow[], stocks: Record<string, number>, mode
     over: Math.max(0, candies - quota),
     invalid: results.filter((row) => row.error).length,
     quota,
-    available: policy.available,
-    daily: policy.daily,
   }
 }

@@ -21,8 +21,3 @@ watch(() => props.resetOn, () => {
     </scroll-view>
   </view>
 </template>
-
-<style>
-.tab-content-viewport { flex: 1; height: 0; min-height: 0; min-width: 0; position: relative; }
-.tab-content-viewport > .tab-content { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
-</style>

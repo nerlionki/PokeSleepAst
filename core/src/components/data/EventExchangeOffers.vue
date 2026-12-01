@@ -45,22 +45,28 @@ function update(offer: ExchangeOffer, event: Event) {
       <button class="btn ghost" type="button" @click="emit('max')">{{ t('全部 MAX') }}</button>
     </div>
     <article v-for="group in groups" :key="group.key" class="card stack">
-      <div v-if="group.offers[0]" class="row">
+      <div v-if="!quantities && group.offers[0]" class="row">
         <FallbackImage v-if="icon(group.offers[0])" class="exchange-offer-icon" :src="icon(group.offers[0])" alt=""><template #fallback><span /></template></FallbackImage>
         <PokeSprite v-else-if="linkedPokemon(group.offers[0])" class="exchange-offer-icon" :id="linkedPokemon(group.offers[0])!.id" />
         <strong>{{ itemName(group.offers[0]) }}</strong>
       </div>
-      <div v-for="(offer, index) in group.offers" :key="offer.id ?? index" class="exchange-offer-row">
-        <div class="stack">
+      <div v-for="(offer, index) in group.offers" :key="offer.id ?? index" class="exchange-offer-row"
+        :class="{ 'exchange-offer-planning': quantities }">
+        <div class="stack exchange-offer-description">
+          <div v-if="quantities && index === 0" class="exchange-offer-item">
+            <FallbackImage v-if="icon(offer)" class="exchange-offer-icon" :src="icon(offer)" alt=""><template #fallback><span /></template></FallbackImage>
+            <PokeSprite v-else-if="linkedPokemon(offer)" class="exchange-offer-icon" :id="linkedPokemon(offer)!.id" />
+            <strong>{{ itemName(offer) }}</strong>
+          </div>
           <strong>{{ currency }} × {{ offer.cost }}</strong>
           <span class="muted">{{ t('每次兑换 {quantity} 件', { quantity: offer.quantity }) }} · {{ t('限兑 {count} 次', { count: offer.limit }) }}</span>
           <span v-if="offer.opensAt && (now === undefined || now < Date.parse(offer.opensAt))" class="muted">{{ t('{time} 开放', { time: offer.opensAt.slice(0, 16).replace('T', ' ') }) }}</span>
           <span v-else-if="offer.week > 1" class="muted">{{ t('第 {week} 周追加', { week: offer.week }) }}</span>
         </div>
         <div v-if="quantities && offer.id" class="row exchange-offer-controls">
-          <input class="exchange-offer-quantity" type="number" min="0" :max="offer.limit" step="1"
+          <div class="exchange-number-field"><input type="number" min="0" :max="offer.limit" step="1"
             :aria-label="t('{item}的计划兑换次数', { item: itemName(offer) })"
-            :value="exchangeQuantity(quantities[offer.id], offer.limit)" @input="update(offer, $event)">
+            :value="exchangeQuantity(quantities[offer.id], offer.limit)" @input="update(offer, $event)"></div>
           <button class="btn ghost" type="button" @click="emit('set', offer.id, offer.limit)">MAX</button>
         </div>
       </div>
@@ -74,5 +80,9 @@ function update(offer: ExchangeOffer, event: Event) {
 .exchange-offer-row .stack { gap: .15rem; }
 .exchange-offer-icon { width: 32px; height: 32px; object-fit: contain; }
 .exchange-offer-controls { gap: .35rem; }
-.exchange-offer-quantity { width: 5rem; }
+.exchange-offer-planning { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+.exchange-offer-description { min-width: 0; overflow-wrap: anywhere; }
+.exchange-offer-item { display: flex; align-items: center; gap: .35rem; }
+.exchange-offer-item .exchange-offer-icon { flex-shrink: 0; }
+.exchange-offer-planning .exchange-offer-controls { flex-wrap: nowrap; }
 </style>

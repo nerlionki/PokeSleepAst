@@ -28,12 +28,32 @@ const result = ref<ReturnType<typeof calculatePanelProbability> | null>(null)
 const busy = ref(false)
 const progress = ref(0)
 const failed = ref(false)
-const natureOpen = ref(false)
+const customNaturesOpen = ref(false)
 const draftGroup = ref<PanelSkillGroup | null>(null)
 let calculation = 0
 const pokemon = computed(() => pokeById(store.selected))
 const plan = computed(() => store.plans[store.selected])
 const selectedGroups = computed(() => (plan.value?.groups ?? []).filter(group => group.skills.length))
+const importedSkills = computed(() => {
+  const member = box.pokemon.find(row => row.uid === selection.value)
+  const groups = selectedGroups.value
+  if (!member || member.pokeId !== store.selected || !groups.every(group => group.mode === 'all' &&
+    group.fromSlot === group.throughSlot && group.skills.length === 1 &&
+    member.subskills?.[group.fromSlot] === group.skills[0])) return []
+  return groups.map(group => group.skills[0])
+})
+const natureStats = [
+  { stat: 'help', label: '帮速' },
+  { stat: 'ingredient', label: '食材' },
+  { stat: 'skill', label: '主技能' },
+] as const
+const allNatureNames = NATURES.map(nature => nature.name)
+const activeNatures = computed(() => new Set(plan.value?.natures ?? allNatureNames))
+const naturePresets = natureStats.map(({ stat, label }) => ({
+  label,
+  boosted: NATURES.filter(nature => nature.up === stat).map(nature => nature.name),
+  reduced: NATURES.filter(nature => nature.down === stat).map(nature => nature.name),
+}))
 const natureBoosts = computed(() => {
   const selected = new Set(plan.value?.natures ?? [])
   return [...new Set(NATURES.flatMap(nature =>
@@ -63,7 +83,7 @@ onBeforeUnmount(cancel)
 
 function choose(id: number) {
   selection.value = ''
-  natureOpen.value = false
+  customNaturesOpen.value = false
   store.choose(id)
 }
 
@@ -89,6 +109,20 @@ function toggle(list: string[], value: string) {
   const index = list.indexOf(value)
   if (index === -1) list.push(value)
   else list.splice(index, 1)
+}
+
+function selectNatures(names: string[] | null) {
+  if (plan.value) plan.value.natures = names && names.length !== allNatureNames.length ? [...names] : null
+}
+
+function excludeNatures(names: string[]) {
+  selectNatures([...activeNatures.value].filter(name => !names.includes(name)))
+}
+
+function toggleNature(name: string) {
+  const names = [...activeNatures.value]
+  toggle(names, name)
+  selectNatures(names)
 }
 
 function addGroup() {
@@ -157,12 +191,17 @@ function lockedLevels(mask: number) {
       <PokePicker :model-value="store.selected" :allowed-ids="pokemonIds" editor-title="面板概率" @update:model-value="choose">
         <template v-if="selectedGroups.length || natureBoosts.length" #summary>
           <div class="panel-summary">
-            <div v-for="(group, index) in selectedGroups" :key="index"
-              class="panel-summary-row" role="group" :aria-label="t(groupModeLabels[group.mode])">
-              <span v-if="group.mode === 'minimum'" class="muted">≥{{ group.minimum }}</span>
-              <span v-else-if="group.mode === 'exclude'" class="rose">×</span>
-              <SubskillIcon v-for="id in group.skills" :key="id" :id="id" />
+            <div v-if="importedSkills.length" class="panel-summary-row" role="group" :aria-label="t('副技能条件')">
+              <SubskillIcon v-for="(id, index) in importedSkills" :key="index" :id="id" />
             </div>
+            <template v-else>
+              <div v-for="(group, index) in selectedGroups" :key="index"
+                class="panel-summary-row" role="group" :aria-label="t(groupModeLabels[group.mode])">
+                <span v-if="group.mode === 'minimum'" class="muted">≥{{ group.minimum }}</span>
+                <span v-else-if="group.mode === 'exclude'" class="rose">×</span>
+                <SubskillIcon v-for="id in group.skills" :key="id" :id="id" />
+              </div>
+            </template>
             <div v-if="natureBoosts.length" class="panel-summary-row sage" role="group" :aria-label="t('性格')">
               <span v-for="stat in natureBoosts" :key="stat">↑ {{ gameText(STAT_LABEL[stat]) }}</span>
             </div>
@@ -196,14 +235,29 @@ function lockedLevels(mask: number) {
                 </template>
               </Dialog>
             </section>
-            <button type="button" class="btn ghost" :aria-expanded="natureOpen" @click="natureOpen = !natureOpen">
-              {{ t('性格') }} · {{ plan.natures === null ? t('不限制') : plan.natures.length === 1 ? gameText(plan.natures[0]) : t('高级条件') }}
-            </button>
-            <section v-if="natureOpen" class="stack">
-              <label class="row"><input :checked="plan.natures === null" type="checkbox" @change="plan.natures = plan.natures === null ? [] : null">{{ t('不限制') }}</label>
-              <div v-if="plan.natures !== null" class="row panel-choices">
-                <button v-for="nature in NATURES" :key="nature.name" type="button" class="btn" :class="{ ghost: !plan.natures.includes(nature.name) }"
-                  :aria-pressed="plan.natures.includes(nature.name)" @click="toggle(plan.natures, nature.name)">{{ gameText(nature.name) }}</button>
+            <section class="stack">
+              <div class="panel-nature-heading">
+                <strong>{{ t('性格过滤') }}</strong>
+                <span class="muted">{{ activeNatures.size }} / {{ NATURES.length }}</span>
+              </div>
+              <div class="panel-nature-presets">
+                <button type="button" class="btn" :class="{ ghost: activeNatures.size !== NATURES.length }"
+                  @click="selectNatures(null)">{{ t('全部') }}</button>
+                <button v-for="{ label, boosted } in naturePresets" :key="label" type="button" class="btn"
+                  :class="{ ghost: activeNatures.size !== boosted.length || !boosted.every(name => activeNatures.has(name)) }"
+                  @click="selectNatures(boosted)">{{ t(label) }}↑</button>
+                <button v-for="{ label, reduced } in naturePresets" :key="'exclude-' + label" type="button" class="btn"
+                  :class="{ ghost: !activeNatures.size || reduced.some(name => activeNatures.has(name)) }"
+                  @click="excludeNatures(reduced)">{{ t('排除{stat}↓', { stat: t(label) }) }}</button>
+                <button type="button" class="btn" :class="{ ghost: activeNatures.size > 0 }"
+                  @click="selectNatures([])">{{ t('清空') }}</button>
+                <button type="button" class="btn panel-nature-custom" :class="{ ghost: !customNaturesOpen }"
+                  :aria-expanded="customNaturesOpen" @click="customNaturesOpen = !customNaturesOpen">{{ t('自定义') }}</button>
+              </div>
+              <div v-if="customNaturesOpen" class="row panel-choices">
+                <button v-for="nature in NATURES" :key="nature.name" type="button" class="btn"
+                  :class="{ ghost: !activeNatures.has(nature.name) }" :aria-pressed="activeNatures.has(nature.name)"
+                  @click="toggleNature(nature.name)">{{ gameText(nature.name) }}</button>
               </div>
             </section>
           </div>
@@ -244,22 +298,15 @@ function lockedLevels(mask: number) {
         <span>{{ t('计划捕捉数量') }} · {{ plan.catches.toLocaleString() }}</span>
         <div>{{ t('至少获得一只的概率') }} <strong>{{ percent(result.cumulativeProbability) }}</strong></div>
       </div>
-      <div class="panel-grid">
-        <div>{{ t('单次符合概率') }} <strong>{{ percent(result.segments[0]!.probability) }}</strong></div>
-        <div>{{ t('平均捕捉数量') }} <strong>{{ count(result.expectedCatches) }}</strong></div>
+      <div class="panel-result-row">
+        <span>{{ t('单次符合概率') }}</span><strong>{{ percent(result.segments[0]!.probability) }}</strong>
       </div>
-      <div class="panel-grid">
-        <div>{{ t('性格') }} <strong>{{ percent(result.natureProbability) }}</strong></div>
-        <div>{{ t('食材组合') }} <strong>{{ percent(result.ingredientProbability) }}</strong></div>
-        <div>{{ t('副技能') }} <strong>{{ percent(result.segments[0]!.skills) }}</strong></div>
+      <div class="panel-result-row">
+        <span>{{ t('平均捕捉数量') }}</span><strong>{{ count(result.expectedCatches) }}</strong>
       </div>
       <strong>{{ t('达到目标概率所需捕捉数量') }}</strong>
-      <div class="row panel-choices">
-        <span v-for="item in result.milestones" :key="item.target">{{ percent(item.target) }} · <strong>{{ count(item.catches) }}</strong></span>
-      </div>
-      <strong>{{ t('友情等级与金色保底') }}</strong>
-      <div v-for="segment in result.segments" :key="segment.start" class="panel-grid">
-        <span>{{ t('友情等级 {level} 起', { level: segment.start }) }}</span><span>{{ lockedLevels(segment.goldMask) }}</span><strong>{{ percent(segment.probability) }}</strong>
+      <div v-for="item in result.milestones" :key="item.target" class="panel-result-row">
+        <span>{{ percent(item.target) }}</span><strong>{{ count(item.catches) }}</strong>
       </div>
     </section>
     <ProgressDialog :open="busy" title="正在计算面板概率" :progress="progress" cancellable @cancel="cancel" />
@@ -274,8 +321,14 @@ function lockedLevels(mask: number) {
 .ingredient-choices button { white-space: normal; min-width: 0; }
 .panel-result-target { padding: .75rem; border-radius: .75rem; background: var(--ink-2); }
 .panel-result-target strong { font-size: var(--font-22); color: var(--sage); }
+.panel-result-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem; align-items: baseline; overflow-wrap: anywhere; }
+.panel-result-row strong { text-align: right; }
 .panel-choices { flex-wrap: wrap; gap: .4rem; }
 .panel-group { padding: .75rem; border: 1px solid var(--line); border-radius: .75rem; }
 .panel-summary { --subskill-icon-size: 18px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; }
 .panel-summary-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: var(--font-12); overflow-wrap: anywhere; }
+.panel-nature-heading { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.panel-nature-presets { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.panel-nature-presets .btn { min-width: 0; min-height: 36px; margin: 0; padding: 4px; font-size: var(--font-12); overflow-wrap: anywhere; }
+.panel-nature-custom { grid-column: 1 / -1; }
 </style>

@@ -108,6 +108,7 @@ function nameWord(words: OcrWord[]): OcrWord | null {
 export function subskillId(text: string): string {
   let key = ocrFold(text)
   if (key === '书手厅') key = ocrFold('帮手奖励')
+  if (key === '常忙速度s') key = ocrFold('帮忙速度S')
   // 字库会把金色副技能末尾的「獎勵」合并识别成「厅」。
   if (key === ocrFold('睡眠EXP厅') || key === ocrFold('夢之碎片厅')) key = key.slice(0, -1) + '奖励'
   for (const [pattern, replacement] of compatibilityMaps.modules.ocrMatching.subskillCorrections) key = key.replace(new RegExp(pattern!), replacement!)
@@ -121,7 +122,8 @@ export function subskillId(text: string): string {
 }
 
 export function natureName(text: string): string {
-  const key = ocrFold(text)
+  const folded = ocrFold(text)
+  const key = folded === ocrFold('内鐵') ? ocrFold('内敛') : folded
   const aliases = compatibilityMaps.modules.ocrMatching.natureAliases as Record<string, string>
   return NATURES.find((nature) => ocrFold(nature.name) === key || ocrFold(nature.name) === ocrFold(aliases[key] ?? ''))?.name ?? ''
 }

@@ -259,6 +259,7 @@ for (const chunk of importingChunks) {
 if (asyncPaths.some(file => file !== path.join(dist, first.pack, 'images.js')))
   throw Error('Native async image paths must resolve from the root bridge');
 console.log(`Main package: ${size(main)} bytes; total: ${size(files)} bytes`);
+if (size(main) > 2 * 1024 * 1024) throw Error('Main package exceeds 2 MB');
 const labelMarker = '特选苹果咖喱';
 const i18nPack = fs.readFileSync(
   path.join(dist, 'i18n-pack', 'i18n.js'),

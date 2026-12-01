@@ -17,6 +17,7 @@
   import { RANK_ORDER, resolvedSleepdex, raeSleepStyleId, styleUnlockRequirement } from '../../calc/sleep';
   import type { IslandId } from '../../types';
   import { sleepReward } from '../../calc/sleepRewards';
+  import { SLEEPDEX_CATALOG } from '../../calc/sleepdexCatalog';
   import { usePlanStore } from '../../stores/plans';
   import { useSettingsStore } from '../../stores/settings';
   import { useActivities } from '../../composables/useActivities';
@@ -46,7 +47,7 @@
     components_plan_SleepGallery_config_clientDefaults['nameQueryInitial']
   );
   const stars = ref<number[]>([]);
-  const starOptions = [...new Set(SLEEP_STYLES.map(style => style.stars))].sort((a, b) => a - b);
+  const starOptions = [...new Set([...SLEEP_STYLES, ...SLEEPDEX_CATALOG].map(style => style.stars))].sort((a, b) => a - b);
   const view = shallowRef<'all' | 'found' | 'missing'>(
     components_plan_SleepGallery_config_clientDefaults[
       'viewInitial'
@@ -87,12 +88,16 @@
 
   const filtered = computed(() => {
     const found = foundKeys.value;
-    const rows = [
+    const mapRows = [
       ...activitySleepStyles(SLEEP_STYLES, activity.context.value),
       ...SLEEP_STYLES.filter(style => style.limited)
+    ].filter(style => islandIds.has(style.island));
+    const mappedIds = new Set(mapRows.map(raeSleepStyleId));
+    const rows = [
+      ...mapRows,
+      ...(island.value.length ? [] : SLEEPDEX_CATALOG.filter(style => !mappedIds.has(style.id)))
     ].filter(style => {
-      if (!islandIds.has(style.island)) return false;
-      if (!matchesChoice(island.value, style.island)) return false;
+      if ('island' in style && !matchesChoice(island.value, style.island)) return false;
       const poke = pokeOf.get(style.pokeId);
       if (
         nameQuery.value &&
@@ -116,17 +121,23 @@
       if (!matchesChoice(sleepType.value, style.sleepType)) return false;
       return true;
     });
-    const cards = new Map<string, { style: (typeof rows)[number]; id: number; islands: Set<string>; key: string }>();
+    const cards = new Map<string, { style: (typeof rows)[number]; mapStyle?: SleepStyleRow; id: number; islands: Set<string>; key: string }>();
     for (const style of rows) {
       const id = raeSleepStyleId(style);
       if (id == null) continue;
-      const key = island.value.length ? `${style.island}:${id}` : String(id);
+      const mapStyle = 'island' in style ? style : undefined;
+      const key = island.value.length && mapStyle ? `${mapStyle.island}:${id}` : String(id);
       const card = cards.get(key);
       if (card) {
-        card.islands.add(style.island);
-        if (card.style.limited && !style.limited) card.style = style;
+        if (mapStyle) {
+          card.islands.add(mapStyle.island);
+          if (card.mapStyle?.limited && !mapStyle.limited) {
+            card.style = mapStyle;
+            card.mapStyle = mapStyle;
+          }
+        }
       } else {
-        cards.set(key, { style, id, islands: new Set([style.island]), key });
+        cards.set(key, { style, mapStyle, id, islands: new Set(mapStyle ? [mapStyle.island] : []), key });
       }
     }
     return [...cards.values()].sort(({ style: a, id: aId }, { style: b, id: bId }) =>
@@ -384,7 +395,7 @@
     </p>
     <div class="style-wall">
       <button
-        v-for="{ style, id, islands, key } in slice"
+        v-for="{ style, mapStyle, id, islands, key } in slice"
         :key="key"
         type="button"
         class="style-card"
@@ -402,11 +413,11 @@
           {{ sleepReward(style)?.shards }} {{ translateUi('· 糖果') }}
           {{ sleepReward(style)?.candy }}</span
         >
-        <em v-if="style.limited" class="amber">{{
+        <em v-if="!mapStyle || mapStyle.limited" class="amber">{{
           translateUi('活动限定睡姿')
         }}</em>
-        <em>{{ islandNames(islands) }}</em>
-        <em v-if="island.length">{{ translateUi('解锁等级 · {rank}', { rank: unlockRankLabel(style) }) }}</em>
+        <em v-if="islands.size">{{ islandNames(islands) }}</em>
+        <em v-if="island.length && mapStyle">{{ translateUi('解锁等级 · {rank}', { rank: unlockRankLabel(mapStyle) }) }}</em>
       </button>
     </div>
     <div class="row">

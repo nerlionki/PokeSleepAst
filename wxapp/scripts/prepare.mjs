@@ -8,6 +8,15 @@ const wxRoot = path.join(root, 'wxapp');
 const core = path.join(root, 'core/src');
 const generated = path.join(wxRoot, 'src/generated');
 const require = createRequire(import.meta.url);
+const { parse: parseVue } = require('@vue/compiler-sfc');
+// These controls appear in different orders across native page entries.
+const sharedControlStyles = new Map([
+  ['components/data/RecipeCategoryTabs.vue', ''],
+  ['components/shared/PokeSprite.vue', ''],
+  ['components/shared/UiIconButton.vue', ''],
+  ['components/shared/GuideEntry.vue', ''],
+  ['components/team/MemberEditor.vue', '']
+]);
 const {
   nativeScopedStyles,
   stripWebCheckboxStyles
@@ -263,7 +272,13 @@ const src = computed(() => bundledImageUrl(\`subSkill/\${props.id}.webp\`))
   );
   if (imports.length)
     text = text.replace(/(<script setup[^>]*>)/, '$1\n' + imports.join('\n'));
-  write(dest, nativeScopedStyles(text, rel));
+  text = nativeScopedStyles(text, rel);
+  if (sharedControlStyles.has(rel)) {
+    const { styles } = parseVue(text).descriptor;
+    sharedControlStyles.set(rel, styles.map(style => style.content).join('\n'));
+    text = text.replace(/<style\b[^>]*>[\s\S]*?<\/style>/g, '');
+  }
+  write(dest, text);
 }
 // Native async modules cross package boundaries; image components cannot reference
 // another package's raw files. PNG payloads are materialized in USER_DATA_PATH.
@@ -627,6 +642,7 @@ write(
     `
 ` +
     '\npage{padding:0;box-sizing:border-box;font-size:var(--font-16);min-height:100vh;background:var(--ink);background-image:none} view,text,button,input,picker,textarea{box-sizing:border-box} .page{width:100%;min-width:0;max-width:100%;box-sizing:border-box;padding-left:16px;padding-right:16px;padding-bottom:12px} .wx-control{display:block;width:100%;max-width:100%;min-width:0;box-sizing:border-box;font-size:var(--font-16);color:var(--text)} .wx-input{height:44px;line-height:24px;padding:10px 12px} .wx-select{padding:10px 12px;min-height:44px;background:var(--ink-2);border:1px solid var(--line);border-radius:12px;overflow-wrap:anywhere} .wx-inline{display:inline-flex;align-items:center;gap:4px;min-width:0} .wx-sub-ico{background:transparent;mask-image:none;-webkit-mask-image:none} .wx-textarea{padding:10px 12px} image{display:inline-block} button{line-height:1.5;margin:0} textarea{width:100%;min-height:100px} .source-link{color:var(--sage);margin-right:12px} .wx-settings{margin-bottom:14px}\n'
+    + '\n' + [...sharedControlStyles.values()].join('\n')
 );
 console.log(
   `Prepared shared views and ${pack + 1} asset subpackages (${assets.length} images).`

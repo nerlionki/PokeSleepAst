@@ -23,6 +23,3 @@ function change(event: unknown) {
   <input @touchstart.stop @touchend.stop @touchcancel.stop v-else class="wx-control wx-input" :adjust-position="false" :cursor-spacing="12" :type="type === 'number' ? 'digit' : 'text'" :value="String(current)" :placeholder="placeholder" :disabled="disabled" @input="change"
     @focus="keyboard.focus" @blur="keyboard.blur" @keyboardheightchange="keyboard.heightChanged" />
 </template>
-<style>
-.wx-switch-control { display: inline-flex; align-items: center; flex: none; width: 52px; height: 32px; }
-</style>

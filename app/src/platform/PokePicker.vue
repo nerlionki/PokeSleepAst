@@ -33,7 +33,7 @@ const {
       <PokeSprite :id="current.id" :name="current.name" />
       <div class="poke-pick-txt">
         <strong>{{ props.nameOverrides?.[current.id] ?? gameText(current.name) }}</strong>
-        <span class="muted berry-name">#{{ current.id }} · <BerryIcon :name="current.berry" small />{{ gameText(current.berryType) }}</span>
+        <span class="muted poke-pick-meta"><span>#{{ current.id }}</span><span class="berry-name"><BerryIcon :name="current.berry" small />{{ gameText(current.berryType) }}</span></span>
       </div>
       <div v-if="slots.summary" class="poke-pick-summary"><slot name="summary" /></div>
     </button>

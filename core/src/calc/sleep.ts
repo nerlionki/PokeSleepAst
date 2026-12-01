@@ -12,6 +12,7 @@ import { isLastRollExcluded, isRaeFiller, raeSpoBudget, raeSpoCost, RAE_SPO_RATE
 import snorlaxRanks from '../data/snorlax-ranks.resource'
 import type { IslandId, SleepType } from '../types'
 import { ENCOUNTER_BANDS, ISLANDS, islandById, pokeById, SLEEP_STYLES, type SleepStyleRow } from './data'
+import { SLEEPDEX_CATALOG } from './sleepdexCatalog'
 import { boostedResearchReward, dailyResearchReward, sleepReward, type ResearchBonuses } from './sleepRewards'
 import { legacySleepStyleKey, raeSleepStyleId, resolveSleepStyleRef, type SleepStyleIdentity, type SleepStyleRef } from './sleepStyleIdentity'
 export { raeSleepStyleId, resolveSleepStyleRef } from './sleepStyleIdentity'
@@ -248,7 +249,7 @@ export { legacySleepStyleKey as styleKey }
 
 const facesByPokemon = new Map<number, Map<number, number>>()
 const knownStyles = [...SLEEP_STYLES, ...ACTIVITY_CATALOG.activities.flatMap(event => [...(event.spawns ?? []), ...(event.phases ?? []).flatMap(phase => phase.spawns ?? [])])]
-for (const style of knownStyles) {
+for (const style of [...knownStyles, ...SLEEPDEX_CATALOG]) {
   const id = raeSleepStyleId(style)
   if (id == null) continue
   const faces = facesByPokemon.get(style.pokeId) ?? new Map<number, number>()
@@ -267,7 +268,7 @@ let wallKeys: number[] | null = null
 /** 图鉴墙上会出现的睡姿，含进化型。同一条睡姿只记一次；百变怪的多个四星按睡姿 id 分开。 */
 export function wallStyleKeys(): number[] {
   if (wallKeys) return wallKeys
-  const keys = new Set<number>()
+  const keys = new Set(SLEEPDEX_CATALOG.map(style => style.id))
   for (const style of knownStyles) {
     if (!islandIds.has(style.island)) continue
     const id = raeSleepStyleId(style)

@@ -262,7 +262,7 @@ export function* panelProbabilitySteps(pokemon: PokeRow, plan: PanelCatchPlan) {
     segments, natureProbability, ingredientProbability,
     cumulativeProbability: cumulative(plan.catches),
     expectedCatches: expectedCatches(),
-    milestones: [0.5, 0.9, 0.95].map(target => ({ target, catches: catchesFor(target) })),
+    milestones: [0.5, 0.9, 0.99].map(target => ({ target, catches: catchesFor(target) })),
   }
 }
 

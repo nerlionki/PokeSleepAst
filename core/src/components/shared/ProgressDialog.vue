@@ -49,14 +49,3 @@ const { focus } = useProgressDialogFocus(open, () => props.cancellable ? cancelB
     </section>
   </ProgressDialogFrame>
 </template>
-
-<style scoped>
-.progress-panel { display: flex; flex-direction: column; width: 100%; max-width: 380px; max-height: calc(var(--visible-height, 100vh) - 40px); overflow: hidden; min-width: 0; box-sizing: border-box; text-align: center; overflow-wrap: anywhere; }
-.progress-panel > h3, .progress-panel > button { flex: none; }
-.progress-body-scroll { min-height: min(120px, 25vh); }
-.progress-track { height: 8px; background: var(--line); border-radius: 8px; overflow: hidden; }
-.progress-track > div { height: 100%; background: var(--sage); transition: width .2s; }
-.progress-spinner { width: 34px; height: 34px; justify-self: center; border: 3px solid var(--line); border-top-color: var(--sage); border-radius: 50%; animation: progress-spin .8s linear infinite; }
-@keyframes progress-spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .progress-spinner { animation: none; } .progress-track > div { transition: none; } }
-</style>

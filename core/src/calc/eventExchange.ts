@@ -1,6 +1,6 @@
 import resourceMeta from '../data/meta.resource'
 import type { ActivityAnnouncement, ActivityArchive } from '../resources/activityArchive'
-import type { ActivityExchange, ExchangeOffer } from '../resources/activityExchange'
+import type { ActivityExchange, ExchangeOffer, ExchangeReward } from '../resources/activityExchange'
 import { localActivityDate, offsetActivityDate } from './activities'
 import { bundleItem, bundlesForActivity, type EventBundle, type EventBundleCatalog } from './eventBundles'
 
@@ -14,14 +14,14 @@ export interface ExchangePlan {
   owned: number
   researchDays: number
   researchPerDay: number
-  other: number
+  communityPerDay?: number
   offers: Record<string, number>
   bundles: Record<string, number>
   rewards: Record<string, boolean>
 }
 
 export function emptyExchangePlan(): ExchangePlan {
-  return { owned: 0, researchDays: 0, researchPerDay: 0, other: 0, offers: {}, bundles: {}, rewards: {} }
+  return { owned: 0, researchDays: 0, researchPerDay: 0, communityPerDay: 0, offers: {}, bundles: {}, rewards: {} }
 }
 
 export function shopsForEvent(event?: ActivityAnnouncement): ExchangeShop[] {
@@ -121,6 +121,10 @@ export function exchangeRewards(shop: ExchangeShop, now: number) {
   return (shop.exchange.rewardGroups ?? []).filter(group => now < Date.parse(group.closesAt))
 }
 
+export function isNoCommunityGift(reward: ExchangeReward): boolean {
+  return reward.label === '无社群研究入口的限定赠礼'
+}
+
 export function exchangeResearchDays(shop: ExchangeShop, now: number): number {
   const closes = shop.exchange.researchClosesAt ?? shop.event.endsOn + 'T04:00:00'
   if (now >= Date.parse(closes)) return 0
@@ -148,9 +152,11 @@ export function calculateExchangePlan(shop: ExchangeShop, plan: ExchangePlan, ca
     bundleIncome += selected * quantity
     if (bundle.price.unit === '钻石') diamonds += selected * bundle.price.amount
   }
-  const rewardIncome = exchangeRewards(shop, now).reduce((sum, group) =>
-    sum + group.rewards.reduce((total, reward) => total + (plan.rewards[reward.id] ? reward.quantity : 0), 0), 0)
-  const research = exchangeQuantity(plan.researchDays, exchangeResearchDays(shop, now)) * exchangeQuantity(plan.researchPerDay)
-  const income = exchangeQuantity(plan.owned) + exchangeQuantity(plan.other) + research + bundleIncome + rewardIncome
-  return { income, spent: offers, remaining: income - offers, research, bundleIncome, rewardIncome, diamonds }
+  const selectedRewards = exchangeRewards(shop, now).flatMap(group => group.rewards.filter(reward => plan.rewards[reward.id]))
+  const rewardIncome = selectedRewards.reduce((sum, reward) => sum + reward.quantity, 0)
+  const days = exchangeQuantity(plan.researchDays, exchangeResearchDays(shop, now))
+  const research = days * exchangeQuantity(plan.researchPerDay)
+  const communityResearch = selectedRewards.some(isNoCommunityGift) ? 0 : days * exchangeQuantity(plan.communityPerDay)
+  const income = exchangeQuantity(plan.owned) + research + communityResearch + bundleIncome + rewardIncome
+  return { income, spent: offers, remaining: income - offers, research, communityResearch, bundleIncome, rewardIncome, diamonds }
 }

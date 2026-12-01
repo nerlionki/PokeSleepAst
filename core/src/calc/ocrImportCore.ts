@@ -1,7 +1,7 @@
 import { INGREDIENTS, pokeById } from './data'
 import { recognize, OcrInferenceError, type OcrSessions, type PixelImage } from './ocrPipeline'
 import { avatarBox, chooseSimilar, headerTextInfo, ingredientQuantityMarks, ingredientRowMarks, matchIngredientSlot, parseCard, planImports, readCarry, readMainSkill, speciesCandidates, splitCards, type OcrWord, type SpeciesEvidence } from './ocrBox'
-import { bestPortraitVariant, crop, diskCrop, ingredientIconCrop, ingredientIconOccluded, ingredientSpriteScores, matchIngredientSprite, portraitScores, resizeRgba, speciesScores, trimOpaque } from './ocrVision'
+import { bestPortraitVariant, crop, diskCrop, ingredientIconCrop, ingredientIconOccluded, ingredientSpriteScores, matchIngredientSprite, portraitScores, resizeRgba, speciesScores, splitDetailCollage, trimOpaque } from './ocrVision'
 import { ocrFold } from './text'
 import { slotDrop } from './ingredients'
 import { isAllRounder } from './specialty'
@@ -166,6 +166,8 @@ async function refineHeader(sessions: OcrSessions, image: PixelImage, words: Ocr
     - (header.name.y + header.name.height / 2)) <= header.name.height)
     .map(word => word.text.replace(/^[Ll][Vv]\.?\s*\d+\s*/, '').trim()).filter(text => {
       const after = ocrFold(text)
+      // 同框的昵称若被复读出数字前缀，合并后会把该前缀误当作等级尾数。
+      if (header.label === header.name && /^\d/.test(after) && !/^\d/.test(before)) return false
       let index = 0
       for (const char of after) if (char === before[index]) index++
       return before.length >= 2 && after.length > before.length && after.length - before.length <= 2 && index === before.length
@@ -243,25 +245,28 @@ async function importScreenshotFiles(files: Array<File | string>, existing: BoxP
   for (const file of files) {
     try {
       report('读取截图')
-      const image = await fileToImage(file)
-      report('识别文字', 0.15)
-      const words = await recognize(sessions, image, (stage, fraction) => report(stage, 0.15 + 0.5 * fraction))
-      report('匹配头像与食材', 0.65)
-      const groups = splitCards(words)
-      if (!groups.length) {
-        cards.push(null)
-        continue
-      }
-      for (const group of groups) {
-        await refineHeader(sessions, image, group)
-        const evidence = await readSpeciesEvidence(image, group)
-        const portrait = await matchPortrait(image, group, evidence)
-        if (!portrait) {
+      const panels = splitDetailCollage(await fileToImage(file))
+      for (const [index, image] of panels.entries()) {
+        const reportPanel = (stage: string, fraction: number) => report(stage, (index + fraction) / panels.length)
+        reportPanel('识别文字', 0.15)
+        const words = await recognize(sessions, image, (stage, fraction) => reportPanel(stage, 0.15 + 0.5 * fraction))
+        reportPanel('匹配头像与食材', 0.65)
+        const groups = splitCards(words)
+        if (!groups.length) {
           cards.push(null)
           continue
         }
-        const slotLines = await matchSlotLines(image, group, portrait.id, undefined, evidence)
-        cards.push(parseCard(group, { portraitId: portrait.id, shiny: portrait.shiny, slotLines, characters: new Set(sessions.dict) }))
+        for (const group of groups) {
+          await refineHeader(sessions, image, group)
+          const evidence = await readSpeciesEvidence(image, group)
+          const portrait = await matchPortrait(image, group, evidence)
+          if (!portrait) {
+            cards.push(null)
+            continue
+          }
+          const slotLines = await matchSlotLines(image, group, portrait.id, undefined, evidence)
+          cards.push(parseCard(group, { portraitId: portrait.id, shiny: portrait.shiny, slotLines, characters: new Set(sessions.dict) }))
+        }
       }
     }
     catch (error) {

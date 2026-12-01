@@ -8,6 +8,7 @@ import Taro from '@tarojs/taro'
 import { modalScrollLock } from './platform/pageScrollLock'
 import './tailwind.css'
 import './app.css'
+import './platform/shared-controls.css'
 let tabUpdate = Promise.resolve()
 function syncTaskTabBar() {
   // Serialize native calls so a fast finish cannot leave the tab bar hidden.

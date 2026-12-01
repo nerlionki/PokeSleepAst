@@ -45,8 +45,3 @@ function change(event: { detail: { value: number } }) {
     />
   </view>
 </template>
-
-<style>
-.wx-range-control { display: block; flex: 1; width: 100%; min-width: 0; padding: 0 20px; }
-.wx-range { display: block; width: 100%; min-width: 0; margin: 10px 0; }
-</style>

@@ -377,17 +377,10 @@
       <FormField v-slot="{ id }" :label="translateUi('增强窗口')"
         ><select :id="id" v-model="boost">
           <option value="none">{{ translateUi('无') }}</option>
-          <option value="mini" :disabled="!miniBoost.available">
+          <option value="mini">
             {{ translateUi(miniBoost.name) }} ×{{ miniBoost.exp }}
             {{ translateUi('经验 ×') }}{{ miniBoost.shards }}
-            {{ translateUi('梦碎')
-            }}{{
-              miniBoost.available
-                ? translateUi('（当天{arg1}颗）', {
-                    arg1: String(miniBoost.quota)
-                  })
-                : translateUi('（未开放）')
-            }}
+            {{ translateUi('梦碎') }}
           </option>
           <option value="normal">
             {{ translateUi(CANDY_BOOSTS.christmas.name) }} ×{{

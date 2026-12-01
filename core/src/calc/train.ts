@@ -1,7 +1,8 @@
 import runtimeParameters from '../data/runtime-parameters.resource'
 import ruleParameters from '../data/rule-parameters.resource'
 import extracted0 from '../data/calc-tables.resource'
-import { EVENT_PARAMETERS, activityMiniCandyBoost, activityValues, createActivityContext, type ActivitySelection } from './activities'
+import { EVENT_PARAMETERS, activityValues, createActivityContext, type ActivitySelection } from './activities'
+import { candyBoostPolicy } from './candyPlan'
 import { NEUTRAL_NATURE, pokeById } from './data'
 import type { ExpGroup, TrainingProgress } from './xp'
 import { advanceTrainingState, expTo, feedTrainingState as baseFeedTrainingState, groupMult, natureExpFactor, xpCandy } from './xp'
@@ -69,8 +70,7 @@ export function trainPlan(input: TrainInput) {
     const event = effects(day)
     return baseFeedTrainingState(progress, count, target, nature, group, (typeof boost === 'number' ? boost : boost ? EVENT_PARAMETERS.candyBoosts.christmas.exp : 1) * event.candyExpMultiplier, shards * event.candyShardMultiplier)
   }
-  const mini = input.boost === 'mini' ? activityMiniCandyBoost(activity) : undefined
-  const boostPolicy = input.boost === 'none' ? undefined : mini ?? EVENT_PARAMETERS.candyBoosts[input.boost === 'mini' ? 'mini' : 'christmas']
+  const boostPolicy = input.boost === 'none' ? undefined : candyBoostPolicy(input.boost === 'mini' ? 'mini' : 'christmas', activity)
 
   const gap = xpCandy({
     from: input.from,
@@ -88,8 +88,8 @@ export function trainPlan(input: TrainInput) {
   const dailyCandies = Math.max(0, Math.floor(input.dailyCandy))
   const boostShard = boostPolicy?.shards ?? 1
   const initial = { level: input.from, exp: expTo(input.to) * groupMult(input.group) - gap.exp }
-  const boosted = Math.min(Math.max(0, Math.floor(input.boostCandy)), usable)
-  const boostError = input.boost === 'mini' && mini === null ? '当前活动日期未开放迷你糖果增强' : mini && boosted > mini.dailyLimit ? `迷你糖果增强每天最多 ${mini.dailyLimit} 颗，请分日规划` : ''
+  const plannedBoost = Math.max(0, Math.floor(input.boostCandy))
+  const boosted = Math.min(plannedBoost, usable)
   const fedBoost = gap.error ? initial : feedTrainingState(initial, boosted, input.to, input.nature, input.group, boostPolicy?.exp ?? 1, boostShard).progress
   const fed = gap.error ? initial : feedTrainingState(fedBoost, usable - boosted, input.to, input.nature, input.group).progress
   const feedExp = fed.exp - initial.exp
@@ -135,10 +135,11 @@ export function trainPlan(input: TrainInput) {
   const napExp = input.napping ? napTotalExp(input.napDays || (Number.isFinite(days) ? days : train_trainPlan_ruleParameters.defaultAndRelaxDays), useRelax, input.earlyRetrieve, input.nature, coveredDays) : 0
   const afterNap = gap.error ? initial : advanceTrainingState(initial, napTotalExp(train_trainPlan_ruleParameters.defaultAndRelaxDays, false, false, input.nature), input.to, input.group)
   const plainFeed = gap.error ? initial : feedTrainingState(initial, usable, input.to, input.nature, input.group).progress
-  const boostedCost = gap.error ? { progress: initial, candies: 0, shards: 0 } : feedTrainingState(initial, boosted, input.to, input.nature, input.group, boostPolicy?.exp ?? 1, boostShard)
+  const costBoost = input.boost === 'mini' ? plannedBoost : boosted
+  const boostedCost = gap.error ? { progress: initial, candies: 0, shards: 0 } : feedTrainingState(initial, costBoost, input.to, input.nature, input.group, boostPolicy?.exp ?? 1, boostShard)
   const normalCost = gap.error ? { candies: 0, shards: 0 } : feedTrainingState(boostedCost.progress, Infinity, input.to, input.nature, input.group)
   return {
-    error: gap.error || boostError || ticketCountError,
+    error: gap.error || ticketCountError,
     needExp: gap.exp,
     candy: gap.error ? NaN : boostedCost.candies + normalCost.candies,
     shards: gap.error ? NaN : boostedCost.shards + normalCost.shards,

@@ -104,7 +104,7 @@ function setStock(pokeId: number, value: number) {
 }
 function statusOf(index: number) {
   const row = active.value.results[index]
-  if (!row || row.error) return row?.error ?? '待计算'
+  if (!row || row.error) return translateUi(row?.error ?? '待计算')
   if (row.missing) return translateUi('缺糖 {count} 颗', { count: row.missing.toLocaleString('zh-CN') })
   if (row.unused) return translateUi('{count} 颗未用完', { count: row.unused.toLocaleString('zh-CN') })
   return '充足'
@@ -139,7 +139,7 @@ function missingOf(index: number) {
       </article>
       <article class="card candy-boost-stat">
         <p class="muted">{{ translateUi("迷你增强") }}</p>
-        <p>{{ plans.mini.candies.toLocaleString('zh-CN') }} / {{ plans.mini.quota.toLocaleString('zh-CN') }} {{ translateUi("颗") }}</p>
+        <p>{{ plans.mini.candies.toLocaleString('zh-CN') }} {{ translateUi("颗") }}</p>
         <p>{{ translateUi("梦碎") }} {{ plans.mini.shards.toLocaleString('zh-CN') }}</p>
       </article>
     </div>
@@ -170,6 +170,12 @@ function missingOf(index: number) {
           :title="expandedRows.has(row.id) ? translateUi('收起糖果规划') : translateUi('查看糖果规划详情')"
           @click="toggleRow(row.id)"
         >{{ expandedRows.has(row.id) ? translateUi("收起") : translateUi("详情") }}</button>
+        <button
+          v-if="!expandedRows.has(row.id)"
+          class="candy-info-toggle candy-delete"
+          type="button"
+          @click="removeRow(row.id)"
+        >{{ translateUi("删除") }}</button>
       </div>
       <template v-if="expandedRows.has(row.id)">
       <CandyRowFields :row="row" :stock="stockOf(row.pokeId)" @stock="setStock(row.pokeId, $event)" />
@@ -223,5 +229,6 @@ function missingOf(index: number) {
 .candy-row-picker, .candy-missing { flex: 1; min-width: 0; }
 .candy-info-toggle { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; min-width: 44px; height: 44px; margin: 0; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: var(--text); font: inherit; font-size: var(--font-12); line-height: 1; white-space: nowrap; }
 .candy-info-toggle.on { border-color: var(--amber); color: var(--amber); }
+.candy-delete { color: var(--rose); }
 .candy-info-toggle:focus-visible { outline: 2px solid var(--sage); outline-offset: 2px; }
 </style>

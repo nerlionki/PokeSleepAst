@@ -13,7 +13,3 @@ defineEmits<{ focus: [] }>()
     </view>
   </OverlayPortal>
 </template>
-
-<style>
-.progress-dialog { z-index: 10000; display: flex; align-items: center; justify-content: center; padding: 20px; }
-</style>

@@ -425,6 +425,27 @@ h3 {
   background: rgba(var(--amber-rgb), 0.15);
   color: var(--amber);
 }
+.exchange-number-field {
+  display: block;
+  box-sizing: border-box;
+  width: 4.5rem;
+  min-height: 44px;
+  border: 1px solid var(--sage);
+  border-radius: 8px;
+  background: var(--ink);
+}
+.exchange-number-field:focus-within { outline: 2px solid var(--sage); outline-offset: 2px; }
+.exchange-number-field input {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  height: 42px;
+  padding: 0 .35rem;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  text-align: center;
+}
 .berry-name,
 .berry-inline {
   display: inline-flex;
@@ -479,6 +500,19 @@ h3 {
 .drawer-overlay {
   z-index: 30;
   align-items: stretch;
+}
+
+.overlay.progress-dialog { z-index: 10000; display: flex; align-items: center; justify-content: center; padding: 20px; }
+.card.progress-panel { display: flex; flex-direction: column; width: 100%; max-width: 380px; max-height: calc(var(--visible-height, 100vh) - 40px); overflow: hidden; min-width: 0; box-sizing: border-box; text-align: center; overflow-wrap: anywhere; }
+.progress-panel > h3, .progress-panel > button { flex: none; }
+.progress-panel .progress-body-scroll { min-height: min(120px, 25vh); }
+.progress-panel .progress-track { height: 8px; background: var(--line); border-radius: 8px; overflow: hidden; }
+.progress-panel .progress-track > div { height: 100%; background: var(--sage); transition: width .2s; }
+.progress-panel .progress-spinner { width: 34px; height: 34px; justify-self: center; border: 3px solid var(--line); border-top-color: var(--sage); border-radius: 50%; animation: progress-spin .8s linear infinite; }
+@keyframes progress-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .progress-panel .progress-spinner { animation: none; }
+  .progress-panel .progress-track > div { transition: none; }
 }
 .drawer-page {
   height: 100dvh;
@@ -546,6 +580,13 @@ h3 {
 .poke-pick-txt {
   display: grid;
   gap: 2px;
+}
+.poke-pick-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 5px;
+  white-space: nowrap;
 }
 .poke-pick.has-summary {
   grid-template-columns: 56px minmax(0, .9fr) minmax(0, 1.1fr);

@@ -1,18 +1,21 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { calculateExchangePlan, emptyExchangePlan, exchangeBundleOpensAt, exchangeBundles, exchangePlanTime, exchangeQuantity, exchangeResearchDays, exchangeRewards, isExchangeOpen, type ExchangePlan, type ExchangeShop } from '../../calc/eventExchange'
+import { calculateExchangePlan, emptyExchangePlan, exchangeBundleOpensAt, exchangeBundles, exchangePlanTime, exchangeQuantity, exchangeResearchDays, exchangeRewards, isExchangeOpen, isNoCommunityGift, type ExchangePlan, type ExchangeShop } from '../../calc/eventExchange'
+import type { ExchangeReward } from '../../resources/activityExchange'
 import type { EventBundleCatalog } from '../../calc/eventBundles'
 import { itemById } from '../../calc/itemCatalog'
 import { useExchangePlans } from '../../stores/exchangePlans'
 import { catalogText, gameText, t } from '../../ui/i18n'
 import EventExchangeOffers from '../data/EventExchangeOffers.vue'
 import { confirmRemoval } from '#platform/confirm'
+import { canSwitchDataSource } from '#platform/dataSource'
 
 const props = defineProps<{ shops: ExchangeShop[]; now: number; catalog: EventBundleCatalog | null }>()
 const store = useExchangePlans()
 const route = useRoute()
 const selected = ref('')
+const section = ref<'income' | 'spending'>('income')
 watch(() => props.shops.find(row => row.event.id === route.query.exchangeEvent)?.key, key => {
   if (key) selected.value = key
 }, { immediate: true })
@@ -23,6 +26,7 @@ const preview = computed(() => !!shop.value && !isExchangeOpen(shop.value, props
 const planTime = computed(() => shop.value ? exchangePlanTime(shop.value, props.now) : props.now)
 const bundles = computed(() => shop.value ? exchangeBundles(shop.value, props.catalog, planTime.value) : [])
 const rewards = computed(() => shop.value ? exchangeRewards(shop.value, planTime.value) : [])
+const noCommunityGifts = computed(() => rewards.value.flatMap(group => group.rewards.filter(isNoCommunityGift)))
 const days = computed(() => shop.value ? exchangeResearchDays(shop.value, planTime.value) : 0)
 const totals = computed(() => shop.value ? calculateExchangePlan(shop.value, plan.value, props.catalog, planTime.value) : undefined)
 onMounted(() => { void store.hydrate() })
@@ -39,10 +43,15 @@ function timestamp(value: string | undefined) {
 function edit(change: (next: ExchangePlan) => void) {
   if (shop.value && store.ready) store.update(shop.value.key, change)
 }
-function field(name: 'owned' | 'researchDays' | 'researchPerDay' | 'other', event: Event, limit?: number) {
+function field(name: 'researchDays' | 'researchPerDay' | 'communityPerDay', event: Event, limit?: number) {
   const input = event.target as HTMLInputElement
   const value = exchangeQuantity(input.value, limit)
-  edit(next => { next[name] = value })
+  edit(next => {
+    next[name] = value
+    if (name === 'communityPerDay' && value > 0) {
+      for (const gift of noCommunityGifts.value) delete next.rewards[gift.id]
+    }
+  })
 }
 function quantity(kind: 'offers' | 'bundles', id: string, value: number) {
   edit(next => { next[kind][id] = value })
@@ -63,12 +72,13 @@ function maxBundles() {
     for (const { bundle } of bundles.value) next.bundles[bundle.id] = bundle.purchaseLimit
   })
 }
-function toggleReward(id: string) {
-  edit(next => { next.rewards[id] = !next.rewards[id] })
+function toggleReward(reward: ExchangeReward, event: Event) {
+  setRewards([reward], (event.target as HTMLInputElement).checked)
 }
-function setRewards(ids: string[], checked: boolean) {
+function setRewards(rewards: readonly ExchangeReward[], checked: boolean) {
   edit(next => {
-    for (const id of ids) next.rewards[id] = checked
+    for (const reward of rewards) next.rewards[reward.id] = checked
+    if (checked && rewards.some(isNoCommunityGift)) next.communityPerDay = 0
   })
 }
 async function reset() {
@@ -79,7 +89,7 @@ async function reset() {
 
 <template>
   <section v-if="shop && totals" class="stack form-pane exchange-plan">
-    <label v-if="shops.length > 1" class="field">
+    <label v-if="canSwitchDataSource && shops.length > 1" class="field">
       <span>{{ t('选择兑换活动') }}</span>
       <select v-model="shopKey">
         <option v-for="row in shops" :key="row.key" :value="row.key">{{ activityName(row) }} · {{ currency(row) }}</option>
@@ -96,62 +106,80 @@ async function reset() {
         <div>{{ t('预计剩余') }} <strong :class="{ amber: totals.remaining < 0 }">{{ totals.remaining }}</strong></div>
       </div>
 
-      <section class="card stack">
-        <h3>{{ t('收入设置') }}</h3>
-        <p class="muted">{{ t('已领取的奖励请计入当前持有，其他项目只填写尚未获得的收入。') }}</p>
-        <div class="exchange-columns">
-          <label class="field"><span>{{ t('当前持有') }}</span><input :value="plan.owned" type="number" min="0" step="1" @input="field('owned', $event)"></label>
-          <label class="field"><span>{{ t('其他预计收入') }}</span><input :value="plan.other" type="number" min="0" step="1" @input="field('other', $event)"></label>
-        </div>
-        <template v-if="days">
-          <div class="row"><strong>{{ t('睡眠研究收入') }}</strong> <span>+{{ totals.research }}</span></div>
-          <div class="exchange-columns">
-            <label class="field"><span>{{ t('计划研究天数') }}</span><input :value="exchangeQuantity(plan.researchDays, days)" type="number" min="0" :max="days" step="1" @input="field('researchDays', $event, days)"></label>
-            <label class="field"><span>{{ t('预计每日获得') }}</span><input :value="plan.researchPerDay" type="number" min="0" step="1" @input="field('researchPerDay', $event)"></label>
-          </div>
-        </template>
-      </section>
+      <div class="seg">
+        <button type="button" :class="{ on: section === 'income' }" :aria-pressed="section === 'income'"
+          @click="section = 'income'">{{ t('收入') }}</button>
+        <button type="button" :class="{ on: section === 'spending' }" :aria-pressed="section === 'spending'"
+          @click="section = 'spending'">{{ t('支出') }}</button>
+      </div>
 
-      <EventExchangeOffers :shop="shop" :quantities="plan.offers" :now="planTime" @set="(id, value) => quantity('offers', id, value)" @max="maxOffers" />
+      <div v-if="section === 'income'" class="stack">
+        <section class="card stack">
+          <h3>{{ t('收入设置') }}</h3>
+          <div class="exchange-amount-row"><span>{{ t('当前持有') }}</span><strong>{{ exchangeQuantity(plan.owned) }}</strong></div>
+          <div class="exchange-amount-row"><span>{{ t('其他预计收入') }}</span><strong>+{{ totals.bundleIncome }}</strong></div>
+          <div class="exchange-amount-row"><span>{{ t('睡眠研究收入') }}</span><strong>+{{ totals.research }}</strong></div>
+          <div class="exchange-amount-row"><span>{{ t('社群研究收入') }}</span><strong>+{{ totals.communityResearch }}</strong></div>
+          <template v-if="days">
+            <div class="exchange-amount-row">
+              <label for="exchange-research-days">{{ t('计划研究天数') }}</label>
+              <div class="exchange-number-field"><input id="exchange-research-days" :value="exchangeQuantity(plan.researchDays, days)" type="number" min="0" :max="days" step="1" @input="field('researchDays', $event, days)"></div>
+            </div>
+            <div class="exchange-amount-row">
+              <label for="exchange-sleep-per-day">{{ t('每日睡眠收入') }}</label>
+              <div class="exchange-number-field"><input id="exchange-sleep-per-day" :value="plan.researchPerDay" type="number" min="0" step="1" @input="field('researchPerDay', $event)"></div>
+            </div>
+            <div class="exchange-amount-row">
+              <label for="exchange-community-per-day">{{ t('每日社群收入') }}</label>
+              <div class="exchange-number-field"><input id="exchange-community-per-day" :value="plan.communityPerDay ?? 0" type="number" min="0" step="1" @input="field('communityPerDay', $event)"></div>
+            </div>
+          </template>
+        </section>
 
-      <section v-if="bundles.length" class="card stack">
-        <div class="exchange-toolbar">
-          <h3>{{ t('活动礼包') }}</h3>
-          <button type="button" class="btn ghost" @click="maxBundles">{{ t('全部 MAX') }}</button>
-        </div>
-        <p>{{ currency(shop) }} +{{ totals.bundleIncome }} · {{ t('钻石花费') }} {{ totals.diamonds }}</p>
-        <div v-for="{ bundle, quantity: amount } in bundles" :key="bundle.id" class="exchange-toolbar exchange-entry">
-          <div class="stack">
-            <strong>{{ catalogText('活动礼包', bundle.id, bundle.name) }}</strong>
-            <span class="muted">{{ t(bundle.price.unit) }} × {{ bundle.price.amount }} · {{ currency(shop) }} +{{ amount }} · {{ t('限购 {count} 次', { count: bundle.purchaseLimit }) }}</span>
-            <span v-if="bundle.saleStartsAt && planTime < exchangeBundleOpensAt(bundle)" class="muted">{{ t('{time} 开放', { time: timestamp(bundle.saleStartsAt) }) }}</span>
-          </div>
-          <div class="row">
-            <input class="exchange-count" type="number" min="0" :max="bundle.purchaseLimit" step="1"
-              :aria-label="t('{item}的计划购买数量', { item: catalogText('活动礼包', bundle.id, bundle.name) })"
-              :value="exchangeQuantity(plan.bundles[bundle.id], bundle.purchaseLimit)" @input="setBundle(bundle.id, bundle.purchaseLimit, $event)">
-            <button class="btn ghost" type="button" @click="quantity('bundles', bundle.id, bundle.purchaseLimit)">MAX</button>
-          </div>
-        </div>
-      </section>
-
-      <section v-if="rewards.length" class="card stack">
-        <h3>{{ t('任务与赠礼') }} · +{{ totals.rewardIncome }}</h3>
-        <div v-for="group in rewards" :key="group.id" class="stack exchange-entry">
+        <section v-if="bundles.length" class="card stack">
           <div class="exchange-toolbar">
-            <strong>{{ t(group.kind === 'mission' ? '第 {week} 周任务' : '第 {week} 周赠礼', { week: group.week }) }}</strong>
-            <div class="row">
-              <button type="button" class="btn ghost" @click="setRewards(group.rewards.map(reward => reward.id), true)">{{ t('全选') }}</button>
-              <button type="button" class="btn ghost" @click="setRewards(group.rewards.map(reward => reward.id), false)">{{ t('取消全选') }}</button>
+            <h3>{{ t('活动礼包') }}</h3>
+            <button type="button" class="btn ghost" @click="maxBundles">{{ t('全部 MAX') }}</button>
+          </div>
+          <p>{{ currency(shop) }} +{{ totals.bundleIncome }} · {{ t('钻石花费') }} {{ totals.diamonds }}</p>
+          <div v-for="{ bundle, quantity: amount } in bundles" :key="bundle.id" class="exchange-amount-row exchange-entry">
+            <div class="stack">
+              <strong>{{ catalogText('活动礼包', bundle.id, bundle.name) }}</strong>
+              <span class="muted">{{ t(bundle.price.unit) }} × {{ bundle.price.amount }} · {{ currency(shop) }} +{{ amount }} · {{ t('限购 {count} 次', { count: bundle.purchaseLimit }) }}</span>
+              <span v-if="bundle.saleStartsAt && planTime < exchangeBundleOpensAt(bundle)" class="muted">{{ t('{time} 开放', { time: timestamp(bundle.saleStartsAt) }) }}</span>
+            </div>
+            <div class="row exchange-count-controls">
+              <div class="exchange-number-field"><input type="number" min="0" :max="bundle.purchaseLimit" step="1"
+                :aria-label="t('{item}的计划购买数量', { item: catalogText('活动礼包', bundle.id, bundle.name) })"
+                :value="exchangeQuantity(plan.bundles[bundle.id], bundle.purchaseLimit)" @input="setBundle(bundle.id, bundle.purchaseLimit, $event)"></div>
+              <button class="btn ghost" type="button" @click="quantity('bundles', bundle.id, bundle.purchaseLimit)">MAX</button>
             </div>
           </div>
-          <span v-if="planTime < Date.parse(group.opensAt)" class="muted">{{ t('{time} 开放', { time: timestamp(group.opensAt) }) }}</span>
-          <label v-for="reward in group.rewards" :key="reward.id" class="row">
-            <input type="checkbox" :checked="!!plan.rewards[reward.id]" @change="toggleReward(reward.id)">
-            <span>{{ t(reward.label) }} · +{{ reward.quantity }}</span>
-          </label>
-        </div>
-      </section>
+        </section>
+
+        <section v-if="rewards.length" class="card stack">
+          <h3>{{ t('任务与赠礼') }} · +{{ totals.rewardIncome }}</h3>
+          <div v-for="group in rewards" :key="group.id" class="stack exchange-entry">
+            <div class="exchange-toolbar">
+              <strong>{{ t(group.kind === 'mission' ? '第 {week} 周任务' : '第 {week} 周赠礼', { week: group.week }) }}</strong>
+              <div class="row">
+                <button type="button" class="btn ghost" @click="setRewards(group.rewards, true)">{{ t('全选') }}</button>
+                <button type="button" class="btn ghost" @click="setRewards(group.rewards, false)">{{ t('取消全选') }}</button>
+              </div>
+            </div>
+            <span v-if="planTime < Date.parse(group.opensAt)" class="muted">{{ t('{time} 开放', { time: timestamp(group.opensAt) }) }}</span>
+            <label v-for="reward in group.rewards" :key="reward.id" class="exchange-amount-row">
+              <div class="exchange-reward-label">
+                <input type="checkbox" :checked="!!plan.rewards[reward.id]" @change="toggleReward(reward, $event)">
+                <span>{{ t(reward.label) }}</span>
+              </div>
+              <strong>+{{ reward.quantity }}</strong>
+            </label>
+          </div>
+        </section>
+      </div>
+      <EventExchangeOffers v-else :shop="shop" :quantities="plan.offers" :now="planTime"
+        @set="(id, value) => quantity('offers', id, value)" @max="maxOffers" />
       <button type="button" class="btn ghost" @click="reset">{{ t('重置兑换计划') }}</button>
     </div>
   </section>
@@ -164,5 +192,8 @@ async function reset() {
 .exchange-toolbar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .5rem; }
 .exchange-entry { padding-top: .65rem; border-top: 1px solid var(--line); }
 .exchange-entry .stack { gap: .2rem; }
-.exchange-count { width: 5rem; }
+.exchange-amount-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .5rem; overflow-wrap: anywhere; }
+.exchange-reward-label { display: flex; align-items: center; gap: .5rem; }
+.exchange-reward-label input { flex-shrink: 0; }
+.exchange-count-controls { flex-wrap: nowrap; }
 </style>

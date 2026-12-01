@@ -38,7 +38,7 @@ const scrollTarget = computed(() => {
       <PokeSprite :id="current.id" :name="current.name" />
       <div class="poke-pick-txt">
         <strong>{{ props.nameOverrides?.[current.id] ?? gameText(current.name) }}</strong>
-        <view class="wx-inline muted berry-name">#{{ current.id }} · <BerryIcon :name="current.berry" small />{{ gameText(current.berryType) }}</view>
+        <view class="muted poke-pick-meta"><text>#{{ current.id }}</text><view class="wx-inline berry-name"><BerryIcon :name="current.berry" small /><text>{{ gameText(current.berryType) }}</text></view></view>
       </div>
       <view v-if="slots.summary" class="poke-pick-summary"><slot name="summary" /></view>
     </button>
@@ -110,33 +110,3 @@ const scrollTarget = computed(() => {
     </Dialog>
   </div>
 </template>
-
-<style>
-.picker-scroll-viewport {
-  flex: 1;
-  height: 0;
-  min-height: 0;
-  min-width: 0;
-  position: relative;
-  overflow: hidden;
-}
-
-.picker-scroll {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-}
-
-.picker-results.wx-picker-results {
-  flex: none;
-  min-height: 0;
-  overflow: visible;
-}
-
-.wx-picker-controls {
-  flex: none;
-  min-width: 0;
-}
-</style>

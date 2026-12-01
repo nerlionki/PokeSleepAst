@@ -19,7 +19,7 @@ import { computed, ref, shallowRef, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useRoute } from 'vue-router'
 import { boxLabel, speciesName } from '../../calc/boxFilter'
-import { NEUTRAL_NATURE } from '../../calc/data'
+import { NEUTRAL_NATURE, pokeById } from '../../calc/data'
 import { compareHelpingBonus, defaultTune, type MemberDraft } from '../../calc/member'
 import { cloneMemberDraft, memberDraftFromBox, memberDraftToBox } from '../../calc/memberDraft'
 import LevelSelector from '../shared/LevelSelector.vue'
@@ -57,6 +57,7 @@ interface CompareRow {
   ribbonHours?: number
   bonus: number
   r: ProduceResult
+  naturalIngredientCount: number
   coverage: Array<{ key: string; id: number; name: string; percent: number }>
 }
 
@@ -196,6 +197,7 @@ const rows = computed<CompareRow[]>(() => selected.value.map((uid): CompareRow |
     ribbonHours: tune?.ribbonHours,
     bonus,
     r,
+    naturalIngredientCount: Object.values(amounts).reduce((sum, count) => sum + count, 0),
     coverage,
   }
 }).filter((row): row is CompareRow => row !== null))
@@ -206,11 +208,29 @@ function strength(row: CompareRow) {
   return row.r.berryEnergy + (row.r.cooking?.energy ?? ingredients) + row.r.skillEnergy
 }
 
-const peak = computed(() => Math.max(0, ...rows.value.map(strength).filter(Number.isFinite)))
-
-function best(value: number) {
-  return rows.value.length > 1 && value > 0 && value === peak.value
-}
+const bestRows = computed(() => {
+  const bySpecialty = new Map<string, Array<{ uid: string; value: number }>>()
+  for (const row of rows.value) {
+    const specialty = pokeById(row.pokeId)?.specialty
+    if (!specialty) continue
+    const value = specialty === '树果型' ? row.r.berryEnergy
+      : specialty === '食材型' ? row.naturalIngredientCount
+      : specialty === '技能型' ? row.r.skillProcs
+      : strength(row)
+    if (!Number.isFinite(value)) continue
+    const group = bySpecialty.get(specialty) ?? []
+    group.push({ uid: row.uid, value })
+    bySpecialty.set(specialty, group)
+  }
+  const best = new Set<string>()
+  for (const group of bySpecialty.values()) {
+    if (group.length < 2) continue
+    const peak = Math.max(...group.map(row => row.value))
+    if (peak <= 0) continue
+    for (const row of group) if (row.value === peak) best.add(row.uid)
+  }
+  return best
+})
 
 function take(uid: string) {
   if (!selected.value.includes(uid)) selected.value = [...selected.value, uid]
@@ -263,7 +283,7 @@ function saveCustomToBox() {
             <b>{{ food.percent.toFixed(1) }}%</b>
           </p>
         </section>
-        <span v-if="best(strength(row))" class="chip">{{ translateUi("最高") }}</span>
+        <span v-if="bestRows.has(row.uid)" class="chip">{{ translateUi("最高") }}</span>
         <div class="row">
           <button class="btn ghost" type="button" @click="editing = row.uid">{{ translateUi("编辑") }}</button>
           <button class="btn ghost" type="button" @click="copyRow(row.uid)">{{ translateUi("复制") }}</button>
