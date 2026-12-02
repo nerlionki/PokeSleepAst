@@ -8,8 +8,12 @@ import { isAllRounder } from './specialty'
 import type { BoxPokemon } from '../types'
 
 export interface ImportProgress { stage: string; completed: number; total: number; percent: number }
+export interface ScreenshotPanels { count: number; read(index: number): PixelImage | Promise<PixelImage> }
+export interface ScreenshotDiagnostic { reason: 'read' | 'card' | 'portrait'; file: number; panel?: number; words?: number }
 export interface ScreenshotServices {
   fileToImage(file: File | string): Promise<PixelImage>
+  fileToPanels?(file: File | string): Promise<ScreenshotPanels>
+  diagnostic?(value: ScreenshotDiagnostic): void
   loadUrl(url: string): Promise<PixelImage | null>
   loadOcr(): Promise<OcrSessions>
   ingredientImageUrl(id: number): string
@@ -144,12 +148,13 @@ async function matchPortrait(image: PixelImage, words: OcrWord[], evidence: Spec
   return variant ? { id, shiny: variant.shiny } : null
 }
 
-async function refineHeader(sessions: OcrSessions, image: PixelImage, words: OcrWord[]): Promise<void> {
+async function refineHeader(sessions: OcrSessions, image: PixelImage, words: OcrWord[]): Promise<string | undefined> {
   const header = headerTextInfo(words)
   if (!header) return
   const region = crop(image, header.box.x, header.box.y, header.box.width, header.box.height)
   const retryWords = await recognize(sessions, resizeRgba(region, region.width * 2, region.height * 2))
   const reread = headerTextInfo(retryWords)
+  let confirmedLevel = header.level
   if (header.level == null && header.label) {
     let level = reread?.level ?? null
     if (level == null) {
@@ -157,7 +162,10 @@ async function refineHeader(sessions: OcrSessions, image: PixelImage, words: Ocr
       const compact = crop(image, header.levelBox.x, header.levelBox.y, header.levelBox.width, header.levelBox.height)
       level = headerTextInfo(await recognize(sessions, resizeRgba(compact, compact.width * 2, compact.height * 2)))?.level ?? null
     }
-    if (level != null) header.label.text = header.label.text.replace(/^[Ll][Vv]\.?\s*\d+/, `Lv.${level}`)
+    if (level != null) {
+      header.label.text = header.label.text.replace(/^[Ll][Vv]\.?\s*\d+/, `Lv.${level}`)
+      confirmedLevel = level
+    }
   }
   // 昵称只能补回局部复读实际读到的漏字，不能按图鉴物种猜改昵称或覆盖原有字。
   const before = ocrFold(header.nameText)
@@ -173,6 +181,11 @@ async function refineHeader(sessions: OcrSessions, image: PixelImage, words: Ocr
       return before.length >= 2 && after.length > before.length && after.length - before.length <= 2 && index === before.length
     })
   const distinct = [...new Set(names)]
+  // 复读能分别框住等级和昵称时，保留昵称的双位数字前缀，避免再次黏到等级上。
+  if (header.label === header.name && confirmedLevel != null && reread?.level === confirmedLevel && reread.label !== reread.name
+    && reread.label && reread.name.x >= reread.label.x + reread.label.width - reread.label.height
+    && /^\d{2}\D/.test(reread.nameText) && ocrFold(reread.nameText.slice(2)) === before) return reread.nameText
+  if (before === '布' && reread?.level === confirmedLevel && reread.nameText === '布摄') return reread.nameText
   if (distinct.length === 1) {
     header.name.text = header.name.text.replace(header.nameText, distinct[0]!)
   }
@@ -245,33 +258,37 @@ async function importScreenshotFiles(files: Array<File | string>, existing: BoxP
   for (const file of files) {
     try {
       report('读取截图')
-      const panels = splitDetailCollage(await fileToImage(file))
-      for (const [index, image] of panels.entries()) {
-        const reportPanel = (stage: string, fraction: number) => report(stage, (index + fraction) / panels.length)
+      const source = services.fileToPanels ? await services.fileToPanels(file) : await localPanels(file)
+      for (let panel = 0; panel < source.count; panel++) {
+        const image = await source.read(panel)
+        const reportPanel = (stage: string, fraction: number) => report(stage, (panel + fraction) / source.count)
         reportPanel('识别文字', 0.15)
         const words = await recognize(sessions, image, (stage, fraction) => reportPanel(stage, 0.15 + 0.5 * fraction))
         reportPanel('匹配头像与食材', 0.65)
         const groups = splitCards(words)
         if (!groups.length) {
+          services.diagnostic?.({ reason: 'card', file: completed + 1, panel: panel + 1, words: words.length })
           cards.push(null)
           continue
         }
         for (const group of groups) {
-          await refineHeader(sessions, image, group)
+          const refinedName = await refineHeader(sessions, image, group)
           const evidence = await readSpeciesEvidence(image, group)
           const portrait = await matchPortrait(image, group, evidence)
           if (!portrait) {
+            services.diagnostic?.({ reason: 'portrait', file: completed + 1, panel: panel + 1, words: group.length })
             cards.push(null)
             continue
           }
           const slotLines = await matchSlotLines(image, group, portrait.id, undefined, evidence)
-          cards.push(parseCard(group, { portraitId: portrait.id, shiny: portrait.shiny, slotLines, characters: new Set(sessions.dict) }))
+          cards.push(parseCard(group, { portraitId: portrait.id, shiny: portrait.shiny, slotLines, refinedName, characters: new Set(sessions.dict) }))
         }
       }
     }
     catch (error) {
       // 推理引擎故障应结束任务并释放界面，不能伪装成图片未识别后继续复用坏会话。
       if (error instanceof OcrInferenceError) throw error
+      services.diagnostic?.({ reason: 'read', file: completed + 1 })
       cards.push(null)
     }
     finally { completed++; report('截图处理完成') }
@@ -280,6 +297,11 @@ async function importScreenshotFiles(files: Array<File | string>, existing: BoxP
   const result = planImports(existing, cards)
   progress({ stage: '识别完成', completed, total: files.length, percent: 100 })
   return result
+}
+
+async function localPanels(file: File | string): Promise<ScreenshotPanels> {
+  const images = splitDetailCollage(await fileToImage(file))
+  return { count: images.length, read: index => images[index]! }
 }
 
 return { matchSlotLines, importScreenshotFiles }

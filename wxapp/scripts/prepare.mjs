@@ -337,12 +337,17 @@ for (const { file, rel } of assets) {
     payload = {};
   }
   shinyPack = shiny;
-  let image = sharp(file).resize({
-    width: 128,
-    height: 128,
-    fit: 'inside',
-    withoutEnlargement: true
-  });
+  let image = sharp(file);
+  // OCR compares these portraits with the source used by App. Resizing changes the
+  // silhouette of small details and can make adjacent evolution stages indistinguishable.
+  if (!/^pokemon\/portrait\/\d+\.webp$/.test(rel)) {
+    image = image.resize({
+      width: 128,
+      height: 128,
+      fit: 'inside',
+      withoutEnlargement: true
+    });
+  }
   const skillId = /^subSkill\/([^/.]+)\./.exec(rel)?.[1];
   if (skillId && skillColors[skillId]) {
     const { data: alpha, info } = await image

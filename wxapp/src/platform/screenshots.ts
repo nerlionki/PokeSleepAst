@@ -3,6 +3,7 @@ import Taro from '@tarojs/taro'
 import { runBagImportWorker, runImportWorker, type ImportWorker } from '../../../core/src/calc/ocrWorker'
 import type { BagImportOptions } from '../../../core/src/calc/ocrIngredientBag'
 import { importAssets } from '../../../core/src/calc/ocrAssets'
+import { splitDetailCollage } from '../../../core/src/calc/ocrVision'
 import type { ImportProgress } from '../../../core/src/calc/ocrImportCore'
 import { fileToImage, loadUrl } from './ocrImages'
 import { loadOcr } from './ocrEngine'
@@ -11,7 +12,7 @@ import type { BoxPokemon } from '../../../core/src/types'
 async function withScreenshotSelection<T>(progress: (value: ImportProgress) => void, run: (worker: ImportWorker, files: string[]) => Promise<T>) {
   let files: string[]
   try {
-    const result = await Taro.chooseMedia({ count: 9, mediaType: ['image'], sourceType: ['album'] })
+    const result = await Taro.chooseMedia({ count: 9, mediaType: ['image'], sourceType: ['album'], sizeType: ['original'] })
     files = result.tempFiles.map(f => f.tempFilePath)
   } catch (error) { if (String((error as { errMsg?: string }).errMsg).includes('cancel')) return null; throw error }
   if (!files.length) return null
@@ -34,7 +35,21 @@ async function withScreenshotSelection<T>(progress: (value: ImportProgress) => v
 }
 
 export function importScreenshotSelection(existing: BoxPokemon[], progress: (value: ImportProgress) => void = () => {}) {
-  return withScreenshotSelection(progress, (worker, files) => runImportWorker(worker, files, existing, importAssets(), { fileToImage, loadUrl, loadOcr }, progress))
+  return withScreenshotSelection(progress, (worker, files) => runImportWorker(worker, files, existing, importAssets(), {
+    fileToImage, loadUrl, loadOcr,
+    async fileToPanels(file) {
+      try {
+        const image = await fileToImage(file)
+        const panels = splitDetailCollage(image)
+        console.info('[ocr-input]', { width: image.width, height: image.height, panels: panels.length })
+        return panels
+      } catch (error) {
+        console.warn('[ocr-input]', { reason: 'decode' })
+        throw error
+      }
+    },
+    diagnostic(value) { console.warn('[ocr-rejected]', value) },
+  }, progress))
 }
 
 export function importBagScreenshotSelection(options: BagImportOptions, progress: (value: ImportProgress) => void) {

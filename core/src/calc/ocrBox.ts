@@ -21,6 +21,7 @@ export interface OcrWord {
 
 export interface ParseOptions {
   portraitId: number | null
+  refinedName?: string
   shiny?: boolean
   /** 模型字库：物种已经独立确认后，仅补全物种原名中字库缺失的汉字。 */
   characters?: ReadonlySet<string>
@@ -123,7 +124,8 @@ export function subskillId(text: string): string {
 
 export function natureName(text: string): string {
   const folded = ocrFold(text)
-  const key = folded === ocrFold('内鐵') ? ocrFold('内敛') : folded
+  const key = folded === ocrFold('内鐵') || folded === ocrFold('丙鐵') ? ocrFold('内敛')
+    : folded === ocrFold('固執') ? ocrFold('固执') : folded
   const aliases = compatibilityMaps.modules.ocrMatching.natureAliases as Record<string, string>
   return NATURES.find((nature) => ocrFold(nature.name) === key || ocrFold(nature.name) === ocrFold(aliases[key] ?? ''))?.name ?? ''
 }
@@ -166,7 +168,11 @@ function placeSubskills(words: OcrWord[]): string[] {
     .sort((a, b) => a.y - b.y)[0]
   const pool = words.filter((word) => (!section || word.y > section.y + section.height) && (!nature || word.y < nature.y))
   const hits = pool.flatMap((word) => {
-    const id = subskillId(word.text)
+    // 只在副技能区域内采用这些低分辨率截图中实际出现的残字和错字。
+    const key = ocrFold(word.text)
+    const corrected = section && /^(?:氧手(?:脚|酬|奖)?|常手|帮手励|繁手(?:爽励?|励))$/.test(key) ? '帮手奖励'
+      : section ? key.replace(/^[繁离氧\\](忙速度[sm])$/, '帮$1').replace(/^果数量s$/, '树果数量s') : key
+    const id = subskillId(corrected)
     if (!id) return []
     const at = center(word)
     return [{ ...word, id, cx: at.x, cy: at.y }]
@@ -324,9 +330,18 @@ export function headerTextInfo(words: OcrWord[]) {
 
 export function splitCards(words: OcrWord[]): OcrWord[][] {
   if (!words.length) return []
-  const headers = words
+  let headers = words
     .filter((word) => ocrFold(word.text).includes('忙能力'))
     .sort((a, b) => center(a).x - center(b).x)
+  // 顶部帮助能力标题可能贴着图片边缘。用同行的主副技能标题找回漏掉的列。
+  const skillHeaders = words.filter(word => ocrFold(word.text).replace(/[/／]/g, '') === '主技能副技能')
+    .sort((a, b) => a.x - b.x)
+  if (skillHeaders.length > Math.max(1, headers.length)
+    && skillHeaders.slice(1).every((word, index) => {
+      const previous = skillHeaders[index]!
+      return word.x - previous.x > Math.max(word.width, previous.width) * 2
+        && Math.abs(word.y - previous.y) < Math.max(word.height, previous.height) * 4
+    })) headers = skillHeaders
   if (headers.length < 2) return [words]
   const edges = [-Infinity, ...headers.slice(1).map((word) => word.x), Infinity]
   const groups = headers.map(() => [] as OcrWord[])
@@ -468,6 +483,21 @@ export function readMainSkill(words: OcrWord[]): string | null {
     const hit = names.find((item) => folded.includes(item.folded))
     if (hit && (!found || ocrFold(hit.name).length > ocrFold(found).length)) found = hit.name
   }
+  // 括号中只剩通用主技能名时，技能说明仍可能读到特有名称。
+  // 例如「額外獲得樹果汁」可区分樹果汁与普通的活力全體療癒。
+  const section = words.find(word => ocrFold(word.text).replace(/\//g, '') === '主技能副技能')
+  if (!section) return found
+  const skillText = words.filter(word => word.y > section.y + section.height && word.y < section.y + section.height * 16)
+    .map(word => ocrFold(word.text))
+  const variants = names.filter(({ folded }) => {
+    const bracket = folded.search(/[（(]/)
+    if (bracket <= 0) return false
+    const prefix = folded.slice(0, bracket)
+    const base = folded.slice(bracket + 1).replace(/[）)]$/, '')
+    return (!found || ocrFold(found) === base) && skillText.some(text => text.includes(`额外获得${prefix}`)
+      || text.includes(`額外获得${prefix}`) || text === prefix || text.startsWith(`${prefix}(`))
+  })
+  if (new Set(variants.map(item => skillBase(item.name))).size === 1) return variants[0]!.name
   return found
 }
 
@@ -553,7 +583,8 @@ export function readCarry(words: OcrWord[]): number | null {
   const values = words.filter(word => word.x > label.x + label.width
     && Math.abs(center(word).y - center(label).y) < Math.max(word.height, label.height))
     .flatMap(word => {
-      const match = ocrFold(word.text).match(/^(\d{1,3})个$/)
+      // 「個」偶尔丢失左侧人字旁。只在持有上限同一行的数字后纠正。
+      const match = ocrFold(word.text).match(/^(\d{1,3})[个固]$/)
       return match && Number(match[1]) > 0 ? [Number(match[1])] : []
     })
   return values.length === 1 ? values[0]! : null
@@ -567,6 +598,10 @@ export function parseCard(words: OcrWord[], options: ParseOptions): Omit<BoxPoke
   const nature = words.map((word) => natureName(word.text)).find(Boolean)
   const subskills = placeSubskills(words)
   const skillLevel = skillLevelOf(words, pokeId, header?.word ?? null)
+  const decodedName = options.refinedName ?? (labeled ? stripLevelPrefix(labeled.text) : '')
+  // 仅在头像等资料独立确认物种后，纠正这两个已核对的名称读法。
+  const name = pokeId === 921 && decodedName === '布摄' ? '布撥'
+    : pokeId === 282 && decodedName === '橱果恢復' ? '樹果恢復' : decodedName
   const ocrMissing: OcrMissingField[] = []
   if (!header) ocrMissing.push('level')
   if (!nature) ocrMissing.push('nature')
@@ -582,7 +617,7 @@ export function parseCard(words: OcrWord[], options: ParseOptions): Omit<BoxPoke
     subskills,
     ingredientSlots: ingredientSlotsFor(pokeId, options.slotLines),
     skillLevel: skillLevel ?? MEMBER_PRESETS.ocrMissingSkillLevel,
-    name: completeUnsupportedSpeciesName(labeled ? stripLevelPrefix(labeled.text) : '', pokeId, options.characters),
+    name: completeUnsupportedSpeciesName(name, pokeId, options.characters),
     napping: false,
     ...(options.shiny ? { shiny: true } : {}),
     tune: { ...defaultTune(), ribbonHours: ribbonHours(words) },

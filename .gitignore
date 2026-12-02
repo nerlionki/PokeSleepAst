@@ -12,6 +12,10 @@ ocrTest/*
 !ocrTest/cottonee-20261120.jpg
 !ocrTest/whimsicott-aaa.jpg
 !ocrTest/happiny-three-column.jpg
+!ocrTest/healers-three-column.jpg
+!ocrTest/mixed-three-column.jpg
+!ocrTest/cottonee-three-column.jpg
+!ocrTest/treecko-four-column.jpg
 !ocrTest/ninetales-ios-20261104.png
 !ocrTest/skeledirge-shiny-ios-20261104.png
 !ocrTest/context/

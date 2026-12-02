@@ -1,6 +1,6 @@
 import Taro from '@tarojs/taro'
 import type { PixelImage } from '../../../core/src/calc/ocrVision'
-import { resolveImagePath } from './images'
+import { bundledImage, resolveBundledImagePath, resolveImagePath } from './images'
 const cache = new Map<string, PixelImage>()
 export async function fileToImage(file: File | string): Promise<PixelImage> {
   if (typeof file !== 'string') throw new Error('请选择微信中的截图文件')
@@ -19,5 +19,20 @@ export async function loadUrl(url: string): Promise<PixelImage | null> {
     const pixels = await fileToImage(await resolveImagePath(url))
     cache.set(url, pixels)
     return pixels
-  } catch { return null }
+  } catch (error) {
+    // resolveImagePath 已处理下载失败；这里也处理文件下载成功但画布解码失败。
+    const fallback = bundledImage(url)
+    if (fallback && fallback !== url) {
+      try {
+        const pixels = await fileToImage(await resolveBundledImagePath(url))
+        cache.set(url, pixels)
+        return pixels
+      } catch (fallbackError) {
+        console.warn('[ocr-template]', url, error, fallbackError)
+        return null
+      }
+    }
+    console.warn('[ocr-template]', url, error)
+    return null
+  }
 }

@@ -79,6 +79,13 @@ export default defineAppConfig({
       ]
     },
     {
+      "name": "asset-pack4",
+      "root": "asset-pack4",
+      "pages": [
+        "index"
+      ]
+    },
+    {
       "name": "ocr-pack0",
       "root": "ocr-pack0",
       "pages": [
