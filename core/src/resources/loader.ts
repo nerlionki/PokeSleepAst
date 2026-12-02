@@ -8,6 +8,7 @@ import { validateCatalogReferences } from './catalogReferences'
 import { validateSkillResources } from './validateSkillResources'
 import { validateSleepLottery } from './validateSleepLottery'
 import { validateActivityArchive } from './activityArchive'
+import { validateFriendshipMiles } from './friendshipMiles'
 export interface ResourceTransport {
   readCache(): Promise<string | null>
   writeCache(value: string): Promise<void>
@@ -35,8 +36,12 @@ export function decodeSnapshot(manifest: unknown, payload: string, context?: Res
   validateCatalogReferences(data)
   validateSkillResources(data, 1)
   validateSleepLottery(data)
-  const { activityArchive } = data['meta.json'] as { activityArchive?: unknown }
+  const { activityArchive, friendshipMiles } = data['meta.json'] as { activityArchive?: unknown; friendshipMiles?: unknown }
   if (activityArchive !== undefined) validateActivityArchive(activityArchive, data)
+  if (friendshipMiles !== undefined) {
+    const items = data['calc-tables.json'] as { modules: { items: { catalog: { id: number }[] } } }
+    validateFriendshipMiles(friendshipMiles, new Set(items.modules.items.catalog.map(item => item.id)))
+  }
   return { manifest, data }
 }
 export async function initializeResources(transport: ResourceTransport, budget = 8000, onProgress: (progress: LoadingProgress) => void = () => {}, context?: ResourceContext): Promise<'remote' | 'cache' | 'bundled'> {

@@ -21,6 +21,7 @@
   import FlowerPane from '../components/data/FlowerPane.vue';
   import EventBundlesPane from '../components/data/EventBundlesPane.vue';
   import ActivityCalendarPane from '../components/data/ActivityCalendarPane.vue';
+  import FriendshipMilesPane from '../components/data/FriendshipMilesPane.vue';
   const views_DataView_config_clientDefaults =
     clientDefaults.modules.views_DataView;
 
@@ -35,7 +36,8 @@
     { id: 'item', label: '道具' },
     { id: 'flower', label: '彩庆花' },
     { id: 'bundles', label: '活动礼包' },
-    { id: 'calendar', label: '活动日历' }
+    { id: 'calendar', label: '活动日历' },
+    { id: 'friendship-miles', label: '友好哩程' }
   ] as const;
   const q = shallowRef(views_DataView_config_clientDefaults['qInitial']);
   const tabs = options.map(option => option.id);
@@ -77,6 +79,7 @@
       <FlowerPane v-else-if="tab === 'flower'" />
       <EventBundlesPane v-else-if="tab === 'bundles'" :q="q" />
       <ActivityCalendarPane v-else-if="tab === 'calendar'" :q="q" />
+      <FriendshipMilesPane v-else-if="tab === 'friendship-miles'" :q="q" />
     </TabContent>
   </div>
 </template>
