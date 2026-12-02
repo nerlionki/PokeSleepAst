@@ -16,7 +16,7 @@ export function validateFriendshipMiles(value: unknown, itemIds: ReadonlySet<num
     record(row) && positiveInteger(row.miles) &&
     (row.itemId === null || (positiveInteger(row.itemId) && itemIds.has(row.itemId)))
   const isReward = (row: unknown): row is { miles: number; itemId: number | null; quantity: number } =>
-    record(row) && isMileage(row) && positiveInteger(row.quantity)
+    record(row) && positiveInteger(row.quantity) && isMileage(row)
 
   if (!record(value) || value.schemaVersion !== 1 ||
     !positiveInteger(value.hitMultiplier) || !positiveInteger(value.standardLaps) ||
