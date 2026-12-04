@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { ingredientLabel } from '../../calc/catalogIds'
 import { catalogText, gameText, t as translateUi } from '../../ui/i18n'
-import { computed, reactive, shallowRef, watch } from 'vue'
+import { computed, shallowRef, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { ACTIVITY_CATALOG, ACTIVITY_FIELDS, activeActivities, activityFeatureDescription, activityFeatures, activityHasPokemonUp, activityValues, createActivityContext, type Activity, type NumericActivityField, type PokemonUpTier } from '../../calc/activities'
-import { ISLANDS, POKEDEX, POKEDEX_CATALOG } from '../../calc/data'
+import { ISLANDS, POKEDEX_CATALOG } from '../../calc/data'
 import { catalogSkillForPokemon } from '../../calc/mainSkills'
+import { hasBaseResearchDpr } from '../../calc/researchAvailability'
 import { UP_WEIGHTS } from '../../calc/sleepRules'
 import { activityNow } from '../../composables/activityClock'
 import { useActivities } from '../../composables/useActivities'
@@ -14,18 +15,20 @@ import PokePicker from '#platform/PokePicker.vue'
 import ActivityDetailPane from '../data/ActivityDetailPane.vue'
 import ActivityPresetBonuses from './ActivityPresetBonuses.vue'
 import SegmentedControl from './SegmentedControl.vue'
+import PokeSprite from './PokeSprite.vue'
 
 const tabs = [{ id: 'bonuses', label: '活动加成' }, { id: 'up', label: 'UP 设置' }] as const
 const activeTab = shallowRef<typeof tabs[number]['id']>('bonuses')
 const { settings } = storeToRefs(useSettingsStore())
 const activity = useActivities(settings, () => settings.value.island, undefined, () => settings.value.period)
-const allRecipes = activity.field('allRecipeCategories')
+const allRecipesField = activity.field('allRecipeCategories')
 const numericFields = Object.keys(ACTIVITY_FIELDS) as NumericActivityField[]
 const controls = Object.fromEntries(numericFields.map(key => [key, activity.field(key, key === 'drowsyPowerMultiplier' ? () => settings.value.eventMult : undefined)]))
 const features = computed(() => activityFeatures(activity.context.value, undefined, 240, settings.value.island))
 const fixedDrops = computed(() => Object.keys(activityValues(activity.context.value, settings.value.island).fixedIngredientDrops).map(ingredientLabel))
 const availablePresets = [...ACTIVITY_CATALOG.activities].sort((a, b) => b.startsOn.localeCompare(a.startsOn))
 const customPreset = 'custom'
+const customizedPreset = 'customized-preset'
 const recurringPresets = [
   { id: 'good-sleep-day', label: '好眠日' },
   { id: 'new-moon-day', label: '新月日' },
@@ -34,6 +37,24 @@ function recurringPreset(id: string) {
   return recurringPresets.find(group => id.startsWith(`${group.id}-`))
 }
 const preset = computed(() => availablePresets.find(event => event.id === settings.value.activity?.presetId))
+const basePresetId = computed(() => preset.value ? recurringPreset(preset.value.id)?.id ?? preset.value.id : customPreset)
+const hasPresetEdits = computed(() => {
+  const selection = settings.value.activity
+  return !!preset.value && [
+    selection?.overrides, selection?.presetRuleOverrides, selection?.pokemonUpTiers,
+  ].some(edits => edits && Object.keys(edits).length > 0)
+})
+const allRecipes = computed({
+  get: () => allRecipesField.value,
+  set: (value: boolean) => {
+    const baseline = createActivityContext(settings.value.period, {
+      ...settings.value.activity, overrides: undefined, presetRuleOverrides: undefined,
+    }, new Date(activityNow.value))
+    if (value === activityValues(baseline, settings.value.island).allRecipeCategories) {
+      activity.reset('allRecipeCategories')
+    } else allRecipesField.value = value
+  },
+})
 const currentContext = computed(() => createActivityContext('research', undefined, new Date(activityNow.value)))
 function recurringEvent(group: typeof recurringPresets[number]) {
   const current = activeActivities(currentContext.value).filter(event => recurringPreset(event.id) === group).at(-1)
@@ -59,6 +80,7 @@ const presetOptions = computed(() => {
   const today = currentContext.value.startDate
   const options = [...recurring, ...other]
   return [
+    ...(hasPresetEdits.value ? [{ value: customizedPreset, label: translateUi('自定义') }] : []),
     { value: customPreset, label: translateUi('仅使用自定义加成') },
     ...options.filter(option => option.startsOn > today).sort((a, b) => a.startsOn.localeCompare(b.startsOn)),
     ...options.filter(option => option.startsOn <= today),
@@ -70,16 +92,27 @@ watch(() => [settings.value.activity?.presetId, currentContext.value] as const, 
   if (current) settings.value.activity = { ...settings.value.activity, presetId: current.id, presetDate: context.startDate }
 }, { immediate: true })
 const presetId = computed({
-  get: () => preset.value ? recurringPreset(preset.value.id)?.id ?? preset.value.id : customPreset,
+  get: () => hasPresetEdits.value ? customizedPreset : basePresetId.value,
   set: (id: string) => {
+    if (id === customizedPreset) return
+    if (id === customPreset) {
+      settings.value.activity = { ...settings.value.activity, presetId: null, presetDate: undefined }
+      return
+    }
     const group = recurringPresets.find(group => group.id === id)
     const context = currentContext.value
-    const savedPreset = group ? recurringEvent(group) : availablePresets.find(event => event.id === id)
-    const current = savedPreset && activeActivities(context).some(event => event.id === savedPreset.id)
+    const previous = settings.value.activity
+    const savedPreset = id === basePresetId.value ? preset.value
+      : group ? recurringEvent(group) : availablePresets.find(event => event.id === id)
+    if (!savedPreset) return
+    const current = activeActivities(context).some(event => event.id === savedPreset.id)
     settings.value.activity = {
-      ...settings.value.activity,
-      presetId: id === customPreset ? null : savedPreset?.id ?? id,
-      presetDate: current ? context.startDate : undefined,
+      ...previous,
+      presetId: savedPreset.id,
+      presetDate: savedPreset.id === previous?.presetId ? previous.presetDate : current ? context.startDate : undefined,
+      overrides: undefined,
+      presetRuleOverrides: undefined,
+      pokemonUpTiers: undefined,
     }
   },
 })
@@ -99,11 +132,12 @@ const presetDate = computed({
 const tiers = [
   { value: 'large', label: '大 UP' }, { value: 'mid', label: '中 UP' }, { value: 'small', label: '小 UP' },
 ] as const
-const selectedPokemon = reactive<Record<PokemonUpTier, number>>({ large: 0, mid: 0, small: 0 })
+const addingTier = shallowRef<PokemonUpTier | null>(null)
 const upCandidates = POKEDEX_CATALOG.map(pokemon => ({
   id: pokemon.id, name: pokemon.name, berryType: pokemon.berryType ?? '', specialty: pokemon.specialty ?? '',
   mainSkill: pokemon.mainSkill ?? catalogSkillForPokemon(pokemon)?.name,
 }))
+const upCandidateIds = upCandidates.filter(pokemon => hasBaseResearchDpr(pokemon.id)).map(pokemon => pokemon.id)
 const presetPokemonUps = computed(() => {
   const context = createActivityContext('research', {
     ...settings.value.activity, overrides: undefined, pokemonUpTiers: undefined,
@@ -122,44 +156,51 @@ const presetPokemonUps = computed(() => {
     return byWeight.size ? [{ id: pokemon.id, name: pokemon.name, weights: [...byWeight] }] : []
   })
 })
-const pokemonUps = computed(() => POKEDEX.filter(pokemon => settings.value.activity?.pokemonUpTiers?.[pokemon.id]))
 const presetUpRows = computed(() => presetPokemonUps.value
   .filter(pokemon => !settings.value.activity?.pokemonUpTiers?.[pokemon.id])
   .flatMap(pokemon => pokemon.weights.map(([weight, islands]) => ({
     id: pokemon.id,
     name: pokemon.name,
     weight,
-    islands: pokemon.weights.length > 1 ? islands : [],
+    islands: islands.length < ISLANDS.length ? islands : [],
   }))))
 const upGroups = computed(() => tiers.map(tier => ({
   ...tier,
-  preset: presetUpRows.value.filter(row => row.weight === UP_WEIGHTS[tier.value]),
-  manual: pokemonUps.value.filter(row => settings.value.activity?.pokemonUpTiers?.[row.id] === tier.value),
+  pokemon: [
+    ...presetUpRows.value.filter(row => row.weight === UP_WEIGHTS[tier.value]),
+    ...upCandidates.filter(row => settings.value.activity?.pokemonUpTiers?.[row.id] === tier.value)
+      .map(row => ({ ...row, islands: [] as string[] })),
+  ],
 })))
 const otherPresetUps = computed(() => presetUpRows.value.filter(row => !tiers.some(tier => UP_WEIGHTS[tier.value] === row.weight)))
-function changeTier(id: number, tier?: PokemonUpTier) {
+function removePokemon(id: number) {
   const next = { ...settings.value.activity?.pokemonUpTiers }
-  if (tier) next[id] = tier
+  if (presetPokemonUps.value.some(pokemon => pokemon.id === id)) next[id] = 'none'
   else delete next[id]
   settings.value.activity = { ...settings.value.activity, pokemonUpTiers: Object.keys(next).length ? next : undefined }
 }
-function addPokemon(tier: PokemonUpTier) {
-  const id = selectedPokemon[tier]
-  if (!id) return
-  changeTier(id, tier)
-  selectedPokemon[tier] = 0
+function addPokemon(ids: number[]) {
+  const tier = addingTier.value
+  if (!tier) return
+  const next = { ...settings.value.activity?.pokemonUpTiers }
+  for (const id of ids) {
+    const weights = presetPokemonUps.value.find(pokemon => pokemon.id === id)?.weights
+    if (weights?.length === 1 && weights[0]?.[0] === UP_WEIGHTS[tier]) delete next[id]
+    else next[id] = tier
+  }
+  settings.value.activity = { ...settings.value.activity, pokemonUpTiers: Object.keys(next).length ? next : undefined }
 }
 function resetAll() {
   activity.reset()
   settings.value.activity = { ...settings.value.activity, presetId: undefined, presetDate: undefined, pokemonUpTiers: undefined, presetRuleOverrides: undefined }
 }
-function editPresetRule(rule: string, key: NumericActivityField, value: string) {
+function editPresetRule(rule: string, key: NumericActivityField, value: string, original: number) {
   const number = Number(value)
   const config = ACTIVITY_FIELDS[key]
   if (value !== '' && (!Number.isFinite(number) || number < config.min || number > config.max || (key === 'skillLevelBonus' && !Number.isInteger(number)))) return
   const edits = { ...settings.value.activity?.presetRuleOverrides }
   const changed = { ...edits[rule] }
-  if (value === '') delete changed[key]
+  if (value === '' || number === original) delete changed[key]
   else changed[key] = number
   if (Object.keys(changed).length) edits[rule] = changed
   else delete edits[rule]
@@ -193,7 +234,7 @@ function edit(key: NumericActivityField, value: string) {
       <label class="row"><input v-model="allRecipes" type="checkbox">{{ translateUi("全料理类型可制作") }}</label>
       <p v-if="fixedDrops.length" class="muted">{{ translateUi("额外食材：") }}{{ fixedDrops.join('、') }}{{ translateUi("。未公布能量的食材只统计数量，相关料理收益提示资料未公布。") }}</p>
       <p v-for="feature in features" :key="feature.id" class="muted">{{ translateUi(feature.name) }}：{{ translateUi(activityFeatureDescription(feature)) }}</p>
-      <p v-if="presetId === 'good-sleep-day'" class="muted">{{ translateUi('好眠日的睡意之力倍率随阶段变化，可在这里手动调整。') }}</p>
+      <p v-if="basePresetId === 'good-sleep-day'" class="muted">{{ translateUi('好眠日的睡意之力倍率随阶段变化，可在这里手动调整。') }}</p>
       <ActivityDetailPane v-if="preset" :event="preset" bonuses-only>
         <template #bonus-rules>
           <ActivityPresetBonuses
@@ -220,16 +261,17 @@ function edit(key: NumericActivityField, value: string) {
     <div v-else class="stack">
       <section v-for="group in upGroups" :key="group.value" class="stack">
         <h3>{{ translateUi(group.label) }}</h3>
-        <div v-for="pokemon in group.preset" :key="pokemon.id" class="row">
-          <span>{{ gameText(pokemon.name) }}</span>
-          <span class="muted">{{ translateUi('（自动）') }}<template v-if="pokemon.islands.length"> · {{ pokemon.islands.map(name => gameText(name)).join('、') }}</template></span>
+        <div v-if="group.pokemon.length" class="activity-up-grid">
+          <div v-for="pokemon in group.pokemon" :key="pokemon.id" class="activity-up-card">
+            <PokeSprite :id="pokemon.id" :name="gameText(pokemon.name)" />
+            <span class="activity-up-name">{{ gameText(pokemon.name) }}</span>
+            <span v-if="pokemon.islands.length" class="muted activity-up-name">{{ pokemon.islands.map(name => gameText(name)).join('、') }}</span>
+            <button class="activity-up-remove" type="button"
+              :aria-label="`${translateUi('移除')} ${gameText(pokemon.name)}`" @click="removePokemon(pokemon.id)">×</button>
+          </div>
         </div>
-        <div v-for="pokemon in group.manual" :key="pokemon.id" class="row">
-          <span>{{ gameText(pokemon.name) }}{{ translateUi('（手动）') }}</span>
-          <button class="btn ghost" type="button" @click="changeTier(pokemon.id)">{{ translateUi('移除') }}</button>
-        </div>
-        <PokePicker v-model="selectedPokemon[group.value]" />
-        <button class="btn" type="button" :disabled="!selectedPokemon[group.value]" @click="addPokemon(group.value)">{{ translateUi('添加宝可梦') }}</button>
+        <p v-else class="muted">{{ translateUi('无') }}</p>
+        <button class="btn" type="button" @click="addingTier = group.value">{{ translateUi('添加宝可梦') }}</button>
       </section>
       <template v-if="otherPresetUps.length">
         <h3>{{ translateUi('活动预设') }}</h3>
@@ -239,6 +281,8 @@ function edit(key: NumericActivityField, value: string) {
         </div>
       </template>
     </div>
+    <PokePicker v-if="addingTier" :model-value="0" :allowed-ids="upCandidateIds" title="添加宝可梦" dialog-only multiple
+      @confirm="addPokemon" @close="addingTier = null" />
     <button class="btn ghost" type="button" @click="resetAll">{{ translateUi("恢复默认") }}</button>
   </section>
 </template>
@@ -248,4 +292,8 @@ function edit(key: NumericActivityField, value: string) {
 .activity-value-input { flex: 1; min-width: 0; }
 .activity-value-input input { width: 100%; min-width: 0; }
 .activity-value-row button { flex: none; white-space: nowrap; }
+.activity-up-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(5rem, 1fr)); gap: .5rem; }
+.activity-up-card { position: relative; display: flex; flex-direction: column; align-items: center; gap: .25rem; padding: .5rem .25rem; border: 1px solid var(--line); border-radius: .65rem; }
+.activity-up-name { font-size: .75rem; text-align: center; overflow-wrap: anywhere; }
+.activity-up-remove { position: absolute; top: 0; right: 0; padding: 0; width: 1.75rem; height: 1.75rem; line-height: 1; border: 0; background: transparent; color: inherit; font-size: 1.2rem; }
 </style>

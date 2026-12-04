@@ -14,11 +14,11 @@ import TabContent from '#platform/TabContent.vue'
 import SleepPane from '../components/plan/SleepPane.vue'
 import { useFeaturesStore } from '../../../core/src/stores/features'
 import { useTabSwipe } from '#platform/tabSwipe'
-import { isTrialMiniProgram } from '#platform/dataSource'
+import { showPreviewFeatures } from '#platform/dataSource'
 import PanelProbabilityPane from '../../../core/src/components/plan/PanelProbabilityPane.vue'
 import EventExchangePane from '../../../core/src/components/plan/EventExchangePane.vue'
 
-const { tab, options, plannerShops, bundles, now, legacy, switchVersion, showUnreleasedToggle, includeUnreleasedPokemon } = usePlanPage(isTrialMiniProgram)
+const { tab, options, plannerShops, bundles, now, legacy, switchVersion, showUnreleasedToggle, includeUnreleasedPokemon } = usePlanPage(showPreviewFeatures)
 const features = useFeaturesStore()
 const swipe = useTabSwipe(tab, () => options.value.filter(option => features.enabled('plan', option.id)).map(option => option.id))
 </script>

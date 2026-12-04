@@ -2,7 +2,7 @@ import { ISLANDS, POKEDEX_CATALOG, SLEEP_STYLES, type SleepStyleRow } from './da
 
 const releaseTimes = new Map<number, number>()
 for (const entry of POKEDEX_CATALOG) {
-  if (entry.status === 'partial' || entry.timeBasis !== 'game-local' || !entry.availableFrom) continue
+  if (entry.timeBasis !== 'game-local' || !entry.availableFrom) continue
   const time = Date.parse(entry.availableFrom)
   if (Number.isFinite(time)) releaseTimes.set(entry.id, time)
 }

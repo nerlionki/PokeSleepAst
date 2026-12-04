@@ -197,7 +197,7 @@ export function efficiencyIslands(pokeId: number, completionTarget?: SleepStyleR
 }
 
 export function activityEfficiencyIsland(island: EfficiencyIsland, context: ActivityContext, session = 0): EfficiencyIsland {
-  const effects = new Map<number, Pick<EfficiencyStyle, 'firstCandyMultiplier' | 'secondCandyMultiplier' | 'activityWeight'>>()
+  const effects = new Map<number | undefined, Pick<EfficiencyStyle, 'firstCandyMultiplier' | 'secondCandyMultiplier' | 'activityWeight'>>()
   return { ...island, styles: island.styles.map(style => {
     let bonuses = effects.get(style.pokeId)
     if (!bonuses) {
@@ -279,7 +279,7 @@ export function inspectCompletionLottery(options: BabyEfficiencyOptions & { isla
   const power = drowsyPower(score, strength, effects.drowsyPowerMultiplier)
   const encounters = encounterCount(base.id, power)
   const groups = island.styles.filter(row => row.unlockStrength <= strength)
-  const state = efficiencyDrawState(island, { min: strength, encounters, groups }, options.sleepType, effects.eventMix, power)
+  const state = efficiencyDrawState(island, { encounters, groups }, options.sleepType, effects.eventMix, power)
   const query = prepareEfficiencyLottery({ ...state, power, campTicket: options.campTicket })
   return { rank, power, query }
 }

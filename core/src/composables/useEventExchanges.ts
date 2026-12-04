@@ -3,16 +3,16 @@ import { exchangeCatalog, exchangeClockBoundaries, exchangePlanShops } from '../
 import { eventBundleCatalog } from '../calc/eventBundles'
 import { exactActivityNow, retainActivityClock } from './activityClock'
 
-export function useEventExchanges(trial = false) {
+export function useEventExchanges(preview = false) {
   const shops = exchangeCatalog()
   const bundles = computed(() => {
     try {
-      return shops.some(shop => trial || shop.exchange.opensAt) ? eventBundleCatalog(true) : null
+      return shops.some(shop => preview || shop.exchange.opensAt) ? eventBundleCatalog(true) : null
     } catch {
       return null
     }
   })
-  const plannerShops = computed(() => exchangePlanShops(shops, exactActivityNow.value, trial))
+  const plannerShops = computed(() => exchangePlanShops(shops, exactActivityNow.value, preview))
   let release: (() => void) | undefined
   const start = () => {
     release ??= retainActivityClock(() => exchangeClockBoundaries(shops, bundles.value))

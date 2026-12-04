@@ -4,6 +4,8 @@ import type { ProduceInput } from '../types'
 import { MAIN_SKILLS, skillByPokedexName } from './mainSkills'
 import { pokeById } from './data'
 const mew_config_extracted0 = extracted0.modules.mew
+export const MEW_OWNER_SKILL_ID = mew_config_extracted0.ownerSkillId
+export const MEW_DEFAULT_SKILL_ID = mew_config_extracted0.defaultSkillId
 
 
 /** 出处：https://pks.raenonx.cc/zh/mainskill/info/34 */

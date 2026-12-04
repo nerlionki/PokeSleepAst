@@ -17,11 +17,11 @@ const planTabs = [
   { id: 'exchange', label: '活动兑换' },
 ] as const
 
-export function usePlanPage(trial: boolean) {
+export function usePlanPage(preview: boolean) {
   const route = useRoute()
   const router = useRouter()
-  const { plannerShops, bundles, now } = useEventExchanges(trial)
-  const showExchange = computed(() => trial || plannerShops.value.length > 0)
+  const { plannerShops, bundles, now } = useEventExchanges(preview)
+  const showExchange = computed(() => preview || plannerShops.value.length > 0)
   const options = computed(() => planTabs.filter(option => option.id !== 'exchange' || showExchange.value))
   const tab = usePageTab(computed(() => options.value.map(option => option.id)), 'sleep')
   watch([showExchange, () => route.path, () => route.query.tab], ([visible, path, requested]) => {

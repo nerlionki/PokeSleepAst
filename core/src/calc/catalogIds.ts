@@ -4,8 +4,8 @@ import { foldText } from './text'
 
 const ingredients = new Map(INGREDIENTS.map(row => [String(row.id), row]))
 const recipes = new Map(RECIPES.map(row => [String(row.id), row]))
-const announced = new Map(ANNOUNCED.ingredients.map(row => [`announced:${row.key}`, row]))
-const ingredientAliases = new Map(INGREDIENTS.flatMap(row => row.key ? [[`announced:${row.key}`, String(row.id)] as const] : []))
+const announced = new Map<string, (typeof ANNOUNCED.ingredients)[number]>(ANNOUNCED.ingredients.map(row => [`announced:${row.key}`, row]))
+const ingredientAliases = new Map<string, string>(INGREDIENTS.flatMap(row => row.key ? [[`announced:${row.key}`, String(row.id)] as const] : []))
 const ingredientNames = new Map([
   ...[...announced].map(([key, row]) => [foldText(row.name), key] as const),
   ...INGREDIENTS.map(row => [foldText(row.name), String(row.id)] as const),

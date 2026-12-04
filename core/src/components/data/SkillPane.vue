@@ -11,6 +11,7 @@
     catalogSkillForPokemon,
     type MainSkillCatalogEntry
   } from '../../calc/mainSkills';
+  import { MEW_OWNER_SKILL_ID } from '../../calc/mew';
   import { RARITY_LABEL, SUBSKILL_NOTES } from '../../calc/skills';
   import { textHit } from '../../calc/text';
   import DataRow from '../shared/DataRow.vue';
@@ -19,6 +20,7 @@
   import MainSkillIcon from '../shared/MainSkillIcon.vue';
   import SubskillIcon from '../shared/SubskillIcon.vue';
   import SkillLevels from './SkillLevels.vue';
+  import MewSkillRates from './MewSkillRates.vue';
   const components_data_SkillPane_config_clientDefaults =
     clientDefaults.modules.components_data_SkillPane;
 
@@ -186,6 +188,7 @@
         <h3>{{ translateUi(table.title) }}</h3>
         <SkillLevels :columns="table.columns" :levels="table.levels" />
       </template>
+      <MewSkillRates v-if="detail.id === MEW_OWNER_SKILL_ID" />
       <h3>{{ translateUi('会这个技能的宝可梦') }}</h3>
       <p v-if="!holders.length" class="muted">
         {{ translateUi('图鉴里没有对应名字。') }}

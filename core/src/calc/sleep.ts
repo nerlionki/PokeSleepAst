@@ -11,7 +11,7 @@ import { createSleepRandom } from './sleepTransition'
 import { isLastRollExcluded, isRaeFiller, raeSpoBudget, raeSpoCost, RAE_SPO_RATE, requireRaeSleepLottery } from './sleepLastRoll'
 import snorlaxRanks from '../data/snorlax-ranks.resource'
 import type { IslandId, SleepType } from '../types'
-import { ENCOUNTER_BANDS, ISLANDS, islandById, pokeById, SLEEP_STYLES, type SleepStyleRow } from './data'
+import { ENCOUNTER_BANDS, ISLANDS, islandById, pokeById, pokeCatalogById, SLEEP_STYLES, type SleepStyleRow } from './data'
 import { SLEEPDEX_CATALOG } from './sleepdexCatalog'
 import { boostedResearchReward, dailyResearchReward, sleepReward, type ResearchBonuses } from './sleepRewards'
 import { legacySleepStyleKey, raeSleepStyleId, resolveSleepStyleRef, type SleepStyleIdentity, type SleepStyleRef } from './sleepStyleIdentity'
@@ -34,9 +34,14 @@ export const SHINY_BASE = EVENT_PARAMETERS.sleep.shinySimulationBase ?? 0.008
 export const SHINY_NEW_MOON = EVENT_PARAMETERS.sleep.shinyNewMoon ?? 0.015
 export const SHINY_EVENT = EVENT_PARAMETERS.sleep.shinyEvent
 
+function researchPokemon(pokeId: number) {
+  const row = pokeCatalogById(pokeId)
+  return row && { ...row, berryType: row.berryType ?? '', specialty: row.specialty ?? '' }
+}
+
 export function sleepShinyRate(context: ActivityContext, shinyUp = false, island = '', pokeId?: number, session = 0): number {
   let rate = Math.max(SHINY_BASE, (context.overrides?.shinyUp ?? shinyUp) ? SHINY_EVENT : 0)
-  const pokemon = pokeId === undefined ? undefined : pokeById(pokeId)
+  const pokemon = pokeId === undefined ? undefined : researchPokemon(pokeId)
   for (const event of activeActivities(context, 240)) {
     const bonuses = event.features?.filter(feature => feature.id === 'shiny-boost' && feature.parameters?.rate !== undefined) ?? []
     // Published snapshots before the numeric declaration still get New Moon UP.
@@ -338,7 +343,7 @@ function buildResearchLottery(island: IslandId, sleepType: SleepType, power: num
       || (!context.includeUnreleasedPokemon && context.pendingPokemon?.includes(style.pokeId))) return []
     const internalId = raeSleepStyleId(style)
     if (internalId == null) return []
-    const effect = activityValues(context, island, pokeById(style.pokeId), 240, undefined, session)
+    const effect = activityValues(context, island, researchPokemon(style.pokeId), 240, undefined, session)
     const candidate: RaeSleepCandidate = {
       internalId, unlockRank: styleUnlockIndex(island, style), spo: raeSpoCost(style.dpr),
       weight: sleepEncounterWeight(style.pokeId, effect.encounterModifier, options.pokemonUps),
@@ -439,7 +444,7 @@ export interface SleepExpectCheckpoint { completed: number, randomState: number,
 function researchRewardAtSlot(style: SleepStyleIdentity, index: number, island: IslandId, activity: ResearchActivityContext, opts: DrawOpts) {
   const base = boostedResearchReward(dailyResearchReward(sleepReward(style), (opts.researchedBefore ?? 0) + index, opts.researchLimit ?? (sleep_sleepExpectSteps_runtimeParameters.p003 as 10)), opts)
   if (!base) return undefined
-  const effect = activityValues(activity, island, pokeById(style.pokeId), 240, undefined, opts.researchSession ?? Number((opts.researchedBefore ?? 0) > 0))
+  const effect = activityValues(activity, island, researchPokemon(style.pokeId), 240, undefined, opts.researchSession ?? Number((opts.researchedBefore ?? 0) > 0))
   return { researchExp: base.researchExp * effect.researchExpMultiplier, shards: base.shards * effect.dreamShardsMultiplier, candy: base.candy * effect.researchCandyMultiplier }
 }
 

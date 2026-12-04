@@ -1,6 +1,6 @@
 import clientDefaults from '../data/client-defaults.resource'
 import { computed, ref, shallowRef, watch, type Ref } from 'vue'
-import { BERRIES, POKEDEX } from '../calc/data'
+import { BERRIES, POKEDEX, POKEDEX_CATALOG, type PokemonCatalogRow } from '../calc/data'
 import { selectionList, matchesChoice } from '../calc/multiChoice'
 import { pokeHit } from '../calc/pokeSearch'
 import { compareDex } from '../calc/pokedexOrder'
@@ -15,10 +15,11 @@ export interface PokemonPickerProps {
   title?: string
   editorTitle?: string
   dialogOnly?: boolean
+  multiple?: boolean
 }
 
 export function usePokemonPicker(
-  options: Pick<PokemonPickerProps, 'allowedIds' | 'dialogOnly'>,
+  options: Pick<PokemonPickerProps, 'allowedIds' | 'dialogOnly' | 'multiple'>,
   model: Readonly<Ref<number>>,
   select: (id: number) => void,
   hasEditor: () => boolean,
@@ -27,6 +28,7 @@ export function usePokemonPicker(
   const allowed = computed(() => options.allowedIds ? new Set(options.allowedIds) : null)
   const open = shallowRef(options.dialogOnly || defaults.openInitial)
   const editing = shallowRef(false)
+  const selectedIds = shallowRef<number[]>([])
   const q = shallowRef(defaults["qInitial"])
   const panel = shallowRef<FilterPanel>(defaults.panelInitial as FilterPanel)
   const spec = ref(selectionList(defaults["specInitial"]))
@@ -40,12 +42,13 @@ export function usePokemonPicker(
 
   const current = computed(() => POKEDEX.find((p) => p.id === model.value) ?? POKEDEX[0]!)
 
-  const list = computed<(typeof POKEDEX)[number][]>((previous) => {
-    const results = POKEDEX.filter((p) => {
+  const list = computed<PokemonCatalogRow[]>((previous) => {
+    const candidates = options.multiple ? POKEDEX_CATALOG : POKEDEX
+    const results = candidates.filter((p) => {
       if (allowed.value && !allowed.value.has(p.id)) return false
-      if (spec.value.length && !spec.value.some(value => specialtyHit(p.specialty, value))) return false
-      if (!matchesChoice(type.value, p.berryType)) return false
-      if (!matchesChoice(sleep.value, p.sleepType)) return false
+      if (spec.value.length && !spec.value.some(value => specialtyHit(p.specialty ?? '', value))) return false
+      if (!matchesChoice(type.value, p.berryType ?? '')) return false
+      if (!matchesChoice(sleep.value, p.sleepType ?? '')) return false
       const ingredients = p.ingredients ?? []
       if (ing.value.length && !ingredients.some((x) => ing.value.includes(String(x.id)))) return false
       const extra = [p.berryType, p.berry, p.specialty, p.sleepType, ...ingredients.map((x) => x.name)].join(' ')
@@ -57,6 +60,12 @@ export function usePokemonPicker(
   })
 
   function pick(id: number) {
+    if (options.multiple) {
+      selectedIds.value = selectedIds.value.includes(id)
+        ? selectedIds.value.filter(value => value !== id)
+        : [...selectedIds.value, id]
+      return
+    }
     select(id)
     if (hasEditor()) {
       editing.value = true
@@ -68,6 +77,7 @@ export function usePokemonPicker(
   function closePicker() {
     open.value = false
     editing.value = false
+    selectedIds.value = []
     onClose()
   }
 
@@ -95,7 +105,7 @@ export function usePokemonPicker(
   const filterOn = computed(() => Boolean(spec.value.length || type.value.length || sleep.value.length || ing.value.length))
 
   return {
-    open, editing, current, q, panel, spec, type, sleep, ing, specs, types, sleeps,
+    open, editing, current, selectedIds, q, panel, spec, type, sleep, ing, specs, types, sleeps,
     list, resultsRevision, filterOn, pick, closePicker, goBack, toggle, clearFilters
   }
 }

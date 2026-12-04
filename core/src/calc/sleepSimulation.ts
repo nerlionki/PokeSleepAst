@@ -23,7 +23,7 @@ export interface SleepSimulationRequest {
   seed: number
   options: Pick<DrawOpts, 'campTicket' | 'activity' | 'researchedBefore' | 'researchSession' | 'researchLimit' | 'firstResearchExtras' | 'rank' | 'discovered' | 'rare' | 'shinyUp' | 'eventMix' | 'eventMult' | 'pokemonUps' | 'researchExpBonus' | 'shardBonus' | 'focusIncense' | 'luckIncense'> & { incenseSession?: 0 | 1 }
 }
-export const SLEEP_SIMULATION_CHECKPOINT_VERSION = 14
+export const SLEEP_SIMULATION_CHECKPOINT_VERSION = 15
 export interface SleepSimulationCheckpoint { version: typeof SLEEP_SIMULATION_CHECKPOINT_VERSION, activity?: ResearchActivityContext, powerIndex: number, result: SleepSimulationRows, session?: SleepExpectCheckpoint, signature: string }
 export type SleepSimulationRows = ReturnType<typeof sleepExpect>
 export type SleepSimulationMessage = { type: 'progress', completed: number, total: number }

@@ -47,9 +47,9 @@ export function isExchangeOpen(shop: ExchangeShop, now: number): boolean {
   return exchangeOpensAt(shop) <= now && now < exchangeClosesAt(shop)
 }
 
-export function exchangePlanShops(shops: ExchangeShop[], now: number, trial: boolean): ExchangeShop[] {
+export function exchangePlanShops(shops: ExchangeShop[], now: number, includePreview: boolean): ExchangeShop[] {
   const open = shops.filter(shop => isExchangeOpen(shop, now))
-  if (!trial) return open
+  if (!includePreview) return open
   const preview = shops.filter(shop => !isExchangeOpen(shop, now))
     .sort((a, b) => b.event.startsOn.localeCompare(a.event.startsOn))
   return [...open, ...preview.map(shop => {

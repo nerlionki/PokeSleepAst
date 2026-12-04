@@ -1,8 +1,8 @@
 import { loadJson, saveJson } from './storage'
 import { resourceContext, type ResourceContext } from '../../../core/src/resources/runtime'
 const environment = wx.getAccountInfoSync().miniProgram.envVersion
-export const isTrialMiniProgram = environment === 'trial'
-export const canSwitchDataSource = environment === 'develop' || isTrialMiniProgram
+export const showPreviewFeatures = environment === 'develop' || environment === 'trial'
+export const canSwitchDataSource = showPreviewFeatures
 export async function selectedDataSource(): Promise<ResourceContext> {
   return canSwitchDataSource && await loadJson('data-source', 'prod') === 'test' ? 'test' : 'prod'
 }

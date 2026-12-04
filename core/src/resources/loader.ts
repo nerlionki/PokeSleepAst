@@ -20,6 +20,7 @@ export function validManifest(value: unknown, context?: ResourceContext): value 
   const m = value as ResourceManifest
   if (m.schemaVersion !== 1 || m.contract !== 'sleepast-data-v2' || m.clientMajor !== 2 || !/^\d+\.\d+\.\d+(?:\.\d+)?$/.test(m.version)) return false
   if (m.activityModelVersion !== 2 || !Array.isArray(m.requiredCapabilities) || !m.requiredCapabilities.every(capability => capability === UNIFIED_CATALOG_CAPABILITY || (ACTIVITY_CAPABILITIES as readonly string[]).includes(capability))) return false
+  if (m.mainSkillModelVersion !== undefined && m.mainSkillModelVersion !== 1 && m.mainSkillModelVersion !== 2) return false
   if (!Array.isArray(m.files) || m.files.slice().sort().join('\n') !== RESOURCE_FILES.join('\n')) return false
   const prefixes = (context ? [`/${context}`] : ['', '/prod', '/test']).map(base => `${base}/resources/v2/releases/${m.version}/`)
   const prefix = prefixes.find(prefix => m.data?.path?.startsWith(prefix)) ?? '!invalid!'
@@ -34,7 +35,10 @@ export function decodeSnapshot(manifest: unknown, payload: string, context?: Res
   if (!data || Array.isArray(data) || Object.keys(data).sort().join('\n') !== RESOURCE_FILES.join('\n') || Object.values(data).some(value => value === null || typeof value !== 'object')) throw new Error('资料包不完整')
   validateActivityResource(data)
   validateCatalogReferences(data)
-  validateSkillResources(data, 1)
+  const mainSkillModelVersion = manifest.mainSkillModelVersion ?? 1
+  const skillTables = data['skill-tables.json'] as { modules?: { mainSkills?: { execution?: { schemaVersion?: number } } } }
+  if (skillTables.modules?.mainSkills?.execution?.schemaVersion !== mainSkillModelVersion) throw new Error('技能模型版本不兼容')
+  validateSkillResources(data, mainSkillModelVersion)
   validatePokemonCatalog(data, manifest.requiredCapabilities)
   validateSleepLottery(data)
   const { activityArchive, friendshipMiles } = data['meta.json'] as { activityArchive?: unknown; friendshipMiles?: unknown }

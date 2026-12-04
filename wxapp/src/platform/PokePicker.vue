@@ -15,7 +15,7 @@ import PokeSprite from '../generated/components/shared/PokeSprite.vue'
 
 const model = defineModel<number>({ required: true })
 const props = defineProps<PokemonPickerProps>()
-const emit = defineEmits<{ close: []; pick: [id: number] }>()
+const emit = defineEmits<{ close: []; pick: [id: number]; confirm: [ids: number[]] }>()
 const slots = useSlots()
 function select(id: number) {
   model.value = id
@@ -23,9 +23,15 @@ function select(id: number) {
 }
 
 const {
-  open, editing, current, q, panel, spec, type, sleep, ing, specs, types, sleeps,
+  open, editing, current, selectedIds, q, panel, spec, type, sleep, ing, specs, types, sleeps,
   list, resultsRevision, filterOn, pick, closePicker, goBack, toggle, clearFilters
 } = usePokemonPicker(props, model, select, () => Boolean(slots.editor), () => emit('close'))
+
+function confirmSelection() {
+  emit('confirm', selectedIds.value)
+  closePicker()
+}
+
 const scrollTarget = computed(() => {
   if (resultsRevision.value === 0) return undefined
   return resultsRevision.value % 2 ? 'picker-results-top' : 'picker-results-start'
@@ -90,11 +96,12 @@ const scrollTarget = computed(() => {
                 <custom-wrapper :key="resultsRevision">
                   <div class="picker-results wx-picker-results">
                     <div class="poke-grid">
-                      <button v-for="p in list" :key="p.id + p.name" type="button" class="poke-cell" :class="{ on: p.id === model }" @click="pick(p.id)">
+                      <button v-for="p in list" :key="p.id + p.name" type="button" class="poke-cell" :class="{ on: multiple ? selectedIds.includes(p.id) : p.id === model }"
+                        :aria-pressed="multiple ? selectedIds.includes(p.id) : undefined" @click="pick(p.id)">
                         <PokeSprite :id="p.id" :name="p.name" />
                         <div class="poke-cell-details">
                           <span class="poke-cell-name">{{ props.nameOverrides?.[p.id] ?? gameText(p.name) }}</span>
-                          <div class="berry-name poke-cell-berry"><BerryIcon :name="p.berry" small />{{ gameText(p.berryType) }}</div>
+                          <div class="berry-name poke-cell-berry"><BerryIcon :name="p.berry ?? ''" small />{{ gameText(p.berryType) }}</div>
                         </div>
                       </button>
                     </div>
@@ -104,7 +111,12 @@ const scrollTarget = computed(() => {
               </scroll-view>
             </view>
           </div>
-      <template v-if="editing && slots.editorFooter" #footer>
+      <template v-if="multiple" #footer>
+        <button class="btn" type="button" :disabled="!selectedIds.length" @click="confirmSelection">
+          {{ translateUi('完成') }} ({{ selectedIds.length }})
+        </button>
+      </template>
+      <template v-else-if="editing && slots.editorFooter" #footer>
         <slot name="editorFooter" :close="closePicker" />
       </template>
     </Dialog>

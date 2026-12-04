@@ -11,9 +11,9 @@ const props = defineProps<{
   edits?: ActivitySelection['presetRuleOverrides']
   global?: ActivitySelection['overrides']
 }>()
-const emit = defineEmits<{ edit: [rule: string, field: NumericActivityField, value: string] }>()
+const emit = defineEmits<{ edit: [rule: string, field: NumericActivityField, value: string, original: number] }>()
 
-const sections = {
+const sections: Record<string, readonly NumericActivityField[]> = {
   '能量倍率': ['drowsyPowerMultiplier', 'cookingEnergyMultiplier', 'berryEnergyMultiplier', 'potSizeMultiplier', 'potCapacityBonus', 'cookingCritBonus', 'cookingCritMultiplier'],
   '糖果增强': ['candyExpMultiplier', 'candyShardMultiplier'],
   '睡眠研究奖励': ['researchExpMultiplier', 'dreamShardsMultiplier', 'researchCandyMultiplier', 'sleepExpMultiplier'],
@@ -89,10 +89,10 @@ const areas = computed(() => {
               :max="ACTIVITY_FIELDS[row.field].max"
               :step="ACTIVITY_FIELDS[row.field].step"
               :value="global?.[row.field] ?? edits?.[row.rule]?.[row.field] ?? row.value"
-              @change="emit('edit', row.rule, row.field, String(($event.target as HTMLInputElement).value))"
+              @change="emit('edit', row.rule, row.field, String(($event.target as HTMLInputElement).value), row.value)"
             >
           </div>
-          <button class="btn ghost" type="button" @click="emit('edit', row.rule, row.field, '')">{{ t('自动') }}</button>
+          <button class="btn ghost" type="button" @click="emit('edit', row.rule, row.field, '', row.value)">{{ t('自动') }}</button>
         </div>
       </div>
     </div>

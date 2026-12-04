@@ -11,7 +11,7 @@
   import IngredientIcon from '../shared/IngredientIcon.vue';
   import EventBundlesPane from './EventBundlesPane.vue';
   import { useRouter } from 'vue-router';
-  import { isTrialMiniProgram } from '#platform/dataSource';
+  import { showPreviewFeatures } from '#platform/dataSource';
   import { shopsForEvent } from '../../calc/eventExchange';
   import { useEventExchanges } from '../../composables/useEventExchanges';
   import { useFeaturesStore } from '../../stores/features';
@@ -39,7 +39,7 @@
   const notes = computed(() => record.value?.notes ?? []);
   const router = useRouter();
   const features = useFeaturesStore();
-  const { plannerShops } = useEventExchanges(isTrialMiniProgram);
+  const { plannerShops } = useEventExchanges(showPreviewFeatures);
   const shops = computed(() => shopsForEvent(record.value));
   const canPlanExchange = computed(() => features.enabled('plan', 'exchange')
     && plannerShops.value.some(shop => shop.event.id === record.value?.id));

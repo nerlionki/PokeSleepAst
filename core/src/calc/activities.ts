@@ -26,6 +26,7 @@ export interface ActivityPhase { startsOn: string, endsOn: string, weekdays?: nu
 export interface Activity extends ActivityPhase { id: string, name: string, source: string, priority: number, phases?: ActivityPhase[], stacking?: 'max', miniCandyBoost?: MiniCandyBoost, favoriteBerries?: Record<string, string>, features?: ActivityFeature[], tutorialEligible?: boolean }
 export interface ActivityCatalog { schemaVersion: 1 | 2, modelVersion?: number, requiredCapabilities?: string[], version: string, activities: Activity[] }
 export type PokemonUpTier = 'small' | 'mid' | 'large'
+export type PokemonUpOverride = PokemonUpTier | 'none'
 type ActivityRuleOverrides = Readonly<Record<string, Partial<Record<NumericActivityField, number>>>>
 export interface ActivitySelection {
   startDate?: string
@@ -36,7 +37,7 @@ export interface ActivitySelection {
   measurementStartedAt?: string
   presetId?: string | null
   presetDate?: string
-  pokemonUpTiers?: Readonly<Record<number, PokemonUpTier>>
+  pokemonUpTiers?: Readonly<Record<number, PokemonUpOverride>>
   presetRuleOverrides?: ActivityRuleOverrides
 }
 export interface ActivityContext extends ActivitySelection { startDate: string, catalog: ActivityCatalog }
@@ -191,17 +192,20 @@ const valueCache = new WeakMap<ActivityContext, Map<string, ResolvedActivityValu
  * special-encounter default. This is a default, not proof of an actual encounter.
  */
 export function activityHasPokemonUp(context: ActivityContext, island: string): boolean {
-  if (context.pokemonUpTiers && researchSleepStyles(SLEEP_STYLES, researchActivity(context)).some(style =>
-    style.island === island && pokemonUpWeight(context.pokemonUpTiers?.[style.pokeId]) !== undefined
-  )) return true
+  if (context.pokemonUpTiers && researchSleepStyles(SLEEP_STYLES, researchActivity(context)).some(style => {
+    const override = context.pokemonUpTiers?.[style.pokeId]
+    return style.island === island && override !== undefined && override !== 'none' && pokemonUpWeight(override) !== undefined
+  })) return true
   const date = activityRuleDate(context)
   return activeActivities(context).some(event =>
     [event, ...(event.phases ?? []).filter(phase => active(phase, date))].some(phase =>
       phase.rules.some(rule => (rule.effects.encounterWeightMultiplier ?? 1) > 1
-        && (!rule.target?.islands || rule.target.islands.includes(island)))))
+        && (!rule.target?.islands || rule.target.islands.includes(island))
+        && (!rule.target?.pokemonIds || rule.target.pokemonIds.some(id => context.pokemonUpTiers?.[id] !== 'none')))))
 }
 
-function pokemonUpWeight(tier?: PokemonUpTier) {
+function pokemonUpWeight(tier?: PokemonUpOverride) {
+  if (tier === 'none') return EVENT_PARAMETERS.sleep.upWeights.normal ?? 1
   return tier === 'small' || tier === 'mid' || tier === 'large' ? EVENT_PARAMETERS.sleep.upWeights[tier] : undefined
 }
 

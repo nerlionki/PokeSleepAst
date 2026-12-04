@@ -8403,14 +8403,17 @@
       {
         "kind": "raenonx",
         "url": "https://pks.raenonx.cc/zh/pokedex/7045",
-        "checkedOn": "2026-12-03",
+        "checkedOn": "2026-12-04",
         "fields": [
           "nationalDex",
           "berry",
           "carry",
           "friendship",
           "medalGroup",
-          "evolution"
+          "evolution",
+          "sleepStyles",
+          "dpr",
+          "unlockRanks"
         ]
       },
       {
@@ -8429,8 +8432,7 @@
     "unknownFields": [
       "runtimeId",
       "specialty",
-      "production",
-      "sleepStyles"
+      "production"
     ],
     "imageSource": "https://www.serebii.net/pokemonsleep/pokemon/58-hisuiangrowlithe.png",
     "imageFile": "pokemon/portrait/58001.webp",
@@ -8468,14 +8470,17 @@
       {
         "kind": "raenonx",
         "url": "https://pks.raenonx.cc/zh/pokedex/7046",
-        "checkedOn": "2026-12-03",
+        "checkedOn": "2026-12-04",
         "fields": [
           "nationalDex",
           "berry",
           "carry",
           "friendship",
           "medalGroup",
-          "evolution"
+          "evolution",
+          "sleepStyles",
+          "dpr",
+          "unlockRanks"
         ]
       },
       {
@@ -8494,8 +8499,7 @@
     "unknownFields": [
       "runtimeId",
       "specialty",
-      "production",
-      "sleepStyles"
+      "production"
     ],
     "imageSource": "https://www.serebii.net/pokemonsleep/pokemon/59-hisuianarcanine.png",
     "imageFile": "pokemon/portrait/59001.webp",
