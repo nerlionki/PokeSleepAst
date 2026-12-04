@@ -4,14 +4,15 @@
 
   import { computed, shallowRef } from 'vue';
   import { useRoute, useRouter } from 'vue-router';
-  import { POKEDEX, SUBSKILLS } from '../../calc/data';
+  import { POKEDEX_CATALOG, SUBSKILLS } from '../../calc/data';
   import {
-    MAIN_SKILLS,
+    MAIN_SKILL_CATALOG,
     SKILL_GROUPS,
-    type MainSkill
+    catalogSkillForPokemon,
+    type MainSkillCatalogEntry
   } from '../../calc/mainSkills';
   import { RARITY_LABEL, SUBSKILL_NOTES } from '../../calc/skills';
-  import { foldText, textHit } from '../../calc/text';
+  import { textHit } from '../../calc/text';
   import DataRow from '../shared/DataRow.vue';
   import DrawerSheet from '../shared/DrawerSheet.vue';
   import PokeSprite from '../shared/PokeSprite.vue';
@@ -34,7 +35,7 @@
   const router = useRouter();
   const detailId = computed<number | null>({
     get: () =>
-      MAIN_SKILLS.some(skill => skill.id === Number(route.query.skill))
+      MAIN_SKILL_CATALOG.some(skill => skill.id === Number(route.query.skill))
         ? Number(route.query.skill)
         : null,
     set: value => {
@@ -45,10 +46,11 @@
     }
   });
 
-  function matches(skill: MainSkill) {
+  function matches(skill: MainSkillCatalogEntry) {
     return textHit(
       [
         skill.name,
+        gameText(skill.name),
         skill.group,
         skill.summary,
         skill.detail,
@@ -61,7 +63,7 @@
   const groups = computed(() =>
     SKILL_GROUPS.map(name => ({
       name,
-      skills: MAIN_SKILLS.filter(
+      skills: MAIN_SKILL_CATALOG.filter(
         skill => skill.group === name && matches(skill)
       )
     })).filter(group => group.skills.length)
@@ -76,12 +78,11 @@
     )
   );
   const detail = computed(
-    () => MAIN_SKILLS.find(skill => skill.id === detailId.value) ?? null
+    () => MAIN_SKILL_CATALOG.find(skill => skill.id === detailId.value) ?? null
   );
   const holders = computed(() => {
     if (!detail.value) return [];
-    const aliases = new Set(detail.value.aliases.map(alias => foldText(alias)));
-    return POKEDEX.filter(poke => aliases.has(foldText(poke.mainSkill)));
+    return POKEDEX_CATALOG.filter(poke => catalogSkillForPokemon(poke)?.id === detail.value?.id);
   });
 
   function toggle(id: number) {
@@ -116,7 +117,7 @@
           <DataRow
             :title="skill.name"
             :subtitle="
-              translateUi('最高 Lv.{arg1}', { arg1: String(skill.maxLevel) })
+              skill.maxLevel == null ? '' : translateUi('最高 Lv.{arg1}', { arg1: String(skill.maxLevel) })
             "
             @click="toggle(skill.id)"
           >
@@ -175,7 +176,7 @@
       :title="gameText(detail.name)"
       @close="detailId = null"
     >
-      <p>{{ gameText(detail.detail) }}</p>
+      <p>{{ gameText(detail.detail ?? detail.summary) }}</p>
       <SkillLevels
         v-if="detail.levels.length"
         :columns="detail.columns"

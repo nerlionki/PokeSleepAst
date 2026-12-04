@@ -1,5 +1,27 @@
 type CatalogIngredient = { id: number; name: string }
 type RecipeReference = { id?: number; name: string; ingredients: { id?: number; name: string; count: number }[] }
+export const UNIFIED_CATALOG_CAPABILITY = 'unified-pokedex-skills'
+
+export function validatePokemonCatalog(data: Record<string, unknown>, capabilities: readonly string[]) {
+  const pokemon = data['pokedex.json'] as {
+    id: number; name: string; status?: string; mainSkillId?: number; evolution?: { next?: number; previous?: number }
+  }[]
+  const skills = (data['skill-tables.json'] as { modules: { mainSkills: { MAIN_SKILLS: { id: number; model?: unknown }[] } } }).modules.mainSkills.MAIN_SKILLS
+  const ids = new Set(pokemon.map(row => row.id))
+  const skillsById = new Map(skills.map(row => [row.id, row]))
+  const announcements = (data['meta.json'] as { announcedContent?: Record<string, unknown> }).announcedContent
+  const hasCatalogAnnouncements = Object.entries(announcements ?? {}).some(([key, value]) =>
+    key !== 'activities' && key !== 'sources' && Array.isArray(value) && value.length > 0)
+  const unified = capabilities.includes(UNIFIED_CATALOG_CAPABILITY)
+  if ((!unified && (pokemon.some(row => row.status === 'partial') || skills.some(row => row.model === null)))
+    || (unified && hasCatalogAnnouncements) || ids.size !== pokemon.length) throw new Error('游戏资料目录版本不兼容')
+  for (const row of pokemon) {
+    if (!Number.isSafeInteger(row.id) || row.id <= 0 || typeof row.name !== 'string' || !row.name ||
+      (row.status != null && row.status !== 'partial') ||
+      (row.mainSkillId != null && (!skillsById.has(row.mainSkillId) || row.status !== 'partial' && skillsById.get(row.mainSkillId)?.model === null)) ||
+      [row.evolution?.next, row.evolution?.previous].some(id => id != null && !ids.has(id))) throw new Error('宝可梦目录引用无效')
+  }
+}
 
 export function resolveRecipeReferences<T extends RecipeReference>(recipes: T[], ingredients: CatalogIngredient[], legacyIds: Readonly<Record<string, number>>) {
   const ingredientIds = new Map(ingredients.map(row => [row.id, row]))

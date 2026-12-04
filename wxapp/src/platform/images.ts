@@ -1,7 +1,7 @@
 import { isBundledImage } from '../../../core/src/resources/imagePolicy'
 import images from './image-map.json'
 import manifest from './image-manifest.json'
-import { loadImageModule } from '#image-loader'
+import { loadImageModule } from './nativeLoaders'
 import { createImageResolver, type ImageFiles } from './imageCache'
 import { activeSnapshot, remoteImage, RESOURCE_ORIGIN } from '../../../core/src/resources/runtime'
 import { sha256 } from '../../../core/src/resources/sha256'

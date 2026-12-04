@@ -4,7 +4,6 @@ import RangeSlider from '#platform/RangeSlider.vue';
 import TimeField from '../../../../core/src/components/shared/TimeField.vue';
 import { t as translateUi } from '../../../../core/src/ui/i18n';
 import { AREA_BONUS_MAX, AREA_BONUS_MAX_PERCENT } from '../../../../core/src/calc/areaBonus';
-import ActivitySettings from '../../../../core/src/components/shared/ActivitySettings.vue';
 import { EVENT_BONUSES } from '../../../../core/src/calc/sleep';
 import FormField from '../../../../core/src/components/shared/FormField.vue';
 import { MIX_OPTIONS, eventMixLabel } from '../../../../core/src/calc/sleepRules';
@@ -198,10 +197,6 @@ const {
           </option>
         </select>
       </div>
-      <p class="muted">
-        {{ translateUi('活动按日期提供默认值；也可在各面板手动调整。') }}
-      </p>
-      <ActivitySettings />
       <FormField v-slot="{ id }" :label="translateUi('分析周期')"
         ><select :id="id" v-model="settings.period">
           <option value="day">{{ translateUi('日产') }}</option>

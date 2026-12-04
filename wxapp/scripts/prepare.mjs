@@ -501,13 +501,20 @@ import { mealPlanSteps } from './core/src/calc/mealPlan';
 import { splitSleepSteps } from './core/src/calc/splitSleep';
   export { installImportWorker } from './core/src/calc/ocrWorker';
 export function runBaby({options, checkpoint, splitOptions}) {
+ let lastCheckpoint = -Infinity;
+ const postCheckpoint = state => {
+  const now = Date.now();
+  if (now - lastCheckpoint < 1000) return;
+  lastCheckpoint = now;
+  worker.postMessage({type:'checkpoint',checkpoint:state});
+ };
  if (splitOptions) {
   const total = splitOptions.targets.length * 100 * (splitOptions.sleepType === 'all' ? 4 : 1);
-  run(splitSleepSteps({splitOptions, checkpoint}), state => { worker.postMessage({type:'checkpoint',checkpoint:state}); worker.postMessage({type:'progress',completed:state.completed,total}); });
+  run(splitSleepSteps({splitOptions, checkpoint}), state => { postCheckpoint(state); worker.postMessage({type:'progress',completed:state.completed,total}); });
   return;
  }
  const steps = babyEfficiencySteps(options, progress => worker.postMessage({type:'progress',progress}), undefined, checkpoint);
- run(steps, state => worker.postMessage({type:'checkpoint',checkpoint:state}));
+ run(steps, postCheckpoint);
 }
 export function runSleep(request) {
  const steps = sleepSimulationSteps(request);

@@ -1,14 +1,13 @@
 <script setup lang="ts">
   import { gameText, t as translateUi } from '../../ui/i18n';
 
-  import { ANNOUNCED } from '../../calc/announcedContent';
   import clientDefaults from '../../data/client-defaults.resource';
 
   import { computed, ref, shallowRef, watch } from 'vue';
   import { useRouter } from 'vue-router';
-  import { skillByPokedexName } from '../../calc/mainSkills';
+  import { catalogSkillForPokemon } from '../../calc/mainSkills';
   import { storeToRefs } from 'pinia';
-  import { BERRIES, ISLANDS, POKEDEX } from '../../calc/data';
+  import { BERRIES, ISLANDS, POKEDEX, POKEDEX_CATALOG, pokeCatalogById } from '../../calc/data';
   import { INGREDIENT_CATALOG } from '../../calc/ingredientCatalog';
   import { ingredientKey } from '../../calc/catalogIds';
   import {
@@ -18,7 +17,7 @@
   } from '../../calc/multiChoice';
   import { pokeHit } from '../../calc/pokeSearch';
   import { compareDex } from '../../calc/pokedexOrder';
-  import { evolutionStages } from '../../calc/evolution';
+  import { catalogEvolutionStages, evolutionStages } from '../../calc/evolution';
   import { homeText } from '../../calc/islandMeta';
   import { useActivities } from '../../composables/useActivities';
   import {
@@ -47,13 +46,11 @@
     clientDefaults.modules.components_pokemon_PokedexPane;
 
   const router = useRouter();
-  function showSkill(name: string) {
-    const skill = skillByPokedexName(name);
-    if (skill)
-      void router.push({
-        path: '/data',
-        query: { tab: 'skill', skill: String(skill.id) }
-      });
+  function showSkill(id: number) {
+    void router.push({
+      path: '/data',
+      query: { tab: 'skill', skill: String(id) }
+    });
   }
   const q = shallowRef(
     components_pokemon_PokedexPane_config_clientDefaults['qInitial']
@@ -110,76 +107,44 @@
       .map(p => p.mainSkill).filter(Boolean))
   ]);
 
-  const knownList = computed(() =>
-    POKEDEX.filter(p => {
-      if (!pokeHit(p, q.value)) return false;
-      if (
-        spec.value.length &&
-        !spec.value.some(value => specialtyHit(p.specialty, value))
-      )
-        return false;
-      if (!matchesChoice(sleep.value, p.sleepType)) return false;
-      if (!matchesChoice(berry.value, String(p.berryId))) return false;
-      if (showSkillFilter.value && !matchesChoice(skill.value, p.mainSkill)) return false;
-      if (ingredients.value.length && !p.ingredients?.some(item => ingredients.value.includes(String(item.id)))) return false;
-      return true;
-    }).map(p => ({ ...p, unknownPlaceholder: !p.mainSkill || !p.ingredients?.length })).sort(compareDex)
-  );
-
-  const announced = computed(() =>
-    ANNOUNCED.pokemon
-      .flatMap(p =>
-        (p.nationalDex ?? p.imageId) != null
-          ? [{ ...p, id: (p.nationalDex ?? p.imageId)!, unknownPlaceholder: true }]
-          : []
-      )
-      .filter(
-        p =>
-          !POKEDEX.some(known => known.name === p.name || known.id === p.id) &&
-          pokeHit(p, q.value) &&
-          !spec.value.length &&
-          matchesChoice(sleep.value, p.sleepType) &&
-          !berry.value.length &&
-          (!ingredients.value.length || !!p.canGatherIngredientKey &&
-            ingredients.value.includes(ingredientKey(`announced:${p.canGatherIngredientKey}`) ?? ''))
-      )
-  );
-  // Display-only rows stay out of POKEDEX and all production/member selectors.
   const list = computed(() =>
-    [...knownList.value, ...announced.value].sort(compareDex)
+    POKEDEX_CATALOG.filter(p => {
+      if (!pokeHit(p, q.value, `${gameText(p.name)} ${p.nationalDex ?? ''} ${p.raePokedexId ?? ''}`)) return false;
+      if (spec.value.length && !spec.value.some(value => specialtyHit(p.specialty ?? '', value))) return false;
+      if (!matchesChoice(sleep.value, p.sleepType)) return false;
+      if (!matchesChoice(berry.value, p.berryId == null ? undefined : String(p.berryId))) return false;
+      if (showSkillFilter.value && !matchesChoice(skill.value, catalogSkillForPokemon(p)?.name ?? p.mainSkill)) return false;
+      if (ingredients.value.length && !p.ingredients?.some(item => ingredients.value.includes(String(item.id)))
+        && (!p.canGatherIngredientKey || !ingredients.value.includes(ingredientKey(`announced:${p.canGatherIngredientKey}`) ?? ''))) return false;
+      return true;
+    }).map(p => ({ ...p, unknownPlaceholder: p.status === 'partial' || !p.ingredients?.length })).sort(compareDex)
   );
   const scrollResetKey = computed(() =>
     JSON.stringify([q.value, spec.value, sleep.value, berry.value, skill.value, ingredients.value])
   );
-  const announcedDetail = computed(
-    () =>
-      ANNOUNCED.pokemon.find(
-        p =>
-          (p.nationalDex ?? p.imageId) === selected.value
-      ) ?? null
-  );
-  const detail = computed(
-    () => POKEDEX.find(p => p.id === selected.value) ?? null
-  );
-  const detailImageId = computed(() => detail.value?.id ?? announcedDetail.value?.imageId);
-  const incomplete = computed(() => !detail.value?.mainSkill || !detail.value?.ingredients?.length);
-  const detailBerry = computed(() => detail.value?.berry ?? announcedDetail.value?.berry);
-  const announcedIngredient = computed(() => ANNOUNCED.ingredients.find(
-    row => row.key === announcedDetail.value?.canGatherIngredientKey
-  ));
+  const detail = computed(() => selected.value == null ? undefined : pokeCatalogById(selected.value));
+  const detailSkill = computed(() => detail.value && catalogSkillForPokemon(detail.value));
+  const incomplete = computed(() => detail.value?.status === 'partial' || !detail.value?.ingredients?.length);
+  const detailBerry = computed(() => detail.value?.berry);
+  const knownIngredient = computed(() => {
+    const reference = detail.value?.canGatherIngredientKey;
+    const key = reference && ingredientKey(`announced:${reference}`);
+    return INGREDIENT_CATALOG.find(row => row.key === key);
+  });
   const board = computed(() => ingredientColumns(detail.value?.ingredients ?? []));
   const rate = (value?: number) => typeof value === 'number' && Number.isFinite(value) ? `${(value * 100).toFixed(1)}%` : '？';
   const speciesItems = computed(() => DISPLAY_ITEMS.filter(item =>
     selected.value !== null && item.compatiblePokemonIds?.includes(selected.value)
   ));
-  const medals = computed(() => friendTiers(detail.value?.medalGroup ?? announcedDetail.value?.medalGroup));
-  const stages = computed(() =>
-    detail.value ? evolutionStages(detail.value.id) : []
-  );
+  const medals = computed(() => friendTiers(detail.value?.medalGroup));
+  const stages = computed(() => {
+    const known = detail.value ? evolutionStages(detail.value.id) : [];
+    return known.length <= 1 && detail.value?.evolution ? catalogEvolutionStages(detail.value) : known;
+  });
   const homes = computed(() => {
     const poke = detail.value;
-    if (incomplete.value && announcedDetail.value?.islands?.length) {
-      return announcedDetail.value.islands.map(id => gameText(ISLANDS.find(row => row.id === id)?.name ?? id)).join('、');
+    if (incomplete.value && detail.value?.islands?.length) {
+      return detail.value.islands.map(id => gameText(ISLANDS.find(row => row.id === id)?.name ?? id)).join('、');
     }
     if (incomplete.value) return '？';
     if (!poke) return translateUi('资料未列');
@@ -309,23 +274,21 @@
     <VirtualPokedex :items="list" :scroll-reset-key="scrollResetKey" @pick="selected = $event" />
     <HomeListAd />
     <DrawerSheet
-      v-if="detail || announcedDetail"
-      :title="gameText(detail?.name ?? announcedDetail?.name)"
+      v-if="detail"
+      :title="gameText(detail.name)"
       @close="selected = null"
     >
       <div class="row">
         <PokeSprite
-          v-if="detailImageId !== undefined"
-          :id="detailImageId"
-          :name="detail?.name ?? announcedDetail?.name"
+          :id="detail.id"
+          :name="detail.name"
           :unknown-placeholder="incomplete"
           large
         />
-        <span v-else class="big">？</span>
         <div>
           <p class="muted">
-            #{{ selected }} · {{ detail?.specialty ? gameText(specialtyLabel(detail.specialty)) : '？' }} ·
-            {{ gameText(detail?.sleepType ?? announcedDetail?.sleepType) || '？' }}
+            #{{ detail.raePokedexId ?? detail.nationalDex ?? detail.id }} · {{ detail?.specialty ? gameText(specialtyLabel(detail.specialty)) : '？' }} ·
+            {{ gameText(detail.sleepType) || '？' }}
           </p>
           <span v-if="detailBerry && favored(detailBerry)" class="chip"
             ><BerryIcon :name="detailBerry" small />{{ translateUi('适正') }}
@@ -340,7 +303,7 @@
       </div>
       <p>
         {{ translateUi('间隔') }} {{ detail?.interval ?? '？'
-        }}{{ translateUi('s · 持有') }} {{ detail?.carry ?? announcedDetail?.carry ?? '？' }}
+        }}{{ translateUi('s · 持有') }} {{ detail.carry ?? '？' }}
         {{ translateUi('· 食材') }} {{ rate(detail?.ingredientRate)
         }}{{ translateUi('% · 技能').replace(/^%/, '') }}
         {{ rate(detail?.skillRate) }}
@@ -348,11 +311,11 @@
       <button
         type="button"
         class="btn ghost dex-skill-button"
-        v-if="detail?.mainSkill"
-        @click="showSkill(detail.mainSkill)"
+        v-if="detailSkill"
+        @click="showSkill(detailSkill.id)"
       >
-        <MainSkillIcon :name="detail.mainSkill" decorative />
-        <span>{{ gameText(detail.mainSkill) }} ›</span>
+        <MainSkillIcon v-if="detailSkill.imageAvailable" :id="detailSkill.id" :name="detailSkill.name" decorative />
+        <span>{{ gameText(detailSkill.name) }} ›</span>
       </button>
       <p v-else>{{ translateUi('主技能') }} ？</p>
       <div v-if="detailBerry" class="berry-drop">
@@ -363,10 +326,10 @@
         >
       </div>
       <p v-else>{{ translateUi('树果') }} ？</p>
-      <p v-if="incomplete && announcedIngredient" class="row">
+      <p v-if="incomplete && knownIngredient" class="row">
         <span>{{ translateUi('已知可收集的食材') }}</span>
-        <IngredientIcon v-if="announcedIngredient.imageId" :id="announcedIngredient.imageId" :name="announcedIngredient.name" :image-file="announcedIngredient.imageFile" />
-        {{ gameText(announcedIngredient.name) }}
+        <IngredientIcon v-if="knownIngredient.imageId" :id="knownIngredient.imageId" :name="knownIngredient.name" :image-file="knownIngredient.imageFile" />
+        {{ gameText(knownIngredient.name) }}
       </p>
       <div class="ing-board">
         <section v-for="(col, i) in board" :key="i" class="ing-col">
@@ -422,7 +385,7 @@
       <div class="friend-block">
         <p>
           {{ translateUi('友好度') }}
-          <span class="rose">♥ {{ detail?.friendship ?? announcedDetail?.friendship ?? '？' }}</span>
+          <span class="rose">♥ {{ detail.friendship ?? '？' }}</span>
         </p>
         <div v-if="medals.length" class="friend-tiers">
           <span

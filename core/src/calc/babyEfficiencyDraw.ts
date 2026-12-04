@@ -1,5 +1,5 @@
 import ruleParameters from '../data/rule-parameters.resource'
-import { runRaeSleepLottery, type RaeSleepCandidate } from './raeSleepLottery'
+import { prepareRaeSleepDraw, runRaeSleepLottery, type RaeSleepCandidate } from './raeSleepLottery'
 import { raeSpoBudget, raeSpoCost, requireRaeSleepLottery } from './sleepLastRoll'
 import { createSleepRandom } from './sleepTransition'
 import { RAE_RESTRICTED_LEADER_CHANCE, UP_WEIGHTS } from './sleepRules'
@@ -53,6 +53,7 @@ export interface EfficiencySimulation extends EfficiencyReward {
 }
 
 const candidateCache = new WeakMap<EfficiencyBucket[], { typed: RaeSleepCandidate[], mixed: RaeSleepCandidate[] }>()
+const samplingPools = new WeakMap<EfficiencyBucket[], string>()
 function efficiencyCandidates(buckets: EfficiencyBucket[]) {
   const cached = candidateCache.get(buckets)
   if (cached) return cached
@@ -84,6 +85,65 @@ export function prepareEfficiencyLottery(state: EfficiencyDrawState) {
   }
 }
 
+/** Ordered draw inputs, omitting the rewards that do not affect selection. */
+export function efficiencySamplingPool(buckets: EfficiencyBucket[]): string {
+  let key = samplingPools.get(buckets)
+  if (key === undefined) {
+    key = JSON.stringify(buckets.map(({ typed, special, dpr, belly, order, unlockRank, weight, lastRollExcluded, filler }) =>
+      [typed, special, dpr, belly, order, unlockRank, weight, lastRollExcluded, filler]))
+    samplingPools.set(buckets, key)
+  }
+  return key
+}
+
+/** The states share ordered selection inputs; the seed therefore selects the same styles. */
+export function sampleEfficiencyTargets(states: EfficiencyDrawState[], iterations: number): EfficiencySimulation[] {
+  if (states.length === 1) return [simulateEfficiencySlots(states[0]!, iterations)]
+  requireRaeSleepLottery()
+  const draw = prepareRaeSleepDraw(prepareEfficiencyLottery(states[0]!))
+  const slots = states[0]!.encounters + Number(!!states[0]!.campTicket)
+  const zeroSlots = () => Array<number>(slots).fill(0)
+  const accumulators = states.map(() => ({
+    hitRuns: 0, slotCounts: zeroSlots(), slotCandy: zeroSlots(),
+    slotAdditionalCandy: Array.from({ length: slots }, () => [0, 0, 0]),
+  }))
+  const rewards = new Map<number, { index: number, row: RaeSleepCandidate }[]>()
+  states.forEach((state, index) => {
+    for (const row of efficiencyCandidates(state.buckets).mixed) {
+      if (!row.target && !row.candy && !row.additionalCandy?.some(Boolean)) continue
+      const entries = rewards.get(row.internalId) ?? []
+      entries.push({ index, row })
+      rewards.set(row.internalId, entries)
+    }
+  })
+  const hit = new Uint8Array(states.length)
+  const pick = (selected: RaeSleepCandidate, slot: number) => {
+    const entries = rewards.get(selected.internalId)
+    if (!entries) return
+    for (const { index, row } of entries) {
+      const accumulator = accumulators[index]!
+      if (row.target) {
+        accumulator.slotCounts[slot]! += 1
+        hit[index] = 1
+      }
+      accumulator.slotCandy[slot]! += row.candy
+      row.additionalCandy?.forEach((amount, reward) => { accumulator.slotAdditionalCandy[slot]![reward]! += amount })
+    }
+  }
+  const random = efficiencyRandom(42)
+  for (let run = 0; run < iterations; run++) {
+    hit.fill(0)
+    draw(random, pick)
+    for (let index = 0; index < hit.length; index++) accumulators[index]!.hitRuns += hit[index]!
+  }
+  return accumulators.map(result => efficiencySimulation({
+    slotCounts: result.slotCounts.map(value => value / iterations),
+    slotCandy: result.slotCandy.map(value => value / iterations),
+    slotAdditionalCandy: result.slotAdditionalCandy.map(row => row.map(value => value / iterations)),
+    probability: result.hitRuns / iterations,
+  }, iterations))
+}
+
 export function simulateEfficiencySlots(
   state: EfficiencyDrawState, iterations: number, random = efficiencyRandom(42), precision: 'low' | 'medium' | 'high' = 'low',
   statistic?: 'expectation' | 'first-hit',
@@ -95,7 +155,12 @@ export function simulateEfficiencySlots(
     const zeros = Array<number>(slots).fill(0)
     return { catch: 0, candy: 0, hitRuns: 0, slotCandy: zeros, slotFamily: zeros, slotSecondCandy: zeros, slotSecondFamily: zeros }
   }
-  const result = runRaeSleepLottery(prepareEfficiencyLottery(state), precision === 'low' ? { precision, iterations, random } : { precision, statistic })
+  return efficiencySimulation(
+    runRaeSleepLottery(prepareEfficiencyLottery(state), precision === 'low' ? { precision, iterations, random } : { precision, statistic }), iterations,
+  )
+}
+
+function efficiencySimulation(result: Pick<ReturnType<typeof runRaeSleepLottery>, 'slotCounts' | 'slotCandy' | 'slotAdditionalCandy' | 'probability'>, iterations: number): EfficiencySimulation {
   const sum = (values: number[]) => values.reduce((total, amount) => total + amount, 0) * iterations
   return {
     catch: sum(result.slotCounts), candy: sum(result.slotCandy), hitRuns: result.probability * iterations,

@@ -1,5 +1,4 @@
-import { ANNOUNCED } from '../calc/announcedContent'
-import { POKEDEX, pokeById } from '../calc/data'
+import { POKEDEX_CATALOG, pokeCatalogById } from '../calc/data'
 import { pokemonUsingEvolutionItem } from '../calc/evolution'
 import type { GameItem, PokemonItemId } from '../calc/itemCatalog'
 import { gameLabel } from './gameLabels'
@@ -26,7 +25,7 @@ function itemPokemonIds(item: Item) {
   if (item.usage !== biscuitUsage) return []
   const names = item.name.replace(/沙布蕾$/, '').split(/[／/]/).map(name => gameLabel(name.trim()))
   const ids = names.flatMap(name => {
-    const pokemon = POKEDEX.find(row => gameLabel(row.name) === name)
+    const pokemon = POKEDEX_CATALOG.find(row => gameLabel(row.name) === name)
     return pokemon ? [pokemon.id] : []
   })
   return ids.length === names.length ? ids : []
@@ -34,9 +33,8 @@ function itemPokemonIds(item: Item) {
 
 export function itemPokemon(item: Item) {
   return itemPokemonIds(item).flatMap(id => {
-    const announced = ANNOUNCED.pokemon.find(row => (row.runtimeId ?? row.nationalDex ?? row.imageId) === id)
-    const name = pokeById(id)?.name ?? announced?.name
-    return name ? [{ id: announced?.imageId ?? id, name }] : []
+    const pokemon = pokeCatalogById(id)
+    return pokemon ? [{ id: pokemon.id, name: pokemon.name }] : []
   })
 }
 

@@ -1,7 +1,7 @@
 import { recognize, type OcrModel, type OcrSessions } from '../../../core/src/calc/ocrPipeline'
 export { recognize }
 export type { PixelImage } from '../../../core/src/calc/ocrVision'
-import { loadModelChunk } from '#image-loader'
+import { loadModelChunk } from './nativeLoaders'
 import dictText from './ocr-dict.json'
 import modelInfo from './ocr-models.json'
 import { workerErrorMessage } from './workerError'

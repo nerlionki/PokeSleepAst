@@ -5,7 +5,6 @@ import RangeSlider from '#platform/RangeSlider.vue';
 import TimeField from '../../generated/components/shared/TimeField.vue';
 import { t as translateUi } from '../../../../core/src/ui/i18n';
 import { AREA_BONUS_MAX, AREA_BONUS_MAX_PERCENT } from '../../../../core/src/calc/areaBonus';
-import ActivitySettings from '../../generated/components/shared/ActivitySettings.vue';
 import { EVENT_BONUSES } from '../../../../core/src/calc/sleep';
 import FormField from '../../generated/components/shared/FormField.vue';
 import { MIX_OPTIONS, eventMixLabel } from '../../../../core/src/calc/sleepRules';
@@ -188,10 +187,6 @@ const periodOptions = computed(() => [
         }}</label>
         <WxSelect id="sleep-event-mix" v-model="mixMode" :options="mixOptions" />
       </div>
-      <p class="muted">
-        {{ translateUi('活动按日期提供默认值；也可在各面板手动调整。') }}
-      </p>
-      <ActivitySettings />
       <FormField v-slot="{ id }" :label="translateUi('分析周期')"
         ><WxSelect :id="id" v-model="settings.period" :options="periodOptions" /></FormField
       >

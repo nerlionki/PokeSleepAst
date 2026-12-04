@@ -2,6 +2,8 @@ import skillRouting from '../data/compatibility-maps.resource'
 import extracted0 from '../data/skill-tables.resource'
 import { cloneData } from './dataClone'
 import { foldText } from './text'
+import { ANNOUNCED } from './announcedContent'
+import type { PokemonCatalogRow } from './data'
 import type { MainSkillModel } from './skillModelTypes'
 const mainSkills_config_extracted0 = extracted0.modules.mainSkills
 
@@ -27,11 +29,28 @@ export interface MainSkill {
   imageFile: string
   imageAvailable: boolean
 }
+export type MainSkillCatalogEntry = Omit<MainSkill, 'model' | 'maxLevel' | 'detail'> & {
+  model: MainSkillModel | null
+  maxLevel: number | null
+  detail?: string
+}
 
 export const SKILL_GROUPS = (cloneData(mainSkills_config_extracted0.SKILL_GROUPS) as unknown as readonly ["能量","梦之碎片","活力","额外帮忙","额外掉落","额外技能","料理","特殊"])
 
 // Table provenance retained: RAE mainSkillEffectMap[41], verified 2026-10-26; see rae-misdreavus-source.json.
-export const MAIN_SKILLS: MainSkill[] = (cloneData(mainSkills_config_extracted0.MAIN_SKILLS) as unknown as MainSkill[])
+export const MAIN_SKILL_CATALOG = cloneData(mainSkills_config_extracted0.MAIN_SKILLS) as unknown as MainSkillCatalogEntry[]
+// Already published bundles used Pokémon announcement records for skill previews.
+for (const pokemon of ANNOUNCED.pokemon) {
+  const name = pokemon.mainSkill
+  if (!name || MAIN_SKILL_CATALOG.some(skill => [skill.name, ...skill.aliases].includes(name))) continue
+  const levels = pokemon.mainSkillHelpCounts?.map(count => [String(count)]) ?? []
+  MAIN_SKILL_CATALOG.push({
+    id: -MAIN_SKILL_CATALOG.length - 1, group: '额外帮忙', name, aliases: [name],
+    maxLevel: levels.length || null, columns: ['帮忙次数'], levels,
+    summary: pokemon.mainSkillDescription ?? '', imageFile: '', imageAvailable: false, model: null,
+  })
+}
+export const MAIN_SKILLS = MAIN_SKILL_CATALOG.filter((skill): skill is MainSkill => skill.model != null)
 
 const exactSkills = new Map<string, MainSkill>()
 const foldedSkills = new Map<string, MainSkill>()
@@ -56,6 +75,13 @@ export function skillByPokedexName(name: string, pokeId?: number): MainSkill | u
   }
   if (folded === PLUS_ALIAS && pokeId === skillRouting.modules.mainSkills.plusPokemon) return MAIN_SKILLS.find(skill => skill.id === skillRouting.modules.mainSkills.plusSkill)
   return exactSkills.get(name) ?? foldedSkills.get(folded)
+}
+
+export function catalogSkillForPokemon(pokemon: PokemonCatalogRow) {
+  if (pokemon.mainSkillId != null) return MAIN_SKILL_CATALOG.find(skill => skill.id === pokemon.mainSkillId)
+  const name = pokemon.mainSkill
+  if (!name) return undefined
+  return skillByPokedexName(name, pokemon.id) ?? MAIN_SKILL_CATALOG.find(skill => [skill.name, ...skill.aliases].includes(name))
 }
 
 export function skillMaxFor(name: string): number {

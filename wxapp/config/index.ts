@@ -80,10 +80,6 @@ export default defineConfig({
         .rule('compressed-core-data')
         .include.add(path.resolve(__dirname, '../src/platform/image-map.json'))
         .add(path.resolve(__dirname, '../src/platform/image-manifest.json'));
-      chain.externals({
-        '#image-loader': 'commonjs ./image-loader.js',
-        '#i18n-loader': 'commonjs ./i18n-loader.js'
-      });
       chain.plugin('i18n-subpackage').use(
         class I18nSubpackagePlugin {
           apply(compiler: {

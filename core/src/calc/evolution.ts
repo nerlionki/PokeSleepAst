@@ -2,7 +2,7 @@ import runtimeParameters from '../data/runtime-parameters.resource';
 import extracted0 from '../data/compatibility-maps.resource';
 import { cloneData } from './dataClone';
 import evolution from '../data/evolution.resource';
-import { NATURES, pokeById } from './data';
+import { NATURES, POKEDEX_CATALOG, pokeById, pokeCatalogById, type PokemonCatalogRow } from './data';
 import { gameText, language, t } from '../ui/i18n';
 const evolution_config_extracted0 = extracted0.modules.evolution;
 const evolution_conditionText_runtimeParameters =
@@ -91,11 +91,12 @@ export function isFinalEvolution(id: number): boolean {
 }
 
 export function pokemonUsingEvolutionItem(itemId: number): number[] {
-  return Object.entries(EVOLUTION)
+  const ids = Object.entries(EVOLUTION)
     .filter(([, entry]) => entry.next.some(([, conditions]) =>
       conditions.some(condition => condition[0] === 'item' && condition[1] === itemId)
     ))
     .map(([id]) => Number(id));
+  return [...new Set([...ids, ...POKEDEX_CATALOG.filter(row => row.evolution?.itemId === itemId).map(row => row.id)])];
 }
 
 function rootOf(id: number): number {
@@ -138,6 +139,34 @@ export function evolutionStages(id: number): EvoNode[][] {
     }
     if (!next.length) break;
     stages.push(next);
+  }
+  return stages;
+}
+
+export function catalogEvolutionStages(pokemon: PokemonCatalogRow): EvoNode[][] {
+  const find = (ref?: string | number) => typeof ref === 'number'
+    ? pokeCatalogById(ref) : POKEDEX_CATALOG.find(row => row.name === ref);
+  const seen = new Set<string>();
+  let root = pokemon;
+  let previous = find(root.evolution?.previous);
+  while (previous && !seen.has(previous.name)) {
+    seen.add(root.name);
+    root = previous;
+    previous = find(root.evolution?.previous);
+  }
+
+  const stages: EvoNode[][] = [];
+  const visited = new Set<string>();
+  let node: PokemonCatalogRow | undefined = root;
+  let conditions: string[] = [];
+  while (node && !visited.has(node.name)) {
+    stages.push([{ id: node.id, name: node.name, conditions }]);
+    visited.add(node.name);
+    const evolution = node.evolution;
+    conditions = [];
+    if (evolution?.candy != null) conditions.push(conditionText(['candy', evolution.candy]));
+    if (evolution?.itemId != null) conditions.push(conditionText(['item', evolution.itemId, evolution.itemCount ?? 1]));
+    node = find(evolution?.next);
   }
   return stages;
 }

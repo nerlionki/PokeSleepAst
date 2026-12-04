@@ -163,9 +163,19 @@ function fillerPool(pool: SlotPool): StyleOutcome[] {
 }
 
 const leaderPool = (pool: SlotPool, limited: boolean) => limited ? pool.limitedLeaders : pool.fullLeaders
+function bestAffordable(leaders: StyleOutcome[], budget: number) {
+  // The pool is ordered by descending cost and keeps the original tie order.
+  let low = 0, high = leaders.length
+  while (low < high) {
+    const mid = (low + high) >>> 1
+    if (leaders[mid]!.spo > budget) low = mid + 1
+    else high = mid
+  }
+  return leaders[low]
+}
+
 function leader(pool: SlotPool, budget: number, limited: boolean): StyleOutcome {
-  const leaders = leaderPool(pool, limited)
-  const selected = leaders.find(row => row.spo <= budget) ?? pool.fillers.find(row => row.spo <= budget)
+  const selected = bestAffordable(leaderPool(pool, limited), budget) ?? bestAffordable(pool.fillers, budget)
   if (!selected) throw new Error('RAE 睡姿抽选缺少可负担的末槽候选')
   return selected
 }
@@ -234,10 +244,10 @@ function advanceTree(
   const slotCounts = slots.map(() => 0), slotCandy = slots.map(() => 0)
   const slotAdditionalCandy = slots.map(() => [0, 0, 0])
   const firstHit = statistic === 'first-hit'
-  // The RAE clustered first-hit frontier carries the keys of fully matched picks
-  // and removes unreachable miss paths when processing the next slot.
-  // Camp resets the budget, so natural-slot affordability cannot prove a miss there.
-  const trackTargetFrontier = firstHit && model.precision === 'medium' && slots.at(-1)?.kind !== 'camp'
+  const pruneBeforeCamp = firstHit && slots.at(-1)?.kind === 'camp'
+  // RAE drops misses that cannot hit in the current natural slot before reaching
+  // camp. Surviving paths still use the original budget for the camp draw.
+  const trackTargetFrontier = firstHit && model.precision === 'medium' && !pruneBeforeCamp
   const accumulation = trackTargetFrontier ? undefined : budgetAccumulator(spo, slots)
   const targetMinimums: number[][] = []
   if (trackTargetFrontier) {
@@ -253,19 +263,22 @@ function advanceTree(
   const diagnostics: TreeDiagnostics = { peakFrontier: 1, peakAfterClustering: 1, discardedMass: 0 }
   for (const [slotIndex, slot] of slots.entries()) {
     const last = slotIndex === slots.length - 1
+    const pruneNaturalSlot = pruneBeforeCamp && slot.kind !== 'camp'
     const next = accumulation ? undefined : frontier.map(() => new Map<number, number>())
     const pruned = trace?.frontier ? [0, 0, 0, 0] : undefined
-    const unreachable = trackTargetFrontier && trace?.frontier ? [0, 0, 0, 0] : undefined
+    const unreachable = (trackTargetFrontier || pruneNaturalSlot) && trace?.frontier ? [0, 0, 0, 0] : undefined
     for (const [usedLimits, budgets] of frontier.entries()) {
       const pool = slot.pools[usedLimits]!
+      const targetMinimum = trackTargetFrontier ? targetMinimums[slotIndex]![usedLimits]!
+        : pruneNaturalSlot ? pool.minTargetBudget : -Infinity
       const { outcomes, cumulative } = pool.buckets
       const styleFactors = onStyle && new Float64Array(pool.styles.outcomes.length)
-      const transfer = (row: Outcome, remaining: number, mass: number) => {
+      const transfer = (row: Outcome, remaining: number, fraction: number, mass: number) => {
         if (mass <= 0 && !trackTargetFrontier) return
         // Keep the same key after spending integer costs in different orders.
         // Rounded Otsu centers start a new, integral budget path.
-        const following = Number.isInteger(remaining)
-          ? remaining - row.spo : Math.floor(remaining) - row.spo + fraction
+        const integral = remaining - row.spo
+        const following = fraction === 0 ? integral : integral + fraction
         const partition = usedLimits | row.limits
         if (accumulation) accumulation.add(partition, following, mass)
         else {
@@ -282,10 +295,11 @@ function advanceTree(
           slotCandy[slotIndex]! += mass * row.candy
           row.additionalCandy?.forEach((amount, index) => { slotAdditionalCandy[slotIndex]![index]! += amount * mass })
         }
-        if (!last) transfer(row, remaining, firstHit ? mass - hitMass : mass)
+        if (!last) transfer(row, Math.floor(remaining), Number.isInteger(remaining) ? 0 : fraction,
+          firstHit ? mass - hitMass : mass)
       }
       for (const [remaining, mass] of budgets) {
-        if (trackTargetFrontier && remaining < targetMinimums[slotIndex]![usedLimits]!) {
+        if (remaining < targetMinimum) {
           diagnostics.unreachableMass = (diagnostics.unreachableMass ?? 0) + mass
           if (unreachable) unreachable[usedLimits]! += mass
           continue
@@ -342,9 +356,12 @@ function advanceTree(
             additionalCandy[2]! += rewards[4]! * factor
           }
           if (last) continue
+          const balance = Math.floor(remaining)
+          const residual = remaining === balance ? 0 : fraction
           for (let index = 0; index < end; index++) {
             const row = outcomes[index]!
-            transfer(row, remaining, row.weight * factor * (firstHit ? 1 - row.hits : 1))
+            const branch = row.weight * factor
+            transfer(row, balance, residual, firstHit ? branch * (1 - row.hits) : branch)
           }
         }
       }

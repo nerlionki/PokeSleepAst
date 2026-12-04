@@ -85,13 +85,13 @@ export function validateActivityCatalog(value: unknown, data?: Record<string, un
   const pokeIds = new Set(rows('pokedex.json').map(row => row.id)), islandIds = new Set(rows('islands.json').map(row => row.id))
   const announced = object(data?.['meta.json']) && object(data!['meta.json'].announcedContent) ? data!['meta.json'].announcedContent : {}
   const announcedRows = (key: string) => (Array.isArray(announced[key]) ? announced[key] : []) as Record<string, unknown>[]
-  if (data) for (const ingredient of rows('ingredients.json')) requireValid(Number.isSafeInteger(ingredient.id) && typeof ingredient.name === 'string' && finite(ingredient.energy) && ingredient.energy >= 0, '完整食材目录不能包含未公布能量；请放入公告资料')
+  if (data) for (const ingredient of rows('ingredients.json')) requireValid(Number.isSafeInteger(ingredient.id) && typeof ingredient.name === 'string' && finite(ingredient.energy) && ingredient.energy >= 0, '食材主表的计算资料需要已核实的能量')
   if (data) for (const kind of ['ingredients', 'recipes', 'pokemon']) for (const row of announcedRows(kind)) {
     if ('imageFile' in row) requireValid(typeof row.imageFile === 'string' && /^(ingredient|meal|pokemon\/(icons|portrait))\/[\w.-]+\.webp$/.test(row.imageFile) && !row.imageFile.includes('..'), '公告图片必须使用资源包中的固定相对路径')
     if (kind === 'pokemon' && row.runtimeId == null) requireValid(Number.isSafeInteger(row.nationalDex) || Number.isSafeInteger(row.imageId), '未公布宝可梦必须提供稳定图鉴展示编号')
   }
   if (data) for (const recipe of rows('recipes.json')) {
-    requireValid(typeof recipe.name === 'string' && finite(recipe.baseEnergy) && recipe.baseEnergy >= 0 && finite(recipe.bonus) && recipe.bonus >= 0 && Number.isInteger(recipe.pot) && Number(recipe.pot) >= 0 && Array.isArray(recipe.ingredients), '完整食谱目录不能包含未公布数值；请放入公告资料')
+    requireValid(typeof recipe.name === 'string' && finite(recipe.baseEnergy) && recipe.baseEnergy >= 0 && finite(recipe.bonus) && recipe.bonus >= 0 && Number.isInteger(recipe.pot) && Number(recipe.pot) >= 0 && Array.isArray(recipe.ingredients), '食谱主表包含未公布或无效的计算资料')
     requireValid(recipe.ingredients.every(ingredient => object(ingredient) && typeof ingredient.name === 'string' && Number.isInteger(ingredient.count) && Number(ingredient.count) > 0))
   }
   const ingredientNames = new Set([...rows('ingredients.json'), ...announcedRows('ingredients')].map(row => row.name))

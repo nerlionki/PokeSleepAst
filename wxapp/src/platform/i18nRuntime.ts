@@ -1,4 +1,4 @@
-import { load } from '#i18n-loader'
+import { loadI18nModule } from './nativeLoaders'
 
 type Values = Readonly<Record<string, string | number>>
 type Catalog = {
@@ -18,7 +18,7 @@ let loading: Promise<void> | undefined
 
 /** Download the i18n subpackage once. Later calls share the same promise. */
 export function loadI18nPack() {
-  return (loading ??= load()
+  return (loading ??= loadI18nModule()
     .then(mod => { pack = mod })
     .catch(() => {}))
 }

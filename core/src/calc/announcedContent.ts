@@ -13,6 +13,7 @@ export interface AnnouncedPokemon {
   availableFrom?: string;
   timeBasis?: string;
   nationalDex?: number;
+  raePokedexId?: number;
   imageId?: number;
   name: string;
   runtimeId: number | null;
@@ -22,6 +23,16 @@ export interface AnnouncedPokemon {
   carry?: number | null;
   friendship?: number | null;
   medalGroup?: number | null;
+  mainSkill?: string | null;
+  mainSkillDescription?: string;
+  mainSkillHelpCounts?: number[];
+  evolution?: {
+    previous?: string | number;
+    next?: string | number;
+    candy?: number;
+    itemId?: number;
+    itemCount?: number;
+  };
   islands?: string[];
   canGatherIngredientKey?: string;
 
@@ -62,8 +73,8 @@ export interface AnnouncedActivity {
 }
 interface Announcements {
   schemaVersion: number;
-  ingredients: AnnouncedIngredient[];
-  pokemon: AnnouncedPokemon[];
+  ingredients?: AnnouncedIngredient[];
+  pokemon?: AnnouncedPokemon[];
   recipes: AnnouncedRecipe[];
   activities?: AnnouncedActivity[];
 }
@@ -76,8 +87,8 @@ export const ANNOUNCED =
   content?.schemaVersion === 1
     ? {
         ...content,
-        ingredients: content.ingredients.map(row => ({ ...row })),
-        pokemon: content.pokemon.map(row => ({ ...row }))
+        ingredients: content.ingredients?.map(row => ({ ...row })) ?? [],
+        pokemon: content.pokemon?.map(row => ({ ...row })) ?? []
       }
     : { ingredients: [], pokemon: [], recipes: [], activities: [] };
 export const NUT = ANNOUNCED.ingredients.find(

@@ -5,6 +5,7 @@ import { foldText } from './text'
 const ingredients = new Map(INGREDIENTS.map(row => [String(row.id), row]))
 const recipes = new Map(RECIPES.map(row => [String(row.id), row]))
 const announced = new Map(ANNOUNCED.ingredients.map(row => [`announced:${row.key}`, row]))
+const ingredientAliases = new Map(INGREDIENTS.flatMap(row => row.key ? [[`announced:${row.key}`, String(row.id)] as const] : []))
 const ingredientNames = new Map([
   ...[...announced].map(([key, row]) => [foldText(row.name), key] as const),
   ...INGREDIENTS.map(row => [foldText(row.name), String(row.id)] as const),
@@ -15,16 +16,18 @@ const recipeNames = new Map(RECIPES.map(row => [foldText(row.name), String(row.i
 // announcement key until the resource provides a catalog ID and energy.
 export function ingredientKey(value: string): string | undefined {
   if (ingredients.has(value)) return value
+  const id = ingredientAliases.get(value)
+  if (id) return id
   const announcement = announced.get(value)
   if (announcement) return ingredientNames.get(foldText(announcement.name)) ?? value
   return ingredientNames.get(foldText(value))
 }
-export function ingredientRow(key: string) { return ingredients.get(key) }
+export function ingredientRow(key: string) { return ingredients.get(ingredientAliases.get(key) ?? key) }
 export function ingredientLabel(key: string): string {
-  return ingredients.get(key)?.name ?? announced.get(key)?.name ?? key
+  return ingredientRow(key)?.name ?? announced.get(key)?.name ?? key
 }
 export function ingredientImageId(key: string): number {
-  return ingredients.get(key)?.id ?? announced.get(key)?.imageId ?? 0
+  return ingredientRow(key)?.id ?? announced.get(key)?.imageId ?? 0
 }
 export function recipeKey(value: string): string | undefined {
   return recipes.has(value) ? value : recipeNames.get(foldText(value))

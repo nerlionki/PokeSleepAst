@@ -1,15 +1,17 @@
 import { withResources, resourceRevision, compatibleCheckpoint } from '../../../core/src/resources/runtime'
-import { computed, onScopeDispose, shallowRef, type Ref } from 'vue'
+import { onScopeDispose, shallowRef, type Ref } from 'vue'
+import { useSplitPlanningResult } from '../../../core/src/composables/encounterPlanningResults'
+import { planningResultStorage } from './planningResultStorage'
 import { requireWorkerSupport } from './compatibility'
 import { workerErrorMessage } from './workerError'
-import { SPLIT_CHECKPOINT_VERSION, validateSplitOptions, type SplitCheckpoint, type SplitMessage, type SplitOptions, type SplitResult } from '../../../core/src/calc/splitSleep'
+import { SPLIT_CHECKPOINT_VERSION, validateSplitOptions, type SplitCheckpoint, type SplitMessage, type SplitOptions } from '../../../core/src/calc/splitSleep'
 
 interface SavedTask { resourceRevision?: string; options: SplitOptions, checkpoint?: SplitCheckpoint, progress: { completed: number, total: number } }
 export function useSplitSleep(options: Ref<SplitOptions>) {
   const key = 'split-sleep-checkpoint-v1'
   const busy = shallowRef(false), error = shallowRef(''), notice = shallowRef('')
-  const progress = shallowRef({ completed: 0, total: 0 }), result = shallowRef<SplitResult | null>(null)
-  const dirty = computed(() => !!result.value && JSON.stringify(result.value.options) !== JSON.stringify(options.value))
+  const progress = shallowRef({ completed: 0, total: 0 })
+  const completed = useSplitPlanningResult(options, busy, planningResultStorage)
   let task: SavedTask | null = null, worker: WechatMiniprogram.Worker | null = null
   let generation = 0, disposed = false, foreground = true, resumeOnKill = false, persistedAt = 0
   function persist() {
@@ -33,6 +35,7 @@ export function useSplitSleep(options: Ref<SplitOptions>) {
     const snapshot = task, active = ++generation
     busy.value = true
     try {
+      const request = completed.prepare(snapshot.options)
       requireWorkerSupport()
       await new Promise<void>((resolve, reject) => wx.preDownloadSubpackage({ packageType: 'workers', success: () => resolve(), fail: reject }))
       if (active !== generation || disposed || !foreground) return
@@ -50,7 +53,7 @@ export function useSplitSleep(options: Ref<SplitOptions>) {
           snapshot.checkpoint = message.checkpoint
           progress.value = { completed: message.checkpoint.completed, total: snapshot.options.targets.length * 100 * (snapshot.options.sleepType === 'all' ? 4 : 1) }
           if (Date.now() - persistedAt >= 1000) persist()
-        } else if (message.type === 'result') { result.value = message.result; notice.value = ''; stop() }
+        } else if (message.type === 'result') { completed.complete(message.result, request); notice.value = ''; stop() }
         else { error.value = message.message; stop() }
       })
       current.onProcessKilled(() => {
@@ -69,7 +72,9 @@ export function useSplitSleep(options: Ref<SplitOptions>) {
     if (busy.value) return
     error.value = validateSplitOptions(options.value) ?? ''
     if (error.value) return
-    stop(); notice.value = ''; progress.value = { completed: 0, total: 0 }
+    stop(); notice.value = ''
+    if (completed.reuse(options.value)) return
+    progress.value = { completed: 0, total: 0 }
     task = { options: JSON.parse(JSON.stringify(options.value)), progress: { ...progress.value } }; persist()
     await launch()
   }
@@ -84,5 +89,6 @@ export function useSplitSleep(options: Ref<SplitOptions>) {
     }
   } catch { /* Corrupt local records never block a new calculation. */ }
   onScopeDispose(() => { disposed = true; wx.offAppHide?.(hide); wx.offAppShow?.(show); stop() })
-  return { busy, error, notice, progress, result, dirty, calculate, cancel }
+  void completed.restore(() => !task && !error.value && !validateSplitOptions(options.value))
+  return { busy, error, notice, result: completed.result, progress, dirty: completed.dirty, calculate, cancel }
 }

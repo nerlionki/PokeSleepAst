@@ -4,7 +4,7 @@ import { sha256, utf8 } from './sha256'
 import { RESOURCE_FILES } from './files'
 import type { LoadingProgress } from './loadingProgress'
 import { validateActivityResource } from './validateActivities'
-import { validateCatalogReferences } from './catalogReferences'
+import { UNIFIED_CATALOG_CAPABILITY, validateCatalogReferences, validatePokemonCatalog } from './catalogReferences'
 import { validateSkillResources } from './validateSkillResources'
 import { validateSleepLottery } from './validateSleepLottery'
 import { validateActivityArchive } from './activityArchive'
@@ -19,7 +19,7 @@ export function validManifest(value: unknown, context?: ResourceContext): value 
   if (!value || typeof value !== 'object') return false
   const m = value as ResourceManifest
   if (m.schemaVersion !== 1 || m.contract !== 'sleepast-data-v2' || m.clientMajor !== 2 || !/^\d+\.\d+\.\d+(?:\.\d+)?$/.test(m.version)) return false
-  if (m.activityModelVersion !== 2 || !Array.isArray(m.requiredCapabilities) || !m.requiredCapabilities.every(capability => (ACTIVITY_CAPABILITIES as readonly string[]).includes(capability))) return false
+  if (m.activityModelVersion !== 2 || !Array.isArray(m.requiredCapabilities) || !m.requiredCapabilities.every(capability => capability === UNIFIED_CATALOG_CAPABILITY || (ACTIVITY_CAPABILITIES as readonly string[]).includes(capability))) return false
   if (!Array.isArray(m.files) || m.files.slice().sort().join('\n') !== RESOURCE_FILES.join('\n')) return false
   const prefixes = (context ? [`/${context}`] : ['', '/prod', '/test']).map(base => `${base}/resources/v2/releases/${m.version}/`)
   const prefix = prefixes.find(prefix => m.data?.path?.startsWith(prefix)) ?? '!invalid!'
@@ -35,6 +35,7 @@ export function decodeSnapshot(manifest: unknown, payload: string, context?: Res
   validateActivityResource(data)
   validateCatalogReferences(data)
   validateSkillResources(data, 1)
+  validatePokemonCatalog(data, manifest.requiredCapabilities)
   validateSleepLottery(data)
   const { activityArchive, friendshipMiles } = data['meta.json'] as { activityArchive?: unknown; friendshipMiles?: unknown }
   if (activityArchive !== undefined) validateActivityArchive(activityArchive, data)

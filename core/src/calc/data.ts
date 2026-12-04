@@ -19,6 +19,8 @@ import xp from '../data/xp.resource'
 import type { IslandId } from '../types'
 import { resolveRecipeReferences } from '../resources/catalogReferences'
 import { foldText } from './text'
+import { ANNOUNCED, type AnnouncedPokemon } from './announcedContent'
+import { MAIN_SKILL_CATALOG } from './mainSkills'
 
 export const BERRIES = berries
 const berryIds = new Map(BERRIES.map(row => [row.name, row.id]))
@@ -44,12 +46,35 @@ export interface PokeRow {
   formKey: string
 }
 
-export const POKEDEX = (pokedex as PokeRow[]).map(row => {
+export type PokemonCatalogRow = Partial<PokeRow> & Omit<Partial<AnnouncedPokemon>, keyof PokeRow> & {
+  id: number
+  name: string
+  status?: 'partial'
+  mainSkillId?: number
+}
+
+const catalogRows = new Map((pokedex as PokemonCatalogRow[]).map(row => [row.id, row]))
+// Read older published snapshots through the same catalog as current resources.
+for (const legacy of ANNOUNCED.pokemon) {
+  const id = legacy.runtimeId ?? legacy.imageId
+  if (id == null) continue
+  const row = catalogRows.get(id)
+  if (row && legacy.runtimeId == null && row.name !== legacy.name) continue
+  const normalized = {
+    ...legacy, id, berryType: legacy.type, berry: legacy.berry ?? undefined, carry: legacy.carry ?? undefined,
+    friendship: legacy.friendship ?? undefined, mainSkill: legacy.mainSkill ?? undefined,
+  }
+  catalogRows.set(id, row ? { ...normalized, ...row, status: row.status } : { ...normalized, status: 'partial' })
+}
+
+export const POKEDEX_CATALOG = Array.from(catalogRows.values(), row => {
   // Existing snapshots reference the berry by its catalog name.
-  const berryId = row.berryId ?? berryIds.get(row.berry)
+  const berryId = row.berryId ?? (row.berry ? berryIds.get(row.berry) : undefined)
   const berry = berryId == null ? undefined : berriesById.get(berryId)
-  return { ...row, berryId, berry: berry?.name ?? row.berry, berryType: berry?.type ?? row.berryType }
+  const mainSkill = row.mainSkillId == null ? row.mainSkill : MAIN_SKILL_CATALOG.find(skill => skill.id === row.mainSkillId)?.name
+  return { ...row, berryId, berry: berry?.name ?? row.berry, berryType: berry?.type ?? row.berryType, mainSkill }
 })
+export const POKEDEX = POKEDEX_CATALOG.filter(row => row.status !== 'partial') as PokeRow[]
 export const ISLANDS = islands
 export const ENCOUNTER_BANDS = encounterBands
 export const XP_TABLE = xp
@@ -95,6 +120,10 @@ export const SUBSKILL_DRAW = subskillDraw
 
 export function pokeById(id: number) {
   return POKEDEX.find((p) => p.id === id)
+}
+
+export function pokeCatalogById(id: number) {
+  return POKEDEX_CATALOG.find(pokemon => pokemon.id === id)
 }
 
 export function islandById(id: IslandId) {

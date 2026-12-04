@@ -77,12 +77,15 @@ function validBonus(event: ActivityAnnouncement, data: Record<string, unknown> |
   const text = (value: unknown) => typeof value === 'string' && !!value.trim()
   const islands = data?.['islands.json'] as { id: string }[] | undefined
   const berries = data?.['berries.json'] as { id: number }[] | undefined
-  const ingredients = data?.['ingredients.json'] as { id: number }[] | undefined
+  const ingredients = data?.['ingredients.json'] as { id: number; key?: string }[] | undefined
   const skills = (data?.['skill-tables.json'] as { modules?: { mainSkills?: { MAIN_SKILLS?: { id: number }[] } } } | undefined)?.modules?.mainSkills?.MAIN_SKILLS
   const pokemon = data?.['pokedex.json'] as { id: number }[] | undefined
   const announced = data?.['meta.json'] as { announcedContent?: { pokemon?: { imageId?: number }[]; ingredients?: { key?: string }[] } } | undefined
   const pokemonIds = new Set([...(pokemon ?? []).map(row => row.id), ...(announced?.announcedContent?.pokemon ?? []).map(row => row.imageId)])
-  const ingredientKeys = new Set((announced?.announcedContent?.ingredients ?? []).map(row => row.key))
+  const ingredientKeys = new Set([
+    ...(ingredients ?? []).map(row => row.key),
+    ...(announced?.announcedContent?.ingredients ?? []).map(row => row.key),
+  ])
   const known = (id: number, rows?: { id: number }[]) => !data || !!rows?.some(row => row.id === id)
   const refOk = (ref: { kind?: string; id?: unknown; value?: unknown; ids?: unknown } | undefined): boolean => {
     if (!ref) return false

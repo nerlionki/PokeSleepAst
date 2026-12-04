@@ -7,6 +7,6 @@ export const FORM_DEX: Record<number, number> = (cloneData(pokedexOrder_config_e
 
 export const nationalDex = (id: number) => FORM_DEX[id] ?? id
 
-export function compareDex(a: { id: number }, b: { id: number }): number {
-  return nationalDex(a.id) - nationalDex(b.id) || a.id - b.id
+export function compareDex(a: { id: number, nationalDex?: number }, b: { id: number, nationalDex?: number }): number {
+  return (a.nationalDex ?? nationalDex(a.id)) - (b.nationalDex ?? nationalDex(b.id)) || a.id - b.id
 }

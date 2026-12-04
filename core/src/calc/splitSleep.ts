@@ -9,8 +9,8 @@ import { activityEfficiencyIsland } from './babyEfficiency'
 import type { IslandId, SleepType } from '../types'
 import { ISLANDS, SLEEP_STYLES, type SleepStyleRow } from './data'
 import { familyOf } from './candyPlan'
-import { BABY_POKEMON_IDS, babyEfficiencyIslands, babyEfficiencyPokemonName, efficiencyCurve, efficiencyDrawState, efficiencyIslands, EFFICIENCY_SLEEP_TYPES, MAX_EFFICIENCY_DROWSY_POWER, normalizeBabyEfficiencyPokemonId, type EfficiencyIsland, type EfficiencyPrecision } from './babyEfficiency'
-import { createDrawStateKey, efficiencyRandom, efficiencyRewardsAfterResearch, simulateEfficiencySlots, type EfficiencySimulation } from './babyEfficiencyDraw'
+import { BABY_POKEMON_IDS, babyEfficiencyIslands, babyEfficiencyPokemonName, efficiencyDrawState, efficiencyIslands, EFFICIENCY_SLEEP_TYPES, MAX_EFFICIENCY_DROWSY_POWER, normalizeBabyEfficiencyPokemonId, type EfficiencyIsland, type EfficiencyPrecision } from './babyEfficiency'
+import { createDrawStateKey, efficiencyRandom, efficiencyRewardsAfterResearch, efficiencySamplingPool, sampleEfficiencyTargets, simulateEfficiencySlots, type EfficiencySimulation } from './babyEfficiencyDraw'
 import { drowsyPower, encounterCount, rankStrength, RANK_ORDER, styleUnlockIndex } from './sleep'
 import { raeSleepStyleId, resolveSleepStyleRef, type SleepStyleRef } from './sleepStyleIdentity'
 import { normalizeEventMix, type EventMix } from './sleepRules'
@@ -133,7 +133,7 @@ export interface SplitResult {
 }
 interface SessionMetric { count: number, probability: number, candies: number[] }
 interface Session extends SessionMetric { second: SessionMetric, camp?: SessionMetric }
-export const SPLIT_CHECKPOINT_VERSION = 8
+export const SPLIT_CHECKPOINT_VERSION = 11
 export interface SplitCheckpoint { version: typeof SPLIT_CHECKPOINT_VERSION, signature: string, pendingPokemon?: number[], completed: number, sessions: Session[][] }
 export interface SplitRequest { splitOptions: SplitOptions, checkpoint?: SplitCheckpoint }
 export type SplitMessage = { type: 'checkpoint', checkpoint: SplitCheckpoint } | { type: 'progress', completed: number, total: number } | { type: 'result', result: SplitResult } | { type: 'error', message: string }
@@ -154,12 +154,38 @@ export function splitOptimum(values: (number | null)[]): SplitOptimum {
   for (const next of values) if (next != null && next > value) value = next
   return { value, indices: value > 0 ? values.flatMap((next, index) => next != null && Math.abs(next - value) < 1e-12 ? [index] : []) : [] }
 }
-/** Fixed energy uses the same unlocked pool as the existing efficiency panel. */
-function fixedPool(island: EfficiencyIsland, strength: number, mult: number) {
-  const curve = efficiencyCurve(island, 1, mult)
-  let index = 0
-  while (index + 1 < curve.length && curve[index + 1]!.min <= Math.max(1, strength)) index++
-  return curve[index]!
+
+function scoreSplitCandidates(candidates: SplitCandidate[], maxima: number[], metrics: SplitMetric[]) {
+  const scored = candidates.map(candidate => ({ ...candidate, score: splitScore(candidate.values, maxima, metrics) }))
+  return {
+    candidates: scored,
+    combined: splitOptimum(scored.map(candidate => candidate.score)),
+    whole: splitOptimum(scored.map(candidate => candidate.sleeps.length === 1 ? candidate.score : null)),
+  }
+}
+
+/** Cache and ranking share the same draws even when the user changes only weights. */
+export function splitDrawOptions(options: SplitOptions): SplitOptions {
+  return { ...options, targets: options.targets.map(target => ({
+    ...target, countWeight: 0, candyWeight: 0, probabilityWeight: 0,
+  })) }
+}
+
+export function rescoreSplitResult(result: SplitResult, options: SplitOptions): SplitResult {
+  const targets = result.options.targets.map((target, index) => ({
+    ...target,
+    countWeight: options.targets[index]!.countWeight,
+    candyWeight: options.targets[index]!.candyWeight,
+    probabilityWeight: options.targets[index]!.probabilityWeight,
+  }))
+  const scoredOptions = { ...result.options, targets }
+  const metrics = splitMetrics(scoredOptions)
+  return { ...result, options: scoredOptions, metrics, ...scoreSplitCandidates(result.candidates, result.maxima, metrics) }
+}
+/** At fixed energy only the unlocked styles are needed, in the same order as the search curve. */
+function fixedPool(island: EfficiencyIsland, strength: number) {
+  return island.styles.filter(row => row.unlockStrength <= Math.max(1, strength))
+    .sort((a, b) => Math.max(1, a.unlockStrength) - Math.max(1, b.unlockStrength))
 }
 /** User-approved 100-score search; DPR/rewards stay in the existing shared model. */
 export function* splitSleepSteps(request: SplitRequest): Generator<SplitCheckpoint, SplitResult> {
@@ -193,17 +219,56 @@ export function* splitSleepSteps(request: SplitRequest): Generator<SplitCheckpoi
       }
     }
   }
-  for (const [targetIndex, target] of options.targets.entries()) {
-    const end = (targetIndex + 1) * 100 * types.length
-    if (completed >= end) continue
+  const startTarget = Math.floor(completed / (100 * types.length))
+  const preparedTargets = options.targets.map((target, targetIndex) => {
+    if (targetIndex < startTarget) return undefined
     const status = splitTargetStatus(target, options.island, options.strength, context)
     const base = efficiencyIslands(target.pokeId, target.kind === 'style' ? target.style : undefined, context, target.kind === 'candy' ? 'candy' : undefined).find(row => row.id === options.island)!
-    const statistic = target.kind === 'style' && target.statistic !== 'expectation' ? 'first-hit' : 'expectation'
+    const statistic: 'first-hit' | 'expectation' = target.kind === 'style' && target.statistic !== 'expectation' ? 'first-hit' : 'expectation'
     const island = activityEfficiencyIsland(base, context)
     const secondIsland = activityEfficiencyIsland(base, context, 1)
-    const pool = fixedPool(island, options.strength, options.eventMult)
-    const secondPool = fixedPool(secondIsland, options.strength, options.eventMult)
+    const pool = fixedPool(island, options.strength)
+    const secondPool = fixedPool(secondIsland, options.strength)
     const keyOf = createDrawStateKey(), cache = new Map<string, EfficiencySimulation>()
+    return {
+      status, statistic, cache, keyOf,
+      draw(type: SleepType, power: number, encounters: number, campTicket: boolean, second: boolean) {
+        return {
+          ...efficiencyDrawState(second ? secondIsland : island, { groups: second ? secondPool : pool, encounters }, type, options.eventMix, power),
+          campTicket,
+        }
+      },
+    }
+  })
+  const simulationsFor = (target: NonNullable<(typeof preparedTargets)[number]>, type: SleepType, power: number,
+    encounters: number, campTicket: boolean, second: boolean) => {
+    if (!target.status.unlocked) return
+    const draw = target.draw(type, power, encounters, campTicket, second)
+    const key = target.keyOf(draw)
+    const known = target.cache.get(key)
+    if (known) return known
+    if (precision !== 'low' || preparedTargets.length === 1 || !draw.buckets.some(row => row.catch > 0 || row.candy > 0)) {
+      const result = simulateEfficiencySlots(draw, iterations, efficiencyRandom(42), precision, target.statistic)
+      target.cache.set(key, result)
+      return result
+    }
+    const selection = efficiencySamplingPool(draw.buckets)
+    const group = [{ target, draw, key }]
+    for (const other of preparedTargets) {
+      if (!other?.status.unlocked || other === target) continue
+      const otherDraw = other.draw(type, power, encounters, campTicket, second)
+      if (draw.power !== otherDraw.power || draw.otherSlots !== otherDraw.otherSlots ||
+        selection !== efficiencySamplingPool(otherDraw.buckets) ||
+        !otherDraw.buckets.some(row => row.catch > 0 || row.candy > 0)) continue
+      const otherKey = other.keyOf(otherDraw)
+      if (!other.cache.has(otherKey)) group.push({ target: other, draw: otherDraw, key: otherKey })
+    }
+    const results = sampleEfficiencyTargets(group.map(entry => entry.draw), iterations)
+    group.forEach((entry, index) => entry.target.cache.set(entry.key, results[index]!))
+    return results[0]!
+  }
+  for (const [targetIndex, target] of preparedTargets.entries()) {
+    if (!target) continue
     for (let score = 1; score <= (splitSleep_splitSleepSteps_runtimeParameters.p003 as 100); score++) {
       for (const [typeIndex, type] of types.entries()) {
         const offset = (score - 1) * types.length + typeIndex
@@ -211,13 +276,7 @@ export function* splitSleepSteps(request: SplitRequest): Generator<SplitCheckpoi
         const power = drowsyPower(score, options.strength, options.eventMult)
         const encounters = encounterCount(options.island, power)
         const simulate = (campTicket: boolean, second = false): SessionMetric => {
-          const draw = efficiencyDrawState(second ? secondIsland : island, { ...(second ? secondPool : pool), encounters }, type, options.eventMix, power)
-          draw.campTicket = campTicket
-          const key = keyOf(draw)
-          let simulation = cache.get(key)
-          if (!simulation && status.unlocked) {
-            simulation = simulateEfficiencySlots(draw, iterations, efficiencyRandom(42), precision, statistic); cache.set(key, simulation)
-          }
+          const simulation = simulationsFor(target, type, power, encounters, campTicket, second)
           return simulation ? {
             count: simulation.catch / iterations,
             probability: simulation.hitRuns / iterations,
@@ -231,6 +290,8 @@ export function* splitSleepSteps(request: SplitRequest): Generator<SplitCheckpoi
       }
       yield { version: SPLIT_CHECKPOINT_VERSION, signature, pendingPokemon: context.pendingPokemon, completed, sessions }
     }
+    target.cache.clear()
+    preparedTargets[targetIndex] = undefined
   }
   const metrics = splitMetrics(options), candidates: SplitCandidate[] = []
   const sleep = (score: number, sleepType: SleepType): SplitSleep => {
@@ -259,6 +320,5 @@ export function* splitSleepSteps(request: SplitRequest): Generator<SplitCheckpoi
   const individual = metrics.map((metric, index) => options.targets[metric.targetIndex]!.kind === 'style' && !splitTargetStatus(options.targets[metric.targetIndex]!, options.island, options.strength, options.activity).unlocked
     ? { value: 0, indices: [] } : splitOptimum(candidates.map(candidate => candidate.values[index]!)))
   const maxima = individual.map(optimum => optimum.value)
-  for (const candidate of candidates) candidate.score = splitScore(candidate.values, maxima, metrics)
-  return { options, metrics, maxima, candidates, individual, combined: splitOptimum(candidates.map(candidate => candidate.score)), whole: splitOptimum(candidates.map(candidate => candidate.sleeps.length === 1 ? candidate.score : null)) }
+  return { options, metrics, maxima, individual, ...scoreSplitCandidates(candidates, maxima, metrics) }
 }

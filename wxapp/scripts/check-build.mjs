@@ -221,7 +221,13 @@ const importingChunks = main.filter(
     )
 );
 if (!importingChunks.length)
-  throw Error('Image loader must remain a native external require');
+  throw Error('Image loader must remain a native require');
+const commonJs = fs.readFileSync(path.join(dist, 'common.js'), 'utf8');
+for (const bridge of ['image', 'i18n']) {
+  if (!commonJs.includes(`require("./${bridge}-loader.js")`) &&
+      !commonJs.includes(`require('./${bridge}-loader.js')`))
+    throw Error(`The ${bridge} loader must be available in the common chunk before pages load`);
+}
 const nativeModules = new Map();
 const asyncPaths = [];
 function nativeModule(file) {

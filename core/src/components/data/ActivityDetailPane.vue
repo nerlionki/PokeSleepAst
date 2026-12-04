@@ -1,8 +1,9 @@
 <script setup lang="ts">
   import { computed, shallowRef } from 'vue';
   import { offsetActivityDate, type Activity } from '../../calc/activities';
-  import { ANNOUNCED } from '../../calc/announcedContent';
-  import { BERRIES, ISLANDS, ingredientById, pokeById } from '../../calc/data';
+  import { BERRIES, ISLANDS, pokeById } from '../../calc/data';
+  import { ingredientKey } from '../../calc/catalogIds';
+  import { INGREDIENT_CATALOG } from '../../calc/ingredientCatalog';
   import { MAIN_SKILLS } from '../../calc/mainSkills';
   import { gameText, t } from '../../ui/i18n';
   import SegmentedControl from '../shared/SegmentedControl.vue';
@@ -25,7 +26,7 @@
     ActivityBonusRef
   } from '../../resources/activityArchive';
 
-  const props = defineProps<{ event: Activity; announcedOn?: string | null }>();
+  const props = defineProps<{ event: Activity; announcedOn?: string | null; bonusesOnly?: boolean }>();
   const meta: { activityArchive?: ActivityArchive } = resourceMeta as { activityArchive?: ActivityArchive };
   const record = computed(() =>
     meta?.activityArchive?.events.find(
@@ -132,18 +133,9 @@
 
   function ingredientVisual(ref: ActivityBonusRef) {
     if (ref.kind !== 'ingredient') return null;
-    if (typeof ref.id === 'number') {
-      const row = ingredientById(ref.id);
-      return row ? { id: row.id, name: row.name, imageFile: undefined } : null;
-    }
-    const row = ANNOUNCED.ingredients.find(item => item.key === ref.id);
-    return row
-      ? {
-          id: row.imageId ?? row.runtimeId ?? 0,
-          name: row.name,
-          imageFile: row.imageFile
-        }
-      : null;
+    const key = ingredientKey(typeof ref.id === 'number' ? String(ref.id) : `announced:${ref.id}`);
+    const row = INGREDIENT_CATALOG.find(item => item.key === key);
+    return row ? { id: row.imageId, name: row.name, imageFile: row.imageFile } : null;
   }
 
   function refText(ref: ActivityBonusRef): string {
@@ -218,9 +210,9 @@
 
 <template>
   <div class="stack activity-detail">
-    <p class="muted">{{ dateRange(event) }}</p>
-    <SegmentedControl v-model="tab" :options="tabs" />
-    <div v-if="tab === 'bonuses'" class="stack">
+    <p v-if="!bonusesOnly" class="muted">{{ dateRange(event) }}</p>
+    <SegmentedControl v-if="!bonusesOnly" v-model="tab" :options="tabs" />
+    <div v-if="bonusesOnly || tab === 'bonuses'" class="stack">
       <section v-if="announcedOn !== undefined" class="card stack">
         <h3>{{ t('活动公告来源') }}</h3>
         <p v-if="announcedOn" class="muted">
@@ -228,45 +220,47 @@
         </p>
         <p class="announcement-source">{{ event.source }}</p>
       </section>
-      <section
-        v-for="(area, areaIndex) in orderedAreas"
-        :key="'area-' + areaIndex"
-        class="card stack"
-      >
-        <h3>{{ t('活动范围') }}</h3>
-        <p class="muted">
-          {{ area.area.length ? list(area.area.map(island)) : t('全部营地') }}
-        </p>
-        <div
-          v-for="group in orderedGroups(area.groups)"
-          :key="group.id"
-          class="bonus-group"
+      <slot name="bonus-rules">
+        <section
+          v-for="(area, areaIndex) in orderedAreas"
+          :key="'area-' + areaIndex"
+          class="card stack"
         >
-          <h4>{{ t(groupTitles[group.id]) }}</h4>
+          <h3>{{ t('活动范围') }}</h3>
+          <p class="muted">
+            {{ area.area.length ? list(area.area.map(island)) : t('全部营地') }}
+          </p>
           <div
-            v-for="(item, itemIndex) in group.items"
-            :key="itemIndex"
-            class="bonus-rule"
+            v-for="group in orderedGroups(area.groups)"
+            :key="group.id"
+            class="bonus-group"
           >
-            <p v-if="itemDetail(item)" class="muted bonus-scope">
-              {{ itemDetail(item) }}
-            </p>
-            <div class="bonus-row">
-              <span class="bonus-lead">
-                <IngredientIcon
-                  v-if="ingredientVisual(item.ref)"
-                  :id="ingredientVisual(item.ref)!.id"
-                  :name="ingredientVisual(item.ref)!.name"
-                  :image-file="ingredientVisual(item.ref)!.imageFile"
-                  small
-                />
-                <span>{{ refText(item.ref) }}</span>
-              </span>
-              <strong v-if="partsText(item.parts)">{{ partsText(item.parts) }}</strong>
+            <h4>{{ t(groupTitles[group.id]) }}</h4>
+            <div
+              v-for="(item, itemIndex) in group.items"
+              :key="itemIndex"
+              class="bonus-rule"
+            >
+              <p v-if="itemDetail(item)" class="muted bonus-scope">
+                {{ itemDetail(item) }}
+              </p>
+              <div class="bonus-row">
+                <span class="bonus-lead">
+                  <IngredientIcon
+                    v-if="ingredientVisual(item.ref)"
+                    :id="ingredientVisual(item.ref)!.id"
+                    :name="ingredientVisual(item.ref)!.name"
+                    :image-file="ingredientVisual(item.ref)!.imageFile"
+                    small
+                  />
+                  <span>{{ refText(item.ref) }}</span>
+                </span>
+                <strong v-if="partsText(item.parts)">{{ partsText(item.parts) }}</strong>
+              </div>
             </div>
           </div>
-        </div>
-      </section>
+        </section>
+      </slot>
       <section v-if="berries.length" class="card stack">
         <h3>{{ t('喜好树果') }}</h3>
         <div v-for="(item, index) in berries" :key="index" class="bonus-rule">
@@ -288,7 +282,7 @@
       <section v-if="notes.length" class="card stack">
         <p v-for="note in notes" :key="note">{{ t(note) }}</p>
       </section>
-      <section v-if="encounterUps.length" class="card stack">
+      <section v-if="!bonusesOnly && encounterUps.length" class="card stack">
         <h3>{{ t('出没提升') }}</h3>
         <div
           v-for="(group, index) in encounterUps"
@@ -307,7 +301,7 @@
           <ActivityPokemonIcons :ids="group.pokemonIds" />
         </div>
       </section>
-      <p v-if="!hasBonuses" class="muted">
+      <p v-if="!hasBonuses && !$slots['bonus-rules']" class="muted">
         {{ t('该活动暂无已收录的加成。') }}
       </p>
     </div>

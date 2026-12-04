@@ -8,6 +8,7 @@ import BackupPane from '../../generated/components/profile/BackupPane.vue'
 import AppearancePane from '../../generated/components/profile/AppearancePane.vue'
 import CreditsPane from '../../generated/components/profile/CreditsPane.vue'
 import SettingsPanel from './SettingsPanel.vue'
+import ActivitySettings from '../../generated/components/shared/ActivitySettings.vue'
 import RecipeLevelsPane from '../../generated/components/profile/RecipeLevelsPane.vue'
 import GuideEntry from '../../generated/components/shared/GuideEntry.vue'
 import { useProfilePage } from '../../../../core/src/composables/useProfilePage'
@@ -33,6 +34,7 @@ function goBack() {
       <section v-if="userInfo" class="card"><h3>{{ userInfo.name }}</h3></section>
       <button class="card profile-entry" type="button" @click="tab = 'backup'"><span>{{ translateUi("导入 / 导出") }}</span><span aria-hidden="true">›</span></button>
       <button class="card profile-entry" type="button" @click="tab = 'settings'"><span>{{ translateUi("全局设置") }}</span><span aria-hidden="true">›</span></button>
+      <button class="card profile-entry" type="button" @click="tab = 'activity-customization'"><span>{{ translateUi("活动加成自定义") }}</span><span aria-hidden="true">›</span></button>
       <button class="card profile-entry" type="button" @click="tab = 'appearance'"><span>{{ translateUi("外观设置") }}</span><span aria-hidden="true">›</span></button>
       <button class="card profile-entry" type="button" @click="tab = 'credits'"><span>鸣谢</span><span aria-hidden="true">›</span></button>
       <button class="card profile-entry" type="button" @click="tab = 'features'"><span>{{ translateUi("功能开关") }}</span><span aria-hidden="true">›</span></button>
@@ -40,11 +42,12 @@ function goBack() {
       <ShareEntry />
     </template>
     <template v-else>
-      <div class="profile-subpage-header" :class="{ 'settings-subpage-header': tab === 'settings' }"><UiIconButton icon="back" :label="translateUi(tab === 'recipe-levels' ? '返回' : '返回我的')" @click="goBack" /><h2>{{ translateUi(titles[tab]) }}</h2></div>
+      <div class="profile-subpage-header"><UiIconButton icon="back" :label="translateUi(tab === 'recipe-levels' ? '返回' : '返回我的')" @click="goBack" /><h2>{{ translateUi(titles[tab]) }}</h2></div>
       <FeaturesPane v-if="tab === 'features'" />
       <BackupPane v-else-if="tab === 'backup'" />
       <AppearancePane v-else-if="tab === 'appearance'" />
       <SettingsPanel v-else-if="tab === 'settings'" embedded @close="tab = 'home'" @recipes="tab = 'recipe-levels'" />
+      <ActivitySettings v-else-if="tab === 'activity-customization'" />
       <RecipeLevelsPane v-else-if="tab === 'recipe-levels'" />
       <CreditsPane v-else-if="tab === 'credits'" />
     </template>

@@ -196,17 +196,27 @@ export function efficiencyIslands(pokeId: number, completionTarget?: SleepStyleR
   })
 }
 
-/** Correct boundary rounding using the same multiplication order as drowsyPower. */
 export function activityEfficiencyIsland(island: EfficiencyIsland, context: ActivityContext, session = 0): EfficiencyIsland {
-  const effects = (id?: number, research = session) => activityValues(context, island.id, POKEDEX.find(p => p.id === id), 240, undefined, research)
-  return { ...island, styles: island.styles.map(style => ({
-    ...style,
-    firstCandyMultiplier: effects(style.pokeId, 0).researchCandyMultiplier,
-    secondCandyMultiplier: effects(style.pokeId, 1).researchCandyMultiplier,
-    activityWeight: effects(style.pokeId).encounterModifier,
-  })) }
+  const effects = new Map<number, Pick<EfficiencyStyle, 'firstCandyMultiplier' | 'secondCandyMultiplier' | 'activityWeight'>>()
+  return { ...island, styles: island.styles.map(style => {
+    let bonuses = effects.get(style.pokeId)
+    if (!bonuses) {
+      const pokemon = POKEDEX.find(p => p.id === style.pokeId)
+      const first = activityValues(context, island.id, pokemon, 240, undefined, 0)
+      const second = activityValues(context, island.id, pokemon, 240, undefined, 1)
+      const current = session === 0 ? first : session === 1 ? second : activityValues(context, island.id, pokemon, 240, undefined, session)
+      bonuses = {
+        firstCandyMultiplier: first.researchCandyMultiplier,
+        secondCandyMultiplier: second.researchCandyMultiplier,
+        activityWeight: current.encounterModifier,
+      }
+      effects.set(style.pokeId, bonuses)
+    }
+    return { ...style, ...bonuses }
+  }) }
 }
 
+/** Correct boundary rounding using the same multiplication order as drowsyPower. */
 export function strengthForPower(power: number, score: number, mult: number): number {
   if (power <= 1) return 1
   let strength = Math.max(1, Math.ceil(power / (score * mult)))
@@ -237,23 +247,23 @@ export function efficiencyCurve(island: EfficiencyIsland, score: number, mult: n
   })
 }
 
-const bucketCache = new WeakMap<EfficiencyStyle[], Map<string, EfficiencyBucket[]>>()
-export function efficiencyDrawState(_island: EfficiencyIsland, state: CurveState, type: SleepType, eventMix: EventMix | boolean, power: number): EfficiencyDrawState {
+const bucketCache = new WeakMap<EfficiencyStyle[], Map<string, { buckets: EfficiencyBucket[], maxCost: number }>>()
+export function efficiencyDrawState(_island: EfficiencyIsland, state: Pick<CurveState, 'encounters' | 'groups'>, type: SleepType, eventMix: EventMix | boolean, power: number): EfficiencyDrawState {
   const mixed = normalizeEventMix(eventMix) !== 'off' && type !== '没有特征'
   const key = type + ':' + Number(mixed)
   let prepared = bucketCache.get(state.groups)
   if (!prepared) { prepared = new Map(); bucketCache.set(state.groups, prepared) }
-  let buckets = prepared.get(key)
-  if (!buckets) {
-    buckets = state.groups.flatMap(style => {
+  let pool = prepared.get(key)
+  if (!pool) {
+    const buckets = state.groups.flatMap(style => {
       const typed = type === '没有特征' || type === style.sleepType
       return typed || mixed ? [{ ...style, typed, weight: style.activityWeight }] : []
     })
-    prepared.set(key, buckets)
+    pool = { buckets, maxCost: Math.max(0, ...buckets.map(row => raeSpoCost(row.dpr))) }
+    prepared.set(key, pool)
   }
-  const maxSpo = Math.max(0, ...buckets.map(row => raeSpoCost(row.dpr))) * state.encounters
   return {
-    buckets, power: Math.min(power, MAX_EFFICIENCY_DROWSY_POWER, maxSpo * RAE_SPO_RATE),
+    buckets: pool.buckets, power: Math.min(power, MAX_EFFICIENCY_DROWSY_POWER, pool.maxCost * state.encounters * RAE_SPO_RATE),
     encounters: state.encounters, otherSlots: mixed ? openSleepSlots(state.encounters, eventMix) : 0,
   }
 }
@@ -308,7 +318,7 @@ function mergeIntervals(intervals: EfficiencyInterval[]): EfficiencyInterval[] {
 }
 
 interface SplitLeaders { catch: { value: number, splits: number[] }, candy: { value: number, splits: number[] } }
-export const BABY_EFFICIENCY_CHECKPOINT_VERSION = 14
+export const BABY_EFFICIENCY_CHECKPOINT_VERSION = 17
 export interface BabyEfficiencyCheckpoint {
   version: typeof BABY_EFFICIENCY_CHECKPOINT_VERSION
   /** 捕捉目标组；用于丢弃南瓜精合并前的旧续算结果。 */

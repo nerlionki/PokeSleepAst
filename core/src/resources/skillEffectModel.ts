@@ -7,10 +7,11 @@ export function validateMainSkillModels(data: Record<string, unknown>, maximumMo
   const probability = (v: unknown) => finite(v) && Number(v) >= 0 && Number(v) <= 1
   const tables = obj(obj(data['skill-tables.json']).modules)
   const main = obj(tables.mainSkills), execution = obj(main.execution)
-  const skills = main.MAIN_SKILLS as any[]
+  const skillCatalog = main.MAIN_SKILLS as any[]
   const calc = obj(obj(data['calc-tables.json']).modules), items = obj(calc.items)
   const pokemon = data['pokedex.json'] as any[], ingredients = data['ingredients.json'] as any[], berries = data['berries.json'] as any[]
-  valid(Array.isArray(skills) && Array.isArray(pokemon) && Array.isArray(ingredients) && Array.isArray(berries), '目录缺失')
+  valid(Array.isArray(skillCatalog) && Array.isArray(pokemon) && Array.isArray(ingredients) && Array.isArray(berries), '目录缺失')
+  const skills = skillCatalog.filter(skill => skill.model !== null)
   const skillIds = new Set(skills.map(s => s.id)), pokeIds = new Set(pokemon.map(p => p.id)), ingredientIds = new Set(ingredients.map(i => i.id))
   valid([1, 2].includes(execution.schemaVersion) && execution.schemaVersion <= maximumModelVersion && positiveInt(execution.recursionLimit) && execution.recursionLimit <= 32 && finite(execution.energyCap)
     && execution.energyCap > 0 && positiveInt(execution.sameSpeciesCap), '执行契约不兼容')

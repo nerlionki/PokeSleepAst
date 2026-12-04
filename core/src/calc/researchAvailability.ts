@@ -1,13 +1,10 @@
-import { ANNOUNCED } from './announcedContent'
-import { ISLANDS, POKEDEX, SLEEP_STYLES, type SleepStyleRow } from './data'
+import { ISLANDS, POKEDEX_CATALOG, SLEEP_STYLES, type SleepStyleRow } from './data'
 
 const releaseTimes = new Map<number, number>()
-for (const entry of ANNOUNCED.pokemon) {
-  const id = entry.runtimeId ?? entry.imageId
-  if (id == null || !POKEDEX.some(poke => poke.id === id && (entry.runtimeId != null || poke.name === entry.name))) continue
-  if (entry.timeBasis !== 'game-local' || !entry.availableFrom) continue
+for (const entry of POKEDEX_CATALOG) {
+  if (entry.status === 'partial' || entry.timeBasis !== 'game-local' || !entry.availableFrom) continue
   const time = Date.parse(entry.availableFrom)
-  if (Number.isFinite(time)) releaseTimes.set(id, time)
+  if (Number.isFinite(time)) releaseTimes.set(entry.id, time)
 }
 
 export function hasResearchDpr(style: SleepStyleRow) {

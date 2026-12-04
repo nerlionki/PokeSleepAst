@@ -1,23 +1,25 @@
 import { withResources, resourceRevision, compatibleCheckpoint } from '../../../core/src/resources/runtime'
 import { requireWorkerSupport } from './compatibility'
 import { workerErrorMessage } from './workerError'
-import { computed, onScopeDispose, shallowRef, type Ref } from 'vue'
+import { onScopeDispose, shallowRef, type Ref } from 'vue'
+import { useEncounterPlanningResult } from '../../../core/src/composables/encounterPlanningResults'
+import { planningResultStorage } from './planningResultStorage'
 import { researchActivity, sameResearchAvailability } from '../../../core/src/calc/activities'
 import { pendingResearchPokemon } from '../../../core/src/calc/researchAvailability'
-import { BABY_EFFICIENCY_CHECKPOINT_VERSION, validateBabyEfficiency, type BabyEfficiencyCheckpoint, type BabyEfficiencyOptions, type BabyEfficiencyResult, type EfficiencyProgress } from '../../../core/src/calc/babyEfficiency'
+import { BABY_EFFICIENCY_CHECKPOINT_VERSION, validateBabyEfficiency, type BabyEfficiencyCheckpoint, type BabyEfficiencyOptions, type EfficiencyProgress } from '../../../core/src/calc/babyEfficiency'
 import type { BabyEfficiencyMessage } from '../../../core/src/calc/babyEfficiencyMessages'
 interface SavedTask { resourceRevision?: string; options: BabyEfficiencyOptions, checkpoint?: BabyEfficiencyCheckpoint, progress: EfficiencyProgress }
 export function useBabyEfficiency(options: Ref<BabyEfficiencyOptions>, taskKey?: string) {
   const STORAGE_KEY = taskKey ? `encounter-efficiency-${taskKey}-v1` : options.value.completionTarget != null ? 'completion-efficiency-checkpoint-v1' : 'baby-efficiency-checkpoint-v1'
   const busy = shallowRef(false), error = shallowRef(''), notice = shallowRef('')
-  const result = shallowRef<BabyEfficiencyResult | null>(null)
+  const completed = useEncounterPlanningResult(options, busy, planningResultStorage)
   const progress = shallowRef<EfficiencyProgress>({ percent: 0, island: '', evaluatedStates: 0 })
-  const dirty = computed(() => Boolean(result.value && JSON.stringify(result.value.options) !== JSON.stringify(options.value)))
   let worker: WechatMiniprogram.Worker | null = null, generation = 0, foreground = true
-  let task: SavedTask | null = null, disposed = false, resumeOnKill = false
+  let task: SavedTask | null = null, disposed = false, resumeOnKill = false, persistedAt = 0
   function persist() {
     if (!task) return
     task.progress = { ...progress.value }
+    persistedAt = Date.now()
     try { wx.setStorageSync?.(STORAGE_KEY, { ...task, resourceRevision: resourceRevision() }) }
     catch { notice.value = '存储空间不足，计算继续运行；请保持小程序在前台' }
   }
@@ -43,6 +45,7 @@ export function useBabyEfficiency(options: Ref<BabyEfficiencyOptions>, taskKey?:
     const snapshot = task, active = ++generation
     busy.value = true
     try {
+      const request = completed.prepare(snapshot.options)
       requireWorkerSupport()
       await new Promise<void>((resolve, reject) => wx.preDownloadSubpackage({ packageType: 'workers', success: () => resolve(), fail: reject }))
       if (active !== generation || disposed || !foreground) return
@@ -57,8 +60,11 @@ export function useBabyEfficiency(options: Ref<BabyEfficiencyOptions>, taskKey?:
         if (worker !== current || active !== generation) return
         const message = event as unknown as BabyEfficiencyMessage
         if (message.type === 'progress') progress.value = message.progress
-        else if (message.type === 'checkpoint') { snapshot.checkpoint = message.checkpoint; persist() }
-        else if (message.type === 'result') { result.value = message.result; notice.value = ''; stop() }
+        else if (message.type === 'checkpoint') {
+          snapshot.checkpoint = message.checkpoint
+          if (Date.now() - persistedAt >= 1000) persist()
+        }
+        else if (message.type === 'result') { completed.complete(message.result, request); notice.value = ''; stop() }
         else { error.value = message.message; stop() }
       })
       current.onProcessKilled(() => {
@@ -78,7 +84,9 @@ export function useBabyEfficiency(options: Ref<BabyEfficiencyOptions>, taskKey?:
     if (busy.value) return
     error.value = validateBabyEfficiency(options.value) ?? ''
     if (error.value) return
-    stop(); notice.value = ''; progress.value = { percent: 0, island: '', evaluatedStates: 0 }
+    stop(); notice.value = ''
+    if (completed.reuse(options.value)) return
+    progress.value = { percent: 0, island: '', evaluatedStates: 0 }
     task = { options: { ...options.value }, progress: { ...progress.value } }; persist()
     await launch()
   }
@@ -101,5 +109,6 @@ export function useBabyEfficiency(options: Ref<BabyEfficiencyOptions>, taskKey?:
     }
   } catch { /* A corrupt or unavailable local record must not block new calculations. */ }
   onScopeDispose(() => { disposed = true; wx.offAppHide?.(hide); wx.offAppShow?.(show); stop() })
-  return { busy, error, notice, result, progress, dirty, calculate, cancel }
+  void completed.restore(() => !task && !error.value && !validateBabyEfficiency(options.value))
+  return { busy, error, notice, result: completed.result, progress, dirty: completed.dirty, calculate, cancel }
 }
