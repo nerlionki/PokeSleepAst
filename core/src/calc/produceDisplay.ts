@@ -1,4 +1,22 @@
 import type { ProduceResult } from '../types'
+import { ingredientEnergyValue } from './activityIngredients'
+
+export function produceEnergy(result: ProduceResult) {
+  let ingredientEnergy = 0
+  let unknownFoodEnergy = false
+  for (const [name, count] of Object.entries(result.ingredients)) {
+    const unit = ingredientEnergyValue(name)
+    if (unit == null && count > 0) unknownFoodEnergy = true
+    ingredientEnergy += count * (unit ?? 0)
+  }
+  const foodEnergy = result.cooking?.energy ?? ingredientEnergy
+  return {
+    ingredientEnergy,
+    foodEnergy,
+    unknownFoodEnergy,
+    totalEnergy: result.berryEnergy + foodEnergy + result.skillEnergy,
+  }
+}
 
 /** Skill food, including extra helps, is already part of the combined total. */
 export function breakdownProduceIngredients({ ingredients, skillIngredients }: Pick<ProduceResult, 'ingredients' | 'skillIngredients'>) {

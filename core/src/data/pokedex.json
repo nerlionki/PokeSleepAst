@@ -8459,6 +8459,7 @@
     "specialty": null,
     "berry": "文柚果",
     "carry": 17,
+    "interval": 2600,
     "friendship": 20,
     "medalGroup": 4,
     "evolution": {

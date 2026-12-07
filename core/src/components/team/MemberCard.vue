@@ -3,7 +3,7 @@
 
   import { ingredientImageId, ingredientLabel } from '../../calc/catalogIds';
   import { ingredientEnergyValue } from '../../calc/activityIngredients';
-  import { breakdownProduceIngredients } from '../../calc/produceDisplay';
+  import { breakdownProduceIngredients, produceEnergy } from '../../calc/produceDisplay';
   import clientDefaults from '../../data/client-defaults.resource';
   import { cloneData } from '../../calc/dataClone';
 
@@ -47,6 +47,8 @@
     skillLevel: number;
     mewSkill?: number;
     result?: ProduceResult;
+    showSummarySkill?: boolean;
+    showSummaryEnergy?: boolean;
     informationOnly?: boolean;
     shiny?: boolean;
     carryMode?: CarryMode;
@@ -94,11 +96,8 @@
       return line ? [line] : [];
     });
   });
-  const unknownFoodEnergy = computed(() =>
-    Object.entries(props.result.ingredients).some(
-      ([name, count]) => count > 0 && ingredientEnergyValue(name) == null
-    )
-  );
+  const energy = computed(() => produceEnergy(props.result));
+  const unknownFoodEnergy = computed(() => energy.value.unknownFoodEnergy);
   const breakdown = computed(() => breakdownProduceIngredients(props.result));
   function foodRows(foods: Record<string, number>) {
     const order = new Map(
@@ -136,18 +135,12 @@
       0
     )
   );
-  const ingEnergy = computed(() =>
-    Object.entries(props.result.ingredients).reduce(
-      (sum, [name, count]) => sum + count * (ingredientEnergyValue(name) ?? 0),
-      0
-    )
-  );
-  const foodScore = computed(
-    () => props.result.cooking?.energy ?? ingEnergy.value
-  );
-  const totalEnergy = computed(
-    () => props.result.berryEnergy + foodScore.value + props.result.skillEnergy
-  );
+  const ingEnergy = computed(() => energy.value.ingredientEnergy);
+  const foodScore = computed(() => energy.value.foodEnergy);
+  const totalEnergy = computed(() => energy.value.totalEnergy);
+  const totalEnergyLabel = computed(() => unknownFoodEnergy.value
+    ? translateUi('还未公布')
+    : Math.round(totalEnergy.value).toLocaleString('zh-CN'));
 
   function share(part: number) {
     return totalEnergy.value > 0
@@ -322,11 +315,14 @@
         {{ translateUi('食材来源暂无法拆分') }}
       </p>
       <p
-        v-if="poke.specialty === '技能型' || poke.specialty === '全部'"
+        v-if="showSummarySkill || poke.specialty === '技能型' || poke.specialty === '全部'"
         class="member-line quiet"
       >
         <span>{{ translateUi('技能触发') }}</span
         ><b>{{ result.skillProcs.toFixed(2) }} {{ translateUi('次') }}</b>
+      </p>
+      <p v-if="showSummaryEnergy" class="member-line quiet">
+        <span>{{ translateUi('总能量') }}</span><b>{{ totalEnergyLabel }}</b>
       </p>
     </div>
     <template v-else>
@@ -360,11 +356,7 @@
       </p>
       <template v-if="!informationOnly">
         <p class="member-total">
-          {{
-            unknownFoodEnergy
-              ? translateUi('还未公布')
-              : Math.round(totalEnergy).toLocaleString('zh-CN')
-          }}
+          {{ totalEnergyLabel }}
         </p>
         <div
           v-if="!unknownFoodEnergy"
