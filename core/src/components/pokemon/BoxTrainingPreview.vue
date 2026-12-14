@@ -13,6 +13,7 @@ import { useProductionActivity } from '../../composables/useProductionActivity'
 import { useBoxStore } from '../../stores/box'
 import { useSettingsStore } from '../../stores/settings'
 import { catalogText, gameText, t } from '../../ui/i18n'
+import CandyBoostStats from '../shared/CandyBoostStats.vue'
 import IngredientIcon from '../shared/IngredientIcon.vue'
 import LevelSelector from '../shared/LevelSelector.vue'
 import SubskillIcon from '../shared/SubskillIcon.vue'
@@ -30,7 +31,6 @@ const gold = ref(0)
 const silverSlots = ref<number[]>([])
 const seedOnlyYield = ref(false)
 const showChoices = ref(false)
-const costLabels = { normal: '普通培养', christmas: '大型增强', mini: '迷你增强' }
 
 const available = computed(() => box.pokemon.filter(row => pokeById(row.pokeId)))
 const member = computed(() => available.value.find(row => row.uid === selected.value))
@@ -135,18 +135,7 @@ const skillName = (id: string) => gameText(SUBSKILLS.find(skill => skill.id === 
             </p>
             <section v-if="goal !== 'seeds'" class="stack training-yield">
               <strong>{{ t('培养消耗') }}</strong>
-              <div v-if="cost && 'costs' in cost" class="stack">
-                <div class="training-cost-line muted">
-                  <span></span><span class="training-cost-value">{{ t('所需糖果') }}</span><span class="training-cost-value">{{ t('梦之碎片消耗') }}</span>
-                </div>
-                <div v-for="row in cost.costs" :key="row.mode" class="training-cost-line">
-                  <span>{{ t(costLabels[row.mode]) }}</span>
-                  <strong class="training-cost-value" :class="{ amber: row.mode === 'christmas' && row.candies > cost.quota }">
-                    {{ row.candies.toLocaleString() }}<template v-if="row.mode === 'christmas' && Number.isFinite(cost.quota)"> / {{ cost.quota.toLocaleString() }}</template>
-                  </strong>
-                  <strong class="training-cost-value">{{ row.shards.toLocaleString() }}</strong>
-                </div>
-              </div>
+              <CandyBoostStats v-if="cost && 'costs' in cost" :costs="cost.costs" :quota="cost.quota" highlight-over />
               <p v-else class="amber">{{ t(cost && 'error' in cost ? cost.error : '请先确认等级和性格。') }}</p>
             </section>
             <div v-for="{ level, ingredient } in milestone.ingredients" :key="'ingredient-' + level" class="row">
@@ -316,12 +305,4 @@ const skillName = (id: string) => gameText(SUBSKILLS.find(skill => skill.id === 
 .seed-choice span { flex: 1; }
 .food-values { margin-left: auto; white-space: nowrap; }
 .food-values b { min-width: 4em; text-align: right; }
-.training-cost-line {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-  font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
-}
-.training-cost-value { text-align: right; }
 </style>

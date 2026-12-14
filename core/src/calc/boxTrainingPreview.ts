@@ -2,7 +2,7 @@ import type { BoxPokemon, Settings } from '../types'
 import clientDefaults from '../data/client-defaults.resource'
 import { snapshotActivity } from './activities'
 import { criticalOverviewFields } from './boxOverview'
-import { calculateCandy, CANDY_PLANNING_ACTIVITY, candyBoostPolicy, createCandyRowFromBox, type CandyBoostId, type CandyResult } from './candyPlan'
+import { calculateCandy, CANDY_PLAN_MODES, CANDY_PLANNING_ACTIVITY, candyBoostPolicy, createCandyRowFromBox, type CandyBoostId, type CandyResult } from './candyPlan'
 import { pokeById } from './data'
 import { INGREDIENT_GATES, ingredientColumns, validUnlockedIngredients, unlockedIngredientSlots } from './ingredients'
 import {
@@ -56,8 +56,7 @@ export function trainingCandyCost(member: BoxPokemon, target: number): TrainingC
   if (target > GAME_LEVEL_MAX) return { error: '超出糖果增强支持的等级，暂无消耗资料。' }
   if (member.ocrMissing?.includes('level') || (member.ocrMissing?.includes('nature') && !member.natureMinted)) return undefined
   const row = { ...createCandyRowFromBox(member, member.uid), start: member.level, target }
-  const modes = ['normal', 'christmas', 'mini'] as const
-  const costs = modes.map(mode => {
+  const costs = CANDY_PLAN_MODES.map(mode => {
     const result = calculateCandy(row, mode, undefined, CANDY_PLANNING_ACTIVITY)
     return { mode, ...result }
   })

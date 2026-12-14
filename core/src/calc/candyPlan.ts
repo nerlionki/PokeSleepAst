@@ -43,6 +43,7 @@ export interface CandyResult {
 export const CANDY_BOOSTS = EVENT_PARAMETERS.candyBoosts
 
 export type CandyBoostId = keyof typeof CANDY_BOOSTS
+export const CANDY_PLAN_MODES = ['normal', 'christmas', 'mini'] as const satisfies readonly CandyBoostId[]
 
 /** Candy Boost tab is an anytime planner, independent of the event calendar. */
 export const CANDY_PLANNING_ACTIVITY: ActivityContext = {

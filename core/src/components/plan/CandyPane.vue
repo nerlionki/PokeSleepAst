@@ -8,12 +8,13 @@ import clientDefaults from '../../data/client-defaults.resource'
 
 import Dialog from '#platform/Dialog.vue'
 import CandyRowFields from './CandyRowFields.vue'
+import CandyBoostStats from '../shared/CandyBoostStats.vue'
 import { newUid } from '../../calc/uid'
 import { computed, ref, shallowRef } from 'vue'
 import { storeToRefs } from 'pinia'
 import { boxLabel } from '../../calc/boxFilter'
 import { pokeById } from '../../calc/data'
-import { CANDY_BOOSTS, CANDY_PLANNING_ACTIVITY, candyBoostPolicy, candyRowFromBox, familyOf, planCandy, type CandyBoostId, type CandyRow } from '../../calc/candyPlan'
+import { CANDY_BOOSTS, CANDY_PLAN_MODES, CANDY_PLANNING_ACTIVITY, candyBoostPolicy, candyRowFromBox, familyOf, planCandy, type CandyBoostId, type CandyRow } from '../../calc/candyPlan'
 import { useBoxStore } from '../../stores/box'
 import { usePlanStore } from '../../stores/plans'
 import type { BoxPokemon } from '../../types'
@@ -43,12 +44,10 @@ function importFromBox(pokemon: BoxPokemon) {
   imported.value.add(pokemon.uid)
 }
 
-const plans = computed(() => ({
-  normal: planCandy(plan.value.candyRows, plan.value.candyStocks, 'normal', CANDY_PLANNING_ACTIVITY),
-  christmas: planCandy(plan.value.candyRows, plan.value.candyStocks, 'christmas', CANDY_PLANNING_ACTIVITY),
-  mini: planCandy(plan.value.candyRows, plan.value.candyStocks, 'mini', CANDY_PLANNING_ACTIVITY),
-}))
-const active = computed(() => plans.value[mode.value])
+const plans = computed(() => CANDY_PLAN_MODES.map(mode => ({
+  mode, ...planCandy(plan.value.candyRows, plan.value.candyStocks, mode, CANDY_PLANNING_ACTIVITY),
+})))
+const active = computed(() => plans.value.find(row => row.mode === mode.value)!)
 const boost = computed(() => candyBoostPolicy(mode.value, CANDY_PLANNING_ACTIVITY))
 
 function addRow() {
@@ -126,23 +125,7 @@ function missingOf(index: number) {
     </div>
     <div class="stack candy-workspace">
     <div class="stack candy-toolbar">
-    <div class="candy-boost-stats">
-      <article class="card candy-boost-stat">
-        <p class="muted">{{ translateUi("普通培养") }}</p>
-        <p>{{ plans.normal.candies.toLocaleString('zh-CN') }} {{ translateUi("颗") }}</p>
-        <p>{{ translateUi("梦碎") }} {{ plans.normal.shards.toLocaleString('zh-CN') }}</p>
-      </article>
-      <article class="card candy-boost-stat">
-        <p class="muted">{{ translateUi("大型增强") }}</p>
-        <p>{{ plans.christmas.candies.toLocaleString('zh-CN') }} / {{ CANDY_BOOSTS.christmas.quota.toLocaleString('zh-CN') }} {{ translateUi("颗") }}</p>
-        <p>{{ translateUi("梦碎") }} {{ plans.christmas.shards.toLocaleString('zh-CN') }}</p>
-      </article>
-      <article class="card candy-boost-stat">
-        <p class="muted">{{ translateUi("迷你增强") }}</p>
-        <p>{{ plans.mini.candies.toLocaleString('zh-CN') }} {{ translateUi("颗") }}</p>
-        <p>{{ translateUi("梦碎") }} {{ plans.mini.shards.toLocaleString('zh-CN') }}</p>
-      </article>
-    </div>
+    <CandyBoostStats :costs="plans" :quota="CANDY_BOOSTS.christmas.quota" />
     <p v-if="active.over" class="amber">{{ translateUi("超出") }}{{ translateUi(boost.name) }}{{ translateUi("额度") }} {{ active.over.toLocaleString('zh-CN') }} {{ translateUi("颗") }}</p>
     <p v-if="active.missing" class="amber">{{ translateUi("缺糖") }} {{ active.missing.toLocaleString('zh-CN') }} {{ translateUi("颗") }}</p>
     <div class="row">
@@ -221,9 +204,6 @@ function missingOf(index: number) {
 .candy-toolbar { flex: none; gap: 6px; }
 .candy-toolbar > p { margin: 0; }
 .candy-list { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; align-content: start; overscroll-behavior-y: contain; padding: 2px; }
-.candy-boost-stats { display: flex; flex-wrap: nowrap; align-items: stretch; gap: 10px; min-width: 0; }
-.candy-boost-stat { display: flex; flex-direction: column; flex: 1 1 0; min-width: 0; gap: 4px; padding: 10px; font-size: var(--font-12); overflow-wrap: anywhere; }
-.candy-boost-stat p { margin: 0; }
 .candy-row-collapsed { min-height: var(--pokedex-item-height); padding: 8px 14px; align-items: center; }
 .candy-row-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .candy-row-picker, .candy-missing { flex: 1; min-width: 0; }
