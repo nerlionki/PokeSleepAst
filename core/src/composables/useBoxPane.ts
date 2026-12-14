@@ -20,7 +20,7 @@ import { cloneMemberDraft } from '../calc/memberDraft';
 import { importScreenshotSelection } from '#platform/screenshots';
 import { useBoxStore } from '../stores/box';
 import type { BoxPokemon, MemberTune, OcrMissingField } from '../types';
-import { SPECIALTY_FILTERS } from '../calc/specialty';
+import { SPECIALTY_IDS, sleepTypeId, specialtyId, type PokemonSleepType, type PokemonSpecialty } from '../calc/pokemonCategories';
 import {
     confirmEditedOcrField,
     normalizeOcrMissing
@@ -30,8 +30,8 @@ export function useBoxPane() {
   const components_pokemon_BoxPane_config_clientDefaults =
     clientDefaults.modules.components_pokemon_BoxPane;
 
-  const TYPES = SPECIALTY_FILTERS;
-  const sleepTypes = [...new Set(POKEDEX.map(poke => poke.sleepType))];
+  const TYPES = SPECIALTY_IDS;
+  const sleepTypes = [...new Set(POKEDEX.map(poke => sleepTypeId(poke.sleepType)).filter(id => id !== undefined))];
 
   const route = useRoute();
   const router = useRouter();
@@ -63,6 +63,7 @@ export function useBoxPane() {
   const ocrMsg = shallowRef(
     components_pokemon_BoxPane_config_clientDefaults['ocrMsgInitial']
   );
+  const recentImportUids = shallowRef<string[]>([]);
   const ocrProgress = shallowRef<ImportProgress>(
     cloneData(
       components_pokemon_BoxPane_config_clientDefaults['ocrProgressInitial']
@@ -74,14 +75,14 @@ export function useBoxPane() {
   const query = reactive<
     Omit<BoxQuery, 'berryType' | 'specialty' | 'mainSkill'> & {
       berryType: string[];
-      specialty: string[];
+      specialty: PokemonSpecialty[];
       mainSkill: string[];
-      sleepTypes: string[];
+      sleepTypes: PokemonSleepType[];
     }
   >({
     ...EMPTY_BOX_QUERY,
     berryType: selectionList(EMPTY_BOX_QUERY.berryType),
-    specialty: selectionList(EMPTY_BOX_QUERY.specialty),
+    specialty: (typeof EMPTY_BOX_QUERY.specialty === 'string' ? selectionList(EMPTY_BOX_QUERY.specialty) : EMPTY_BOX_QUERY.specialty).map(specialtyId).filter(id => id !== undefined),
     mainSkill: selectionList(EMPTY_BOX_QUERY.mainSkill),
     sleepTypes: [],
     ingredients: [],
@@ -160,6 +161,7 @@ export function useBoxPane() {
 
   async function pickShots() {
     if (ocrBusy.value) return;
+    recentImportUids.value = [];
     ocrProgress.value = {
       stage: '请选择截图',
       completed: 0,
@@ -177,6 +179,7 @@ export function useBoxPane() {
         return;
       }
       const imported = result.accepted.map(pokemon => box.create(pokemon));
+      recentImportUids.value = imported.map(pokemon => pokemon.uid);
       completionQueue.value = imported
         .filter(pokemon => normalizeOcrMissing(pokemon.ocrMissing).length)
         .map(pokemon => pokemon.uid);
@@ -269,6 +272,7 @@ export function useBoxPane() {
     box,
     activeFilters,
     ocrMsg,
+    recentImportUids,
     pendingOcr,
     resumeCompletion,
     openEdit,

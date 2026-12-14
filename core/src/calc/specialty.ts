@@ -4,6 +4,7 @@ import extracted1 from '../data/calc-tables.resource'
 import { cloneData } from './dataClone'
 import mythical from '../data/mythical.resource'
 import { pokeById } from './data'
+import { PokemonSpecialty, specialtyId } from './pokemonCategories'
 const specialty_config_extracted0 = extracted0.modules.specialty
 const specialty_config_extracted1 = extracted1.modules.specialty
 const specialty_skillStorageLimit_ruleParameters = ruleParameters.modules.specialty.skillStorageLimit
@@ -41,10 +42,11 @@ export function specialtyLabel(specialty: string): string {
 }
 
 /** 全能型算进每一种专长；只选全能型时只留全能型。 */
-export function specialtyHit(specialty: string, selected: string): boolean {
-  if (!selected || selected === '全部') return true
-  if (selected === '全能型') return specialty === ALL_ROUNDER
-  return specialty === selected || specialty === ALL_ROUNDER
+export function specialtyHit(specialty: string | PokemonSpecialty | undefined, selected: string | PokemonSpecialty): boolean {
+  if (selected === '' || selected === '全部') return true
+  const actual = specialtyId(specialty)
+  const wanted = specialtyId(selected)
+  return wanted !== undefined && (actual === wanted || actual === PokemonSpecialty.All)
 }
 
 interface MythicalInfo {

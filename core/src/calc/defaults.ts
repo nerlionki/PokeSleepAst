@@ -10,6 +10,13 @@ const defaults_config_extracted0 = extracted0.modules.defaults
 const factory_defaults_config_clientFactoryDefaults = clientFactoryDefaults.modules.factory_defaults
 const defaults_config_ruleCatalogs = ruleCatalogs.modules.defaults
 
+export const DEFAULT_RECRUITMENT_WISH_LIMIT =
+  (factory_defaults_config_clientFactoryDefaults.defaultSettings as Partial<Settings>).recruitmentWishLimit ?? 10
+
+export function isRecruitmentWishLimit(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+}
+
 
 export const BERRY_PREF_ISLANDS: IslandId[] = (cloneData(defaults_config_extracted0.BERRY_PREF_ISLANDS) as unknown as IslandId[])
 
@@ -19,6 +26,7 @@ export function canPickBerries(island: IslandId): boolean {
 
 export const defaultSettings = (): Settings => ({
   ...(cloneData(factory_defaults_config_clientFactoryDefaults["defaultSettings"]) as unknown as Settings),
+  recruitmentWishLimit: DEFAULT_RECRUITMENT_WISH_LIMIT,
   meals: true,
   sundayPot: false,
 })
@@ -62,6 +70,8 @@ export function mergeSettings(saved: (Partial<Settings> & { recipeLevel?: number
     ...rest,
     meals: base.meals,
     sundayPot: base.sundayPot,
+    recruitmentWishLimit: isRecruitmentWishLimit(saved.recruitmentWishLimit)
+      ? saved.recruitmentWishLimit : DEFAULT_RECRUITMENT_WISH_LIMIT,
     sleepEventMix: saved.sleepEventMix === 'all' ? 'all' : 'some',
     berries: saved.berries?.length ? saved.berries : base.berries,
     recipeLevels,

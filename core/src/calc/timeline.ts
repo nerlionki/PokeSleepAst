@@ -15,7 +15,8 @@ import { pokeById } from './data'
 import { cookMeals } from './cook'
 import { mealRecover, sleepRecoveredEnergy } from './energy'
 import { energyMultiplier, instantInterval } from './helpSpeed'
-import { berriesPerHelp, findingChance, slotDrop, unlockedIngredientSlots } from './ingredients'
+import { berriesPerHelp, findingChance, selectedIngredientDrops, slotDrop, unlockedIngredientSlots } from './ingredients'
+import { expectedLoad, trainingInventory, trainingWindow } from './trainingInventory'
 import { addIngredient } from './catalogIds'
 import { effectiveSkillLevel, unlockedSubskills } from './member'
 import { natureStatFactor, withEffectiveNature } from './natureLabels'
@@ -48,7 +49,7 @@ export function clockOf(minute: number): string {
   return `${hh}:${mm}`
 }
 
-function parseHm(hhmm: string): number {
+export function parseHm(hhmm: string): number {
   const [h, m] = hhmm.split(':').map(Number)
   return (h % 24) * 60 + (m || 0)
 }
@@ -79,6 +80,8 @@ export interface SkillEvent {
 }
 
 export interface SimOpts {
+  /** 培养预演按连续帮忙期望分配自然产物，复用时间线结算技能与料理。 */
+  training?: boolean
   /** Fixed-energy yield rankings do not need the independent cooking optimizer. */
   skipCooking?: boolean
   alwaysProc?: boolean
@@ -133,9 +136,11 @@ export function simulateTeam(
   const restriction = teamRestrictionError(roster)
   if (restriction) throw new Error(restriction)
   const days = settings.period === 'week' ? timeline_simulateTeam_ruleParameters.weeklyDays : 1
-  const endMin = days * 1440
   const sleepStart = parseHm(settings.sleepStart)
   const sleepEnd = parseHm(settings.sleepEnd)
+  // 跨午夜的睡眠从起床算到次日起床，避免把同一晚分成两个空背包。
+  const startMin = opts.training ? trainingWindow(sleepStart, sleepEnd).firstMinute : 0
+  const endMin = startMin + days * 1440
   const events: SkillEvent[] = []
   const meals: ReturnType<typeof cookMeals>['meals'] = []
   const cooking = new CookingSkillState()
@@ -171,7 +176,7 @@ export function simulateTeam(
       poke,
       energy: Math.min(timeline_simulateTeam_ruleParameters.energyCap, Math.max(0, opts.fixedEnergy ?? input.wakeEnergy ?? settings.sleepScore)),
       lastDecay: 0,
-      next: 0,
+      next: startMin,
       held: 0,
       stock: 0,
       // “全时满包”是持续偷吃的对比口径，不模拟刚进入满包的过渡窗口。
@@ -218,10 +223,10 @@ export function simulateTeam(
       if (member.next > minute) member.next = minute + (member.next - minute) * intervalOf(member, minute) / before[index]!
     })
   }
-  refreshActivities(0)
+  refreshActivities(startMin)
   if (settings.whistleHelps) {
     for (let i = 0; i < members.length; i++) {
-      for (let w = 0; w < settings.whistleHelps; w++) extraQueue.push({ minute: 1 + w, index: i })
+      for (let w = 0; w < settings.whistleHelps; w++) extraQueue.push({ minute: startMin + 1 + w, index: i })
     }
   }
 
@@ -338,6 +343,47 @@ export function simulateTeam(
     dispatchSkill(m, minute, weight)
   }
 
+  function collect(m: Member, minute: number) {
+    const held = heldFood.get(m)
+    if (held) {
+      for (const [name, amount] of Object.entries(held)) creditFood(m, name, amount)
+      heldFood.delete(m)
+    }
+    m.held = 0
+    if (m.input.carryMode !== 'full') m.fullSkillHelps = 0
+    while (m.stock > 0) triggerSkill(m, minute)
+  }
+
+  function trainingHelp(m: Member, minute: number, helps: number) {
+    const asleep = asleepAt(minute)
+    const ex = exEffects(settings, m.poke.berry, m.poke.specialty)
+    const drops = selectedIngredientDrops(m.poke.ingredients, m.input.ingredientSlots, m.input.level)
+      .map(drop => ({ id: drop.id, amount: drop.amount + ex.ingredientExtra + m.activity.ingredientCountBonus }))
+    const rate = drops.length ? Math.min(1, m.ingRate) : 0
+    const load = expectedLoad(m.perHelp, rate, drops, m.activity.fixedIngredientDrops)
+    const { normal, sneaky, rolls } = trainingInventory(helps, load, asleep ? m.carry - m.held : Infinity, m.fullSkillHelps)
+    const foodHelps = normal * rate
+    const berries = (helps - foodHelps) * m.perHelp
+    m.result.helps += helps
+    m.result.sneaky += sneaky
+    m.result.berries += berries
+    m.result.berryEnergy += berries * m.unitBerry
+    const food = (name: string, amount: number) => {
+      if (!asleep) return creditFood(m, name, amount)
+      const held = heldFood.get(m) ?? {}
+      held[name] = (held[name] ?? 0) + amount
+      heldFood.set(m, held)
+    }
+    if (foodHelps > 0) {
+      for (const drop of drops) food(String(drop.id), drop.amount * foodHelps / drops.length)
+      for (const [name, extra] of Object.entries(m.activity.fixedIngredientDrops)) food(name, extra * foodHelps)
+    }
+    m.held += normal * load
+    m.fullSkillHelps += sneaky
+    m.stock = Math.min(skillStorageLimit(m.poke.specialty), m.stock + rolls * m.skillRate)
+    if (!asleep) collect(m, minute)
+  }
+
   function applyHelp(m: Member, minute: number, seed: number, fromSupport = false) {
     m.result.helps += 1
     const full = m.held >= m.carry
@@ -388,13 +434,7 @@ export function simulateTeam(
     if (!fromSupport && canRollSkill && (opts.expectedProcs || opts.alwaysProc || roll(seed + (timeline_applyHelp_runtimeParameters.p004 as 7)) < m.skillRate)) {
       m.stock = Math.min(skillStorageLimit(m.poke.specialty), m.stock + (opts.expectedProcs && !opts.alwaysProc ? Math.min(1, m.skillRate) : 1))
     }
-    if (!asleepAt(minute) && !fromSupport) {
-      const held = heldFood.get(m)
-      if (held) { for (const [name, amount] of Object.entries(held)) creditFood(m, name, amount); heldFood.delete(m) }
-      m.held = 0
-      if (m.input.carryMode !== 'full') m.fullSkillHelps = 0
-      while (m.stock > 0) triggerSkill(m, minute)
-    }
+    if (!asleepAt(minute) && !fromSupport) collect(m, minute)
   }
 
   // 活力、睡眠与料理仍在分钟边界更新；两次边界间按真实完成时刻依序结算。
@@ -408,12 +448,22 @@ export function simulateTeam(
       if (index < 0) break
       const member = members[index]!
       const minute = member.next
+      if (opts.training) {
+        // 在入睡、起床、活动切换处拆分一次帮忙，保留跨边界的小数部分。
+        const interval = intervalOf(member, minute) / 60
+        const boundary = (clock: number) => (Math.floor((minute - clock) / 1440) + 1) * 1440 + clock
+        const next = Math.min(minute + interval, endMin, boundary(sleepStart), boundary(sleepEnd),
+          boundary(timeline_simulateTeam_runtimeParameters.p001 as 240))
+        trainingHelp(member, minute, (next - minute) / interval)
+        member.next = next
+        continue
+      }
       applyHelp(member, minute, minute + index * (timeline_completeHelps_runtimeParameters.p001 as 31))
       member.next = minute + intervalOf(member, minute) / 60
     }
   }
 
-  let t = 0
+  let t = startMin
   while (t < endMin) {
     completeHelps(t, false)
     if (t % 1440 === (timeline_simulateTeam_runtimeParameters.p001 as 240)) refreshActivities(t)
@@ -429,7 +479,7 @@ export function simulateTeam(
         }
       }
     }
-    if (!asleep && t > 0 && asleepAt(t - 1)) {
+    if (!asleep && t > startMin && asleepAt(t - 1)) {
       // 模型在睡眠结束时结算研究，先恢复画皮，再发动睡眠期间储存的技能。
       for (const m of members) {
         resetSkillModelState(m, 'sleepResearch')
@@ -442,11 +492,7 @@ export function simulateTeam(
           if (recovered > m.energy) m.lastDecay = t
           m.energy = recovered
         }
-        const held = heldFood.get(m)
-        if (held) { for (const [name, amount] of Object.entries(held)) creditFood(m, name, amount); heldFood.delete(m) }
-        m.held = 0
-        if (m.input.carryMode !== 'full') m.fullSkillHelps = 0
-        while (m.stock > 0) triggerSkill(m, t)
+        collect(m, t)
       }
     }
     if (t % timeline_simulateTeam_ruleParameters.energyDecayMinutes === 0) {
@@ -485,6 +531,11 @@ export function simulateTeam(
 
   completeHelps(endMin, false)
   for (const m of members) {
+    if (opts.training && asleepAt(endMin - 1)) {
+      resetSkillModelState(m, 'sleepResearch')
+      resetSkillModelState(m, 'sleepStart')
+      collect(m, endMin)
+    }
     if (m.stock > 0 && !asleepAt(endMin - 1)) triggerSkill(m, endMin - 1)
   }
   for (const q of extraQueue) {

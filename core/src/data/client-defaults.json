@@ -906,6 +906,7 @@
         "eventMult": 1,
         "sleepEventMix": "some",
         "defaultRecipeLevel": 1,
+        "recruitmentWishLimit": 10,
         "recipeLevels": {},
         "whistleHelps": 0,
         "shinyUp": false,

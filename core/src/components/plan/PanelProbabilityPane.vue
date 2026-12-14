@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { NATURES, POKEDEX, SUBSKILLS, pokeById } from '../../calc/data'
 import { boxLabel } from '../../calc/boxFilter'
 import { friendTiers } from '../../calc/ingredients'
@@ -22,18 +23,24 @@ import ProgressDialog from '../shared/ProgressDialog.vue'
 const pokemonIds = POKEDEX.filter(row => friendTiers(row.medalGroup).length && row.ingredients.length >= 2 && row.ingredients.length <= 3).map(row => row.id)
 const available = new Set(pokemonIds)
 const store = usePanelPlans()
+const route = useRoute()
+const router = useRouter()
 const box = useBoxStore()
 const selection = ref('')
 const result = ref<ReturnType<typeof calculatePanelProbability> | null>(null)
 const busy = ref(false)
 const progress = ref(0)
 const failed = ref(false)
+const savingWish = ref(false)
+const wishFeedback = ref<'saved' | 'failed'>()
 const customNaturesOpen = ref(false)
 const draftGroup = ref<PanelSkillGroup | null>(null)
 let calculation = 0
 const pokemon = computed(() => pokeById(store.selected))
 const plan = computed(() => store.plans[store.selected])
 const selectedGroups = computed(() => (plan.value?.groups ?? []).filter(group => group.skills.length))
+const savedWish = computed(() => store.wishes[store.selected])
+const wishLimitReached = computed(() => !savedWish.value && store.wishCount >= store.wishLimit)
 const importedSkills = computed(() => {
   const member = box.pokemon.find(row => row.uid === selection.value)
   const groups = selectedGroups.value
@@ -77,14 +84,40 @@ onMounted(async () => {
   await store.hydrate()
   const id = available.has(store.selected) ? store.selected : pokemonIds[0]
   if (id !== undefined) store.choose(id)
+  restoreRoutedWish()
 })
-watch(plan, () => { result.value = null; failed.value = false; cancel() }, { deep: true, flush: 'sync' })
+watch(() => route.query.recruitment, restoreRoutedWish)
+watch(plan, () => { result.value = null; failed.value = false; wishFeedback.value = undefined; cancel() }, { deep: true, flush: 'sync' })
 onBeforeUnmount(cancel)
 
 function choose(id: number) {
   selection.value = ''
   customNaturesOpen.value = false
   store.choose(id)
+}
+
+function restoreRoutedWish() {
+  const id = Number(route.query.recruitment)
+  if (available.has(id) && store.wishes[id]) {
+    choose(id)
+    store.restoreWish(id)
+    const query = { ...route.query }
+    delete query.recruitment
+    void router.replace({ path: route.path, query })
+  }
+}
+
+async function saveRecruitmentWish() {
+  if (savingWish.value || wishLimitReached.value || !plan.value) return
+  const id = store.selected
+  savingWish.value = true
+  wishFeedback.value = undefined
+  try {
+    const saved = await store.saveWish(id)
+    if (store.selected === id && !wishLimitReached.value) wishFeedback.value = saved ? 'saved' : 'failed'
+  } finally {
+    savingWish.value = false
+  }
 }
 
 function importMember() {
@@ -189,8 +222,11 @@ function lockedLevels(mask: number) {
     <div class="field">
       <label>{{ t('选择宝可梦') }}</label>
       <PokePicker :model-value="store.selected" :allowed-ids="pokemonIds" editor-title="面板概率" @update:model-value="choose">
-        <template v-if="selectedGroups.length || natureBoosts.length" #summary>
+        <template v-if="plan.ingredients.length || selectedGroups.length || natureBoosts.length" #summary>
           <div class="panel-summary">
+            <div v-if="plan.ingredients.length" class="panel-summary-row muted" role="group" :aria-label="t('食材组合')">
+              <span>{{ t('食材组合') }} · {{ plan.ingredients.join(' / ') }}</span>
+            </div>
             <div v-if="importedSkills.length" class="panel-summary-row" role="group" :aria-label="t('副技能条件')">
               <SubskillIcon v-for="(id, index) in importedSkills" :key="index" :id="id" />
             </div>
@@ -290,9 +326,18 @@ function lockedLevels(mask: number) {
       <span v-else class="muted">{{ lockedLevels(activeGoldSlots) }}</span>
     </section>
 
-    <button type="button" class="btn" :disabled="invalid || busy" @click="calculate">{{ t('计算面板概率') }}</button>
+    <div class="row">
+      <button type="button" class="btn" :disabled="invalid || busy" @click="calculate">{{ t('计算面板概率') }}</button>
+      <button type="button" class="btn ghost" :disabled="savingWish || busy || wishLimitReached" @click="saveRecruitmentWish">
+        {{ t(savingWish ? '正在保存心愿…' : savedWish ? '更新招募心愿' : '保存招募心愿') }}
+      </button>
+    </div>
+    <p v-if="wishLimitReached" class="amber" role="status">{{ t('已达招募心愿上限（{limit} 条）。可在「我的 → 全局设置」调整，或在 Box 移除已有心愿。', { limit: store.wishLimit }) }}</p>
+    <p v-if="wishFeedback === 'saved'" class="sage" role="status">{{ t('招募心愿已保存，可在 Box 查看。') }}</p>
+    <p v-else-if="wishFeedback === 'failed'" class="amber" role="alert">{{ t('招募心愿保存失败，请重试。') }}</p>
+    <p v-else-if="savedWish && !store.storageError" class="muted" role="status">{{ t('此物种已有招募心愿，可在 Box 查看。') }}</p>
     <p v-if="failed" class="amber" role="alert">{{ t('计算失败') }}</p>
-    <p v-if="store.storageError" role="status">{{ t('面板概率设置未能读取或保存') }}</p>
+    <p v-if="store.storageError && wishFeedback !== 'failed'" role="status">{{ t('面板概率设置未能读取或保存') }}</p>
     <section v-if="result" class="panel-group stack" aria-live="polite">
       <div class="panel-result-target stack">
         <span>{{ t('计划捕捉数量') }} · {{ plan.catches.toLocaleString() }}</span>

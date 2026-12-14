@@ -72,24 +72,26 @@ export async function initializeResources(transport: ResourceTransport, budget =
       (async () => {
         const manifest = JSON.parse(await transport.fetchText(`${RESOURCE_ORIGIN}${context ? '/' + context : ''}/resources/v2/manifest.json`, budget))
         if (!validManifest(manifest, context)) throw new Error('资料版本不兼容')
-        if (cache && manifest.data.sha256 === cache.manifest.data.sha256 && manifest.version === cache.manifest.version) return { snapshot: cache, payload: cachedPayload! }
+        if (cache && manifest.data.sha256 === cache.manifest.data.sha256 && manifest.version === cache.manifest.version) {
+          return { snapshot: cache, payload: cachedPayload!, source: 'cache' as const }
+        }
         const remaining = deadline - Date.now()
         if (remaining <= 0) throw new Error('资料下载超时')
         const payload = await transport.fetchText(RESOURCE_ORIGIN + manifest.data.path, remaining, (loaded, total) => {
           if (total > 0) report(Math.min(99, Math.max(0, Math.floor(loaded / total * 100))), '正在下载资料…')
         }, manifest.data.bytes)
         report(99, '正在校验资料…')
-        return { snapshot: decodeSnapshot(manifest, payload, context), payload }
+        return { snapshot: decodeSnapshot(manifest, payload, context), payload, source: 'remote' as const }
       })(),
       new Promise<never>((_resolve, reject) => { timer = setTimeout(() => reject(new Error('资料下载超时')), budget) }),
     ])
-    installSnapshot(result.snapshot)
+    installSnapshot(result.snapshot, result.source)
     // Activate only after the whole bundle validates; a quota error is harmless.
     void transport.writeCache(JSON.stringify({ manifest: result.snapshot.manifest, payload: result.payload })).catch(() => {})
     report(100, '资料已就绪')
     return 'remote'
   } catch {
-    installSnapshot(cache)
+    installSnapshot(cache, 'cache')
     report(100, cache ? '已加载缓存资料' : '已加载本地资料')
     return cache ? 'cache' : 'bundled'
   } finally { finished = true; clearTimeout(timer) }

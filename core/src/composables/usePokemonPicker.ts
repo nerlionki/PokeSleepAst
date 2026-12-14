@@ -4,7 +4,8 @@ import { BERRIES, POKEDEX, POKEDEX_CATALOG, type PokemonCatalogRow } from '../ca
 import { selectionList, matchesChoice } from '../calc/multiChoice'
 import { pokeHit } from '../calc/pokeSearch'
 import { compareDex } from '../calc/pokedexOrder'
-import { SPECIALTY_FILTERS, specialtyHit } from '../calc/specialty'
+import { specialtyHit } from '../calc/specialty'
+import { SPECIALTY_IDS, specialtyId, sleepTypeId } from '../calc/pokemonCategories'
 
 type FilterPanel = 'none' | 'spec' | 'type' | 'sleep' | 'ing'
 const defaults = clientDefaults.modules.components_shared_PokePicker
@@ -31,14 +32,14 @@ export function usePokemonPicker(
   const selectedIds = shallowRef<number[]>([])
   const q = shallowRef(defaults["qInitial"])
   const panel = shallowRef<FilterPanel>(defaults.panelInitial as FilterPanel)
-  const spec = ref(selectionList(defaults["specInitial"]))
+  const spec = ref(selectionList(defaults["specInitial"]).map(specialtyId).filter(id => id !== undefined))
   const type = ref(selectionList(defaults["typeInitial"]))
-  const sleep = ref(selectionList(defaults["sleepInitial"]))
+  const sleep = ref(selectionList(defaults["sleepInitial"]).map(sleepTypeId).filter(id => id !== undefined))
   const ing = ref(selectionList(defaults["ingInitial"]))
 
-  const specs = ['全部', ...SPECIALTY_FILTERS]
+  const specs = SPECIALTY_IDS
   const types = computed(() => [...new Set(BERRIES.map((b) => b.type))])
-  const sleeps = computed(() => [...new Set(POKEDEX.map((p) => p.sleepType))])
+  const sleeps = computed(() => [...new Set(POKEDEX.map(p => sleepTypeId(p.sleepType)).filter(id => id !== undefined))])
 
   const current = computed(() => POKEDEX.find((p) => p.id === model.value) ?? POKEDEX[0]!)
 
@@ -48,7 +49,7 @@ export function usePokemonPicker(
       if (allowed.value && !allowed.value.has(p.id)) return false
       if (spec.value.length && !spec.value.some(value => specialtyHit(p.specialty ?? '', value))) return false
       if (!matchesChoice(type.value, p.berryType ?? '')) return false
-      if (!matchesChoice(sleep.value, p.sleepType ?? '')) return false
+      if (!matchesChoice(sleep.value, sleepTypeId(p.sleepType))) return false
       const ingredients = p.ingredients ?? []
       if (ing.value.length && !ingredients.some((x) => ing.value.includes(String(x.id)))) return false
       const extra = [p.berryType, p.berry, p.specialty, p.sleepType, ...ingredients.map((x) => x.name)].join(' ')

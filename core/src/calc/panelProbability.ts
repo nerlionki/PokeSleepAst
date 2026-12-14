@@ -2,6 +2,7 @@ import { NATURES, SUBSKILL_DRAW, SUBSKILLS, type PokeRow } from './data'
 import { friendTiers, ingredientColumns } from './ingredients'
 import { SUBSKILL_GATES, SUBSKILL_UPGRADES } from './member'
 import { SPECIAL_POKEMON } from './sleep'
+import type { BoxPokemon } from '../types'
 
 export interface PanelSkillGroup {
   skills: string[]
@@ -52,8 +53,8 @@ export function panelIngredientSpreads(pokemon: PokeRow) {
   }))))
 }
 
-function prepareSkillProbability(conditions: PanelConditions) {
-  const groups = conditions.groups.filter(group => group.skills.length).map(group => {
+function prepareGroups(groups: PanelSkillGroup[]) {
+  return groups.filter(group => group.skills.length).map(group => {
     if (!Number.isInteger(group.fromSlot) || !Number.isInteger(group.throughSlot)
       || group.fromSlot < 0 || group.throughSlot < group.fromSlot || group.throughSlot >= SUBSKILL_GATES.length) {
       throw new RangeError('Invalid subskill slot range')
@@ -66,6 +67,80 @@ function prepareSkillProbability(conditions: PanelConditions) {
     return { ...group, targetMask,
       minimum: group.mode === 'all' ? new Set(group.skills).size : group.minimum }
   })
+}
+
+type PreparedGroup = ReturnType<typeof prepareGroups>[number]
+
+function skillGroupCount(panel: readonly number[], group: PreparedGroup) {
+  let count = 0
+  for (let slot = group.fromSlot; slot <= group.throughSlot; slot++) {
+    const skill = panel[slot] ?? -1
+    if (skill >= 0 && (group.targetMask & (1 << skill))) count++
+  }
+  return count
+}
+
+function matchSkillGroups(panel: number[], groups: PreparedGroup[], used: number, upgradeSlots: number): boolean {
+  if (groups.every(group => {
+    const count = skillGroupCount(panel, group)
+    return group.mode === 'exclude' ? count === 0 : count >= group.minimum
+  })) return true
+  for (let slot = 0; slot < upgradeSlots; slot++) {
+    const from = panel[slot]!
+    const to = upgrades[from] ?? -1
+    if (to < 0 || used & (1 << to)) continue
+    panel[slot] = to
+    const matched = matchSkillGroups(panel, groups, (used & ~(1 << from)) | (1 << to), upgradeSlots)
+    panel[slot] = from
+    if (matched) return true
+  }
+  return false
+}
+
+export type PanelMatch = 'match' | 'miss' | 'pending'
+
+export function checkRecruitmentPanel(species: PokeRow, member: BoxPokemon, conditions: PanelConditions) {
+  const missing = new Set<string>(member.ocrMissing)
+  const nature: PanelMatch | null = conditions.natures === null ? null
+    : missing.has('nature') || !NATURES.some(row => row.name === member.nature) ? 'pending'
+    : conditions.natures.includes(member.nature) ? 'match' : 'miss'
+  const slots = (['ingredient0', 'ingredient1', 'ingredient2'] as const).map((key, index) =>
+    missing.has(key) ? null : member.ingredientSlots?.[index])
+  const spreads = conditions.ingredients.length ? panelIngredientSpreads(species).filter(spread =>
+    spread.slots.every((slot, index) => slots[index] == null || slots[index] === slot.index)) : []
+  const ingredient: PanelMatch | null = !conditions.ingredients.length ? null
+    : !spreads.length ? 'pending'
+    : spreads.every(spread => conditions.ingredients.includes(spread.key)) ? 'match'
+    : spreads.some(spread => conditions.ingredients.includes(spread.key)) ? 'pending' : 'miss'
+
+  const groups = prepareGroups(conditions.groups)
+  const panel = SUBSKILL_GATES.map((_, index) =>
+    missing.has(`subskill${index}`) ? -1 : skillIndex.get(member.subskills?.[index] ?? '') ?? -1)
+  const used = panel.reduce((mask, skill) => skill < 0 ? mask : mask | (1 << skill), 0)
+  const checkGroups = (target: PreparedGroup[]): PanelMatch => {
+    const unknown = panel.includes(-1)
+    const direct = target.map(group => {
+      const count = skillGroupCount(panel, group)
+      const gaps = panel.slice(group.fromSlot, group.throughSlot + 1).filter(skill => skill < 0).length
+      if (group.mode === 'exclude') return count > 0 ? 'miss' : gaps ? 'pending' : 'match'
+      if (count >= group.minimum) return 'match'
+      return count + gaps < group.minimum ? 'miss' : 'pending'
+    })
+    if (direct.every(result => result === 'match')) return 'match'
+    if (!conditions.allowUpgrade) return direct.includes('miss') ? 'miss' : 'pending'
+    if (unknown) return 'pending'
+    const upgradeSlots = Math.max(...target.map(group => group.throughSlot)) + 1
+    return matchSkillGroups(panel, target, used, upgradeSlots) ? 'match' : 'miss'
+  }
+  const skills = groups.map(group => ({ group, status: checkGroups([group]) }))
+  const combinedSkills = checkGroups(groups)
+  const status: PanelMatch = [nature, ingredient, combinedSkills].includes('miss') ? 'miss'
+    : [nature, ingredient, combinedSkills].includes('pending') ? 'pending' : 'match'
+  return { nature, ingredient, skills, combinedSkills, status }
+}
+
+function prepareSkillProbability(conditions: PanelConditions) {
+  const groups = prepareGroups(conditions.groups)
   if (!groups.length) return function* (_goldMask: number): Generator<number, number> { return 1 }
   if (groups.some(group => group.mode !== 'exclude' &&
     group.minimum > Math.min(countBits(group.targetMask), group.throughSlot - group.fromSlot + 1))) {
@@ -86,38 +161,13 @@ function prepareSkillProbability(conditions: PanelConditions) {
   const slotsToDraw = canUpgrade ? SUBSKILL_GATES.length : activeSlots
   const panel = new Array<number>(slotsToDraw)
 
-  function matches(): boolean {
-    return groups.every(group => {
-      let count = 0
-      for (let slot = group.fromSlot; slot <= group.throughSlot; slot++) {
-        if (group.targetMask & (1 << panel[slot]!)) count++
-      }
-      return group.mode === 'exclude' ? count === 0 : count >= group.minimum
-    })
-  }
-
-  function matchesAfterUpgrade(used: number): boolean {
-    if (matches()) return true
-    if (!canUpgrade) return false
-    for (let slot = 0; slot < activeSlots; slot++) {
-      const from = panel[slot]!
-      const to = upgrades[from] ?? -1
-      if (to < 0 || used & (1 << to)) continue
-      panel[slot] = to
-      const matched = matchesAfterUpgrade((used & ~(1 << from)) | (1 << to))
-      panel[slot] = from
-      if (matched) return true
-    }
-    return false
-  }
-
   const cache = new Map<number, number>()
   return function* (goldMask: number): Generator<number, number> {
     goldMask &= (1 << slotsToDraw) - 1
     const cached = cache.get(goldMask)
     if (cached !== undefined) return cached
     function walk(slot: number, used: number): number {
-      if (slot === slotsToDraw) return Number(matchesAfterUpgrade(used))
+      if (slot === slotsToDraw) return Number(matchSkillGroups(panel, groups, used, canUpgrade ? activeSlots : 0))
       if (goldMask & (1 << slot)) return drawRarity(goldRarity)
       let probability = 0
       // The odds of a rarity stay constant as its candidates are removed.

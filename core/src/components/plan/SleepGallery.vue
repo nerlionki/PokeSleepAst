@@ -9,7 +9,8 @@
     toggleChoice,
     matchesChoice
   } from '../../calc/multiChoice';
-  import { SPECIALTY_FILTERS, specialtyHit } from '../../calc/specialty';
+  import { specialtyHit } from '../../calc/specialty';
+  import { SPECIALTY_IDS, SPECIALTY_LABELS, SLEEP_TYPE_LABELS, specialtyId, sleepTypeId } from '../../calc/pokemonCategories';
   import { nationalDex } from '../../calc/pokedexOrder';
   import { pokeHit } from '../../calc/pokeSearch';
   import { storeToRefs } from 'pinia';
@@ -61,12 +62,12 @@
   const specialty = ref(
     selectionList(
       components_plan_SleepGallery_config_clientDefaults['specialtyInitial']
-    )
+    ).map(specialtyId).filter(id => id !== undefined)
   );
   const sleepType = ref(
     selectionList(
       components_plan_SleepGallery_config_clientDefaults['sleepTypeInitial']
-    )
+    ).map(sleepTypeId).filter(id => id !== undefined)
   );
   const panel = shallowRef<'none' | 'type' | 'spec' | 'sleep'>(
     components_plan_SleepGallery_config_clientDefaults[
@@ -79,9 +80,9 @@
   const PAGE = components_plan_SleepGallery_config_clientDefaults['PAGE'] as 48;
 
   const types = computed(() => [...new Set(BERRIES.map(berry => berry.type))]);
-  const specs = SPECIALTY_FILTERS;
+  const specs = SPECIALTY_IDS;
   const sleeps = computed(() => [
-    ...new Set(POKEDEX.map(poke => poke.sleepType))
+    ...new Set(POKEDEX.map(poke => sleepTypeId(poke.sleepType)).filter(id => id !== undefined))
   ]);
 
   const foundKeys = computed(() => new Set(resolvedSleepdex(plan.value)));
@@ -118,7 +119,7 @@
         )
       )
         return false;
-      if (!matchesChoice(sleepType.value, style.sleepType)) return false;
+      if (!matchesChoice(sleepType.value, sleepTypeId(style.sleepType))) return false;
       return true;
     });
     const cards = new Map<string, { style: (typeof rows)[number]; mapStyle?: SleepStyleRow; id: number; islands: Set<string>; key: string }>();
@@ -189,20 +190,6 @@
     panel.value = panel.value === which ? 'none' : which;
   }
 
-  function pickChip(which: 'type' | 'spec' | 'sleep', value: string) {
-    const current =
-      which === 'type' ? berryType : which === 'spec' ? specialty : sleepType;
-    toggleChoice(
-      current.value,
-      value,
-      which === 'type'
-        ? types.value
-        : which === 'spec'
-          ? specs
-          : sleeps.value
-    );
-    resetPage();
-  }
   function resetFilters() {
     nameQuery.value = '';
     berryType.value = [];
@@ -336,7 +323,7 @@
       <button
         type="button"
         :class="{ on: !berryType.length }"
-        @click="pickChip('type', '全部')"
+        @click="berryType = []; resetPage()"
       >
         {{ translateUi('全部') }}
       </button>
@@ -345,7 +332,7 @@
         :key="item"
         type="button"
         :class="{ on: berryType.includes(item) }"
-        @click="pickChip('type', item)"
+        @click="toggleChoice(berryType, item, types); resetPage()"
       >
         <BerryIcon :name="berryByType(item)?.name ?? ''" small />{{ gameText(item) }}
       </button>
@@ -354,7 +341,7 @@
       <button
         type="button"
         :class="{ on: !specialty.length }"
-        @click="pickChip('spec', '全部')"
+        @click="specialty = []; resetPage()"
       >
         {{ translateUi('全部') }}
       </button>
@@ -363,16 +350,16 @@
         :key="item"
         type="button"
         :class="{ on: specialty.includes(item) }"
-        @click="pickChip('spec', item)"
+        @click="toggleChoice(specialty, item, specs); resetPage()"
       >
-        {{ gameText(item) }}
+        {{ gameText(SPECIALTY_LABELS[item]) }}
       </button>
     </div>
     <div v-else-if="panel === 'sleep'" class="picker-opts">
       <button
         type="button"
         :class="{ on: !sleepType.length }"
-        @click="pickChip('sleep', '全部')"
+        @click="sleepType = []; resetPage()"
       >
         {{ translateUi('全部') }}
       </button>
@@ -381,9 +368,9 @@
         :key="item"
         type="button"
         :class="{ on: sleepType.includes(item) }"
-        @click="pickChip('sleep', item)"
+        @click="toggleChoice(sleepType, item, sleeps); resetPage()"
       >
-        {{ gameText(item) }}
+        {{ gameText(SLEEP_TYPE_LABELS[item]) }}
       </button>
     </div>
     <p v-if="view === 'missing'" class="muted">

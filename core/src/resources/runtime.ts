@@ -12,8 +12,13 @@ export interface ResourceManifest {
 }
 export interface ResourceSnapshot { manifest: ResourceManifest; data: Record<string, unknown> }
 type ResourceGlobal = typeof globalThis & { __sleepastResources?: ResourceSnapshot }
-export function installSnapshot(snapshot?: ResourceSnapshot) { (globalThis as ResourceGlobal).__sleepastResources = snapshot }
+let snapshotSource: 'remote' | 'cache' | undefined
+export function installSnapshot(snapshot?: ResourceSnapshot, source?: typeof snapshotSource) {
+  (globalThis as ResourceGlobal).__sleepastResources = snapshot
+  snapshotSource = snapshot ? source : undefined
+}
 export function activeSnapshot() { return (globalThis as ResourceGlobal).__sleepastResources }
+export function resourceLoadSource() { return activeSnapshot() ? snapshotSource : 'bundled' }
 export function resourceRevision() { return activeSnapshot()?.manifest.data.sha256 ?? 'bundled' }
 export function compatibleCheckpoint(value: { resourceRevision?: string }) { return (value.resourceRevision ?? 'bundled') === resourceRevision() }
 export function resourceData<T>(name: string, bundled: T): T {

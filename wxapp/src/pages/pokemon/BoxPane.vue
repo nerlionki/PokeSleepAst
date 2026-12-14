@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { SPECIALTY_LABELS, SLEEP_TYPE_LABELS } from '../../../../core/src/calc/pokemonCategories';
 import Dialog from '#platform/Dialog.vue'
 import { gameText, t as translateUi } from '../../../../core/src/ui/i18n';
 import ProgressDialog from '../../generated/components/shared/ProgressDialog.vue';
@@ -15,6 +16,8 @@ import SubskillIcon from '../../generated/components/shared/SubskillIcon.vue';
 import ShinyMark from '../../generated/components/shared/ShinyMark.vue';
 import MemberEditor from '../../generated/components/team/MemberEditor.vue';
 import OcrCompletionDialog from '../../generated/components/pokemon/OcrCompletionDialog.vue';
+import BoxTrainingPreview from '../../generated/components/pokemon/BoxTrainingPreview.vue';
+import BoxRecruitment from '../../generated/components/pokemon/BoxRecruitment.vue';
 import { useBoxPane } from '../../../../core/src/composables/useBoxPane'
 import WxInput from '../../components/WxInput.vue'
 
@@ -38,6 +41,7 @@ const {
   box,
   activeFilters,
   ocrMsg,
+  recentImportUids,
   pendingOcr,
   resumeCompletion,
   openEdit,
@@ -86,6 +90,9 @@ const {
         {{ translateUi('导入') }}
       </button>
     </div>
+    <BoxRecruitment :recent-import-uids="recentImportUids">
+      <BoxTrainingPreview />
+    </BoxRecruitment>
     <div class="row box-search">
       <WxInput
         v-model="query.text"
@@ -96,19 +103,17 @@ const {
       </button>
     </div>
     <div class="picker-filters">
+      <button type="button" :class="{ on: !query.specialty.length }" @click="query.specialty = []">
+        {{ translateUi('全部') }}
+      </button>
       <button
-        v-for="item in ['全部', ...TYPES]"
+        v-for="item in TYPES"
         :key="item"
         type="button"
-        :class="{
-          on:
-            item === '全部'
-              ? !query.specialty.length
-              : query.specialty.includes(item)
-        }"
+        :class="{ on: query.specialty.includes(item) }"
         @click="toggleChoice(query.specialty, item, TYPES)"
       >
-        {{ gameText(item) }}
+        {{ gameText(SPECIALTY_LABELS[item]) }}
       </button>
       <button
         type="button"
@@ -159,7 +164,7 @@ const {
         :class="{ on: query.sleepTypes.includes(item) }"
         @click="toggleChoice(query.sleepTypes, item, sleepTypes)"
       >
-        {{ gameText(item) }}
+        {{ gameText(SLEEP_TYPE_LABELS[item]) }}
       </button>
     </div>
     <div v-else-if="filterPanel === 'berry'" class="picker-opts">
@@ -196,12 +201,12 @@ const {
       </button>
       <button
         v-for="item in FILTER_CATALOG.skills"
-        :key="item"
+        :key="item.id"
         type="button"
-        :class="{ on: query.mainSkill.includes(item) }"
-        @click="toggleChoice(query.mainSkill, item, FILTER_CATALOG.skills)"
+        :class="{ on: query.mainSkill.includes(String(item.id)) }"
+        @click="toggleChoice(query.mainSkill, String(item.id), FILTER_CATALOG.skills.map(skill => String(skill.id)))"
       >
-        <MainSkillIcon :name="item" decorative />{{ gameText(item) }}
+        <MainSkillIcon :id="item.id" decorative />{{ gameText(item.name) }}
       </button>
     </div>
     <Dialog

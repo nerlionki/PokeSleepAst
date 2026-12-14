@@ -1,3 +1,4 @@
+import { PokemonSleepType, sleepTypeId } from './pokemonCategories'
 import runtimeParameters from '../data/runtime-parameters.resource'
 import ruleCatalogs from '../data/rule-catalogs.resource'
 import ruleParameters from '../data/rule-parameters.resource'
@@ -154,7 +155,11 @@ export function babyEfficiencySleepTypes(options: BabyEfficiencyOptions): SleepT
   if (options.objective === 'candy' && options.completionTarget == null) return EFFICIENCY_SLEEP_TYPES
   if (normalizeEventMix(options.eventMix) !== 'off') return EFFICIENCY_SLEEP_TYPES
   const ownType = POKEDEX.find((poke) => poke.id === normalizeBabyEfficiencyPokemonId(options.pokeId))?.sleepType as SleepType
-  return EFFICIENCY_SLEEP_TYPES.filter((type) => type === ownType || type === '没有特征')
+  const ownTypeId = sleepTypeId(ownType)
+  return EFFICIENCY_SLEEP_TYPES.filter(type => {
+    const id = sleepTypeId(type)
+    return id === ownTypeId || id === PokemonSleepType.Balanced
+  })
 }
 
 export function efficiencyIslands(pokeId: number, completionTarget?: SleepStyleRef, activity?: ResearchActivitySelection, objective?: BabyEfficiencyOptions['objective']): EfficiencyIsland[] {
@@ -249,14 +254,15 @@ export function efficiencyCurve(island: EfficiencyIsland, score: number, mult: n
 
 const bucketCache = new WeakMap<EfficiencyStyle[], Map<string, { buckets: EfficiencyBucket[], maxCost: number }>>()
 export function efficiencyDrawState(_island: EfficiencyIsland, state: Pick<CurveState, 'encounters' | 'groups'>, type: SleepType, eventMix: EventMix | boolean, power: number): EfficiencyDrawState {
-  const mixed = normalizeEventMix(eventMix) !== 'off' && type !== '没有特征'
+  const typeId = sleepTypeId(type)
+  const mixed = normalizeEventMix(eventMix) !== 'off' && typeId !== PokemonSleepType.Balanced
   const key = type + ':' + Number(mixed)
   let prepared = bucketCache.get(state.groups)
   if (!prepared) { prepared = new Map(); bucketCache.set(state.groups, prepared) }
   let pool = prepared.get(key)
   if (!pool) {
     const buckets = state.groups.flatMap(style => {
-      const typed = type === '没有特征' || type === style.sleepType
+      const typed = typeId === PokemonSleepType.Balanced || typeId === sleepTypeId(style.sleepType)
       return typed || mixed ? [{ ...style, typed, weight: style.activityWeight }] : []
     })
     pool = { buckets, maxCost: Math.max(0, ...buckets.map(row => raeSpoCost(row.dpr))) }

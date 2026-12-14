@@ -40,6 +40,7 @@ export interface Settings {
   eventMult: number
   sleepEventMix: import('./calc/sleepRules').EventMix
   defaultRecipeLevel?: number
+  recruitmentWishLimit?: number
   recipeLevels: Record<string, number>
   unresolvedRecipeLevels?: Record<string, number>
   whistleHelps: number

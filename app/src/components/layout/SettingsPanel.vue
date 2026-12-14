@@ -24,6 +24,9 @@ const {
   maxPotSize,
   eventMult,
   mixMode,
+  wishLimitInput,
+  invalidWishLimit,
+  resetSettings,
 } = useSettingsPanel()
 </script>
 
@@ -203,7 +206,11 @@ const {
           <option value="week">{{ translateUi('周产') }}</option>
         </select></FormField
       >
-      <button class="btn ghost" type="button" @click="store.reset()">
+      <FormField v-slot="{ id }" :label="translateUi('招募心愿上限')">
+        <input :id="id" v-model="wishLimitInput" type="number" min="0" step="1" />
+        <span v-if="invalidWishLimit !== null" class="amber" role="alert">{{ translateUi('请输入有效的非负整数。') }}</span>
+      </FormField>
+      <button class="btn ghost" type="button" @click="resetSettings">
         {{ translateUi('恢复默认') }}
       </button>
     </section>

@@ -4,7 +4,9 @@ import ruleCatalogs from '../data/rule-catalogs.resource'
 import ruleParameters from '../data/rule-parameters.resource'
 import { resolveMemberSkill } from './mew'
 import { activityBerrySettings, activityValues, snapshotActivity, assertActivitySupported } from './activities'
-import { simulateTeam } from './timeline'
+import { carryLimit, parseHm, simulateTeam } from './timeline'
+import { expectedLoad, trainingInventory, trainingWindow } from './trainingInventory'
+import { skillStorageLimit } from './specialty'
 import type { ProduceInput, ProduceResult, Settings } from '../types'
 import { exEffects } from './exEffects'
 import { skillMaxFor, skillByPokedexName } from './mainSkills'
@@ -64,11 +66,20 @@ export function splitHelps(
   return { berryHelps, ingredients, skillProcs }
 }
 
+/** 计算和预演说明按同一模拟窗口划分活动生效时段。 */
+export function productionBoundaries(period: Settings['period'], start = 0) {
+  const end = start + (period === 'week' ? (produce_produce_runtimeParameters.p001 as 7) : 1) * 1440
+  const reset = produce_produce_runtimeParameters.p003 as 240
+  const firstReset = start >= reset ? reset + 1440 : reset
+  const count = period === 'week' ? (produce_produce_runtimeParameters.p002 as 7) : 1
+  return [start, ...Array.from({ length: count }, (_, day) => day * 1440 + firstReset).filter(time => time < end), end]
+}
+
 /**
  * 个体对比用的日产量。按全天维持传入活力（对比页传满活力）的固定间隔取期望值。
  * 产量拆法对齐 pokeSleepCalc 的 getOneDayHelpCount / getOneDayEnergy。
  */
-export function produce(settings: Settings, input: ProduceInput, helpingBonus = settings.helpingBonus, slice?: { minute: number, minutes: number }, comparison?: { naturalOnly?: boolean; skipCooking?: boolean }): ProduceResult {
+export function produce(settings: Settings, input: ProduceInput, helpingBonus = settings.helpingBonus, slice?: { minute: number, minutes: number }, comparison?: { naturalOnly?: boolean; skipCooking?: boolean; training?: boolean }): ProduceResult {
   input = withEffectiveNature(input)
   const snapshot = snapshotActivity(settings)
   assertActivitySupported(snapshot.activity, 'production', slice?.minute ?? 240, settings.island)
@@ -79,24 +90,32 @@ export function produce(settings: Settings, input: ProduceInput, helpingBonus = 
   if (!poke) return emptyProduceResult()
   // 纯能量/回复技能在固定活力比较中可使用等价快速公式，其余统一技能结算。
   if (!comparison?.naturalOnly && input.carryMode !== 'full' && (ownedSelectionSkill(input.pokeId) || !skillByPokedexName(poke.mainSkill)?.model.comparisonFastPath)) {
-    const sim = simulateTeam(settings, [input], helpingBonus, { expectedProcs: true, fixedEnergy: input.wakeEnergy ?? produce_produce_ruleParameters.fixedComparisonEnergy, skipCooking: comparison?.skipCooking })
+    const sim = simulateTeam(settings, [input], helpingBonus, { expectedProcs: true, fixedEnergy: input.wakeEnergy ?? produce_produce_ruleParameters.fixedComparisonEnergy, skipCooking: comparison?.skipCooking, training: comparison?.training })
     const result = sim.members[0]!
     return { ...result, cooking: { energy: sim.meals.reduce((sum, meal) => sum + meal.energy, 0), remain: sim.remain } }
   }
   const subs = unlockedSubskills(input.level, input.subskills)
+  const window = comparison?.training && input.carryMode !== 'full'
+    ? trainingWindow(parseHm(settings.sleepStart), parseHm(settings.sleepEnd)) : undefined
   if (!slice && (snapshot.activity.catalog.activities.length || Object.keys(snapshot.activity.overrides ?? {}).length)) {
-    const end = (settings.period === 'week' ? (produce_produce_runtimeParameters.p001 as 7) : 1) * 1440
-    const boundaries = [0, ...Array.from({ length: settings.period === 'week' ? (produce_produce_runtimeParameters.p002 as 7) : 1 }, (_, day) => day * 1440 + (produce_produce_runtimeParameters.p003 as 240)), end]
+    const boundaries = productionBoundaries(settings.period, window?.firstMinute)
     const keys = [...produce_config_ruleCatalogs.produceList1.values, 'carryCapacityBonus', 'carryCapacityMultiplier'] as (keyof import('./activities').ActivityValues)[]
     const signatures = boundaries.slice(0, -1).map(minute => { const row = activityValues(snapshot.activity, settings.island, poke, minute); return JSON.stringify([keys.map(key => row[key]), row.fixedIngredientDrops, activityBerrySettings(snapshot, snapshot.activity, minute).berries]) })
     if (new Set(signatures).size > 1) {
-    const result = emptyProduceResult()
-    for (let i = 0; i < boundaries.length - 1; i++) {
-      const row = produce(settings, input, helpingBonus, { minute: boundaries[i]!, minutes: boundaries[i + 1]! - boundaries[i]! }, comparison)
-      for (const key of (produce_config_ruleCatalogs.produceList2.values as unknown as readonly ["helps","berries","berryEnergy","skillProcs","skillEnergy","sneaky"])) result[key] += row[key]
-      for (const [name, amount] of Object.entries(row.ingredients)) addIngredient(result.ingredients, name, amount)
-    }
-    return result
+      // 跨活动边界的同一晚仍共用背包和技能库存，不能把各段当作独立的夜晚。
+      if (window) {
+        return simulateTeam(settings, [input], helpingBonus, {
+          expectedProcs: true, fixedEnergy: input.wakeEnergy ?? produce_produce_ruleParameters.fixedComparisonEnergy,
+          skipCooking: true, training: true,
+        }).members[0]!
+      }
+      const result = emptyProduceResult()
+      for (let i = 0; i < boundaries.length - 1; i++) {
+        const row = produce(settings, input, helpingBonus, { minute: boundaries[i]!, minutes: boundaries[i + 1]! - boundaries[i]! }, comparison)
+        for (const key of (produce_config_ruleCatalogs.produceList2.values as unknown as readonly ["helps","berries","berryEnergy","skillProcs","skillEnergy","sneaky"])) result[key] += row[key]
+        for (const [name, amount] of Object.entries(row.ingredients)) addIngredient(result.ingredients, name, amount)
+      }
+      return result
     }
   }
   const activity = activityValues(snapshot.activity, settings.island, poke, slice?.minute ?? (produce_produce_runtimeParameters.p004 as 240))
@@ -127,12 +146,26 @@ export function produce(settings: Settings, input: ProduceInput, helpingBonus = 
   const unlocked = unlockedIngredientSlots(input.level)
   const slots = selectedIngredientDrops(poke.ingredients, input.ingredientSlots, input.level)
     .map(drop => ({ id: drop.id, amount: drop.amount + ex.ingredientExtra + activity.ingredientCountBonus }))
-  const split = splitHelps(helps, ingRate, skillRate, slots, snacking, comparison?.naturalOnly ? unlocked : slots.length)
+  let sneaky = snacking ? helps : 0
+  let skillProcs: number | undefined
+  if (window) {
+    const night = helps / days * window.sleepFraction
+    const carry = carryLimit(poke.carry, subs, settings.goodCamp, input.carryMode, ribbon.carry,
+      ex.carryExtra + activity.carryCapacityBonus, activity.carryCapacityMultiplier)
+    const load = expectedLoad(per, ingRate, slots, activity.fixedIngredientDrops)
+    const inventory = trainingInventory(night, load, carry)
+    sneaky = days * inventory.sneaky
+    const stored = Math.min(skillStorageLimit(poke.specialty), inventory.rolls * skillRate)
+    skillProcs = cutDecimal((helps - night * days) * skillRate + stored * days, 1)
+  }
+  const regular = snacking ? helps : helps - sneaky
+  const split = splitHelps(regular, ingRate, skillRate, slots, snacking, comparison?.naturalOnly ? unlocked : slots.length)
+  if (skillProcs !== undefined) split.skillProcs = skillProcs
   if (!snacking && slots.length) {
-    const foodHelps = cutDecimal(helps * ingRate * slots.length / Math.max(slots.length, comparison?.naturalOnly ? unlocked : slots.length), 2)
+    const foodHelps = cutDecimal(regular * ingRate * slots.length / Math.max(slots.length, comparison?.naturalOnly ? unlocked : slots.length), 2)
     for (const [name, amount] of Object.entries(activity.fixedIngredientDrops)) addIngredient(split.ingredients, name, cutDecimal(foodHelps * amount, 1))
   }
-  const berries = cutDecimal(split.berryHelps * per, 1)
+  const berries = cutDecimal((split.berryHelps + (snacking ? 0 : sneaky)) * per, 1)
   const unit = berryUnitEnergy(poke.berry, input.level, settings.areaBonus, ex.berryMultiplier) * activity.berryEnergyMultiplier
   const skillLv = Math.min(skillMaxFor(poke.mainSkill), effectiveSkillLevel(input.level, input.skillLevel, input.subskills, poke.mainSkill) + ex.skillLevels + activity.skillLevelBonus)
   return {
@@ -142,7 +175,7 @@ export function produce(settings: Settings, input: ProduceInput, helpingBonus = 
     ingredients: split.ingredients,
     skillProcs: split.skillProcs,
     skillEnergy: Math.floor(split.skillProcs * chargeStrength(poke.mainSkill, skillLv) * (1 + settings.areaBonus) * activity.skillStrengthMultiplier),
-    sneaky: snacking ? helps : 0,
+    sneaky,
     curve: [],
   }
 }

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { SPECIALTY_LABELS, SLEEP_TYPE_LABELS } from '../../../core/src/calc/pokemonCategories'
 import Dialog from './Dialog.vue'
 import { usePokemonPicker, type PokemonPickerProps } from '../../../core/src/composables/usePokemonPicker'
 import { toggleChoice } from '../../../core/src/calc/multiChoice'
@@ -68,7 +69,8 @@ const scrollTarget = computed(() => {
               <button type="button" class="ghost" @click="clearFilters">{{ translateUi("清空筛选") }}</button>
             </div>
             <HorizontalStrip v-if="panel === 'spec'" :selection="spec"><div class="picker-opts">
-              <button v-for="s in specs" :key="s" type="button" :class="{ on: s === '全部' ? !spec.length : spec.includes(s) }" @click="toggleChoice(spec, s, specs)">{{ s }}</button>
+              <button type="button" :class="{ on: !spec.length }" @click="spec = []">{{ translateUi('全部') }}</button>
+              <button v-for="s in specs" :key="s" type="button" :class="{ on: spec.includes(s) }" @click="toggleChoice(spec, s, specs)">{{ gameText(SPECIALTY_LABELS[s]) }}</button>
             </div></HorizontalStrip>
             <HorizontalStrip v-else-if="panel === 'type'" :selection="type"><div class="picker-opts">
               <button type="button" :class="{ on: !type.length }" @click="type = []">{{ translateUi("全部") }}</button>
@@ -78,7 +80,7 @@ const scrollTarget = computed(() => {
             </div></HorizontalStrip>
             <HorizontalStrip v-else-if="panel === 'sleep'" :selection="sleep"><div class="picker-opts">
               <button type="button" :class="{ on: !sleep.length }" @click="sleep = []">{{ translateUi("全部") }}</button>
-              <button v-for="s in sleeps" :key="s" type="button" :class="{ on: sleep.includes(s) }" @click="toggleChoice(sleep, s, sleeps)">{{ gameText(s) }}</button>
+              <button v-for="s in sleeps" :key="s" type="button" :class="{ on: sleep.includes(s) }" @click="toggleChoice(sleep, s, sleeps)">{{ gameText(SLEEP_TYPE_LABELS[s]) }}</button>
             </div></HorizontalStrip>
             <HorizontalStrip v-else-if="panel === 'ing'" :selection="ing"><div class="picker-opts">
               <button type="button" :class="{ on: !ing.length }" @click="ing = []">{{ translateUi("全部") }}</button>

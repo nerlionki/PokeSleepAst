@@ -111,6 +111,19 @@ function rootOf(id: number): number {
   return current;
 }
 
+/** All known stages and branches connected to the same evolution root. */
+export function evolutionFamilyIds(id: number): ReadonlySet<number> {
+  const ids = new Set<number>();
+  function visit(current: number) {
+    if (ids.has(current) || !pokeById(current)) return;
+    ids.add(current);
+    for (const [next] of entry(current)?.next ?? []) visit(next);
+  }
+  visit(rootOf(id));
+  visit(id);
+  return ids;
+}
+
 /** 按阶段排好的进化链，每个节点带上「从上一阶进化过来」的条件。 */
 export function evolutionStages(id: number): EvoNode[][] {
   const root = rootOf(id);

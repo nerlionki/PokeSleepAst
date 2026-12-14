@@ -27,6 +27,9 @@ const {
   maxPotSize,
   eventMult,
   mixMode,
+  wishLimitInput,
+  invalidWishLimit,
+  resetSettings,
 } = useSettingsPanel()
 
 const mealOptions = computed(() => [
@@ -190,7 +193,11 @@ const periodOptions = computed(() => [
       <FormField v-slot="{ id }" :label="translateUi('分析周期')"
         ><WxSelect :id="id" v-model="settings.period" :options="periodOptions" /></FormField
       >
-      <button class="btn ghost" type="button" @click="store.reset()">
+      <FormField v-slot="{ id }" :label="translateUi('招募心愿上限')">
+        <WxInput :id="id" v-model="wishLimitInput" type="number" min="0" step="1" />
+        <span v-if="invalidWishLimit !== null" class="amber" role="alert">{{ translateUi('请输入有效的非负整数。') }}</span>
+      </FormField>
+      <button class="btn ghost" type="button" @click="resetSettings">
         {{ translateUi('恢复默认') }}
       </button>
     </section>

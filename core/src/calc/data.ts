@@ -24,6 +24,7 @@ import { MAIN_SKILL_CATALOG } from './mainSkills'
 
 export const BERRIES = berries
 const berryIds = new Map(BERRIES.map(row => [row.name, row.id]))
+const berryIdsByType = new Map(BERRIES.map(row => [row.type, row.id]))
 const berriesById = new Map(BERRIES.map(row => [row.id, row]))
 export const INGREDIENTS = ingredients
 export const RECIPES = resolveRecipeReferences(recipes, ingredients, compatibility.modules.raeImage.MEAL_ID)
@@ -68,8 +69,10 @@ for (const legacy of ANNOUNCED.pokemon) {
 }
 
 export const POKEDEX_CATALOG = Array.from(catalogRows.values(), row => {
-  // Existing snapshots reference the berry by its catalog name.
-  const berryId = row.berryId ?? (row.berry ? berryIds.get(row.berry) : undefined)
+  // Older snapshots name the berry, while announced Pokémon may list only their type.
+  const berryId = row.berryId ?? (row.berry
+    ? berryIds.get(row.berry)
+    : berryIdsByType.get(row.berryType ?? ''))
   const berry = berryId == null ? undefined : berriesById.get(berryId)
   const mainSkill = row.mainSkillId == null ? row.mainSkill : MAIN_SKILL_CATALOG.find(skill => skill.id === row.mainSkillId)?.name
   return { ...row, berryId, berry: berry?.name ?? row.berry, berryType: berry?.type ?? row.berryType, mainSkill }

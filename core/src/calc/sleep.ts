@@ -1,3 +1,4 @@
+import { PokemonSleepType, sleepTypeId } from './pokemonCategories'
 import runtimeParameters from '../data/runtime-parameters.resource'
 import ruleCatalogs from '../data/rule-catalogs.resource'
 import ruleParameters from '../data/rule-parameters.resource'
@@ -311,12 +312,13 @@ export function sleepdexState(pokeId: number, discovered: readonly SleepStyleRef
 }
 
 /** 该岛 RAE 地图上的睡姿（含进化型），按评级和睡意之力过滤。 */
-export function unlockedStyles(island: IslandId, sleepType: SleepType, dp: number, rank: string, mode: 'normal' | 'map', activity?: ResearchActivitySelection) {
+export function unlockedStyles(island: IslandId, sleepType: SleepType | PokemonSleepType, dp: number, rank: string, mode: 'normal' | 'map', activity?: ResearchActivitySelection) {
   const need = rankIndex(rank)
   const budget = raeSpoBudget(dp)
+  const type = sleepTypeId(sleepType)
   return researchSleepStyles(SLEEP_STYLES, researchActivity(activity)).filter((s) => {
     if (s.limited || s.island !== island) return false
-    if (mode === 'normal' && sleepType !== '没有特征' && s.sleepType !== sleepType) return false
+    if (mode === 'normal' && type !== PokemonSleepType.Balanced && sleepTypeId(s.sleepType) !== type) return false
     if (styleUnlockIndex(island, s) > need) return false
     return raeSpoCost(s.dpr) <= budget
   })
@@ -334,7 +336,7 @@ function buildResearchLottery(island: IslandId, sleepType: SleepType, power: num
   rank = options.rank ?? rank
   mode = options.mode ?? mode
   const naturalSlots = encounterCount(island, power)
-  const mixed = sleepType !== '没有特征' && mode !== 'map' ? openSleepSlots(naturalSlots, options.eventMix) : 0
+  const mixed = sleepTypeId(sleepType) !== PokemonSleepType.Balanced && mode !== 'map' ? openSleepSlots(naturalSlots, options.eventMix) : 0
   const session = options.researchSession ?? Number((options.researchedBefore ?? 0) > 0)
   const styles = new Map<RaeSleepCandidate, SleepStyleRow>()
   const makeCandidates = (rows: SleepStyleRow[]) => rows.flatMap(style => {
@@ -356,7 +358,7 @@ function buildResearchLottery(island: IslandId, sleepType: SleepType, power: num
   const typedPool = makeCandidates(options.pool ?? unlockedStyles(island, sleepType, Infinity, rank, mode, context))
   const mixedPool = mixed ? {
     slots: mixed,
-    candidates: makeCandidates(options.openPool ?? unlockedStyles(island, '没有特征', Infinity, rank, 'normal', context)),
+    candidates: makeCandidates(options.openPool ?? unlockedStyles(island, PokemonSleepType.Balanced, Infinity, rank, 'normal', context)),
   } : undefined
   const query = {
     spo: raeSpoBudget(power), naturalSlots, typedPool, mixedPool,

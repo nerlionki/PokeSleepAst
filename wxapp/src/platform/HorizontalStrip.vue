@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, shallowRef, watch } from 'vue'
 
-const props = defineProps<{ selection?: readonly string[] }>()
+const props = defineProps<{ selection?: readonly (string | number)[] }>()
 const selectionKey = computed(() => props.selection?.join('|'))
 const restoreLeft = shallowRef(0)
 let currentLeft = 0

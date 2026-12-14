@@ -4,7 +4,7 @@ import { clampAreaBonus } from '../calc/areaBonus'
 import clientDefaults from '../data/client-defaults.resource'
 import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
-import { canPickBerries, defaultSettings, EX_MAIN, helpMaxSettings, idealSettings, mergeSettings, normalizeEx2Berries, work18Settings } from '../calc/defaults'
+import { canPickBerries, DEFAULT_RECRUITMENT_WISH_LIMIT, defaultSettings, EX_MAIN, helpMaxSettings, idealSettings, isRecruitmentWishLimit, mergeSettings, normalizeEx2Berries, work18Settings } from '../calc/defaults'
 import { BERRIES, ISLANDS } from '../calc/data'
 import { loadJson, saveJson } from '../storage'
 import { gameText, t } from '../ui/i18n'
@@ -15,6 +15,13 @@ const stores_settings_config_clientDefaults = clientDefaults.modules.stores_sett
 export const useSettingsStore = defineStore('settings', () => {
   const settings = ref<Settings>(defaultSettings())
   const ready = ref(stores_settings_config_clientDefaults["readyInitial"])
+  const recruitmentWishLimit = computed(() => settings.value.recruitmentWishLimit ?? DEFAULT_RECRUITMENT_WISH_LIMIT)
+
+  function setRecruitmentWishLimit(value: number) {
+    if (!isRecruitmentWishLimit(value)) return false
+    settings.value.recruitmentWishLimit = value
+    return true
+  }
 
   async function hydrate() {
     settings.value = mergeSettings(await loadJson('settings', defaultSettings()))
@@ -111,6 +118,7 @@ export const useSettingsStore = defineStore('settings', () => {
       mealCategory: settings.value.mealCategory,
       potSize: settings.value.potSize,
       defaultRecipeLevel: settings.value.defaultRecipeLevel,
+      recruitmentWishLimit: settings.value.recruitmentWishLimit,
       recipeLevels: { ...settings.value.recipeLevels },
       unresolvedRecipeLevels: { ...settings.value.unresolvedRecipeLevels },
     }
@@ -125,5 +133,5 @@ export const useSettingsStore = defineStore('settings', () => {
     })
   })
 
-  return { settings, ready, hydrate, setRecipeLevel, setDefaultRecipeLevel, clearRecipeLevel, removeUnresolvedRecipeLevel, applyIsland, setEx2MainBerry, toggleBerry, reset, applyPreset, summary, islandBonus, setIslandBonus, setEnvironment }
+  return { settings, ready, hydrate, recruitmentWishLimit, setRecruitmentWishLimit, setRecipeLevel, setDefaultRecipeLevel, clearRecipeLevel, removeUnresolvedRecipeLevel, applyIsland, setEx2MainBerry, toggleBerry, reset, applyPreset, summary, islandBonus, setIslandBonus, setEnvironment }
 })
