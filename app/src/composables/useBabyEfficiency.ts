@@ -1,3 +1,4 @@
+import { pinResearchInput } from '../../../core/src/calc/activities'
 import { createCalculationWorker, type CalculationWorker } from '../platform/calculationWorker'
 import type { BabyEfficiencyRequest } from '../calc/babyEfficiencyMessages'
 import { onScopeDispose, shallowRef, type Ref } from 'vue'
@@ -30,7 +31,7 @@ export function useBabyEfficiency(options: Ref<BabyEfficiencyOptions>, _taskKey?
     if (completed.reuse(options.value)) return
     progress.value = { percent: 0, island: '', evaluatedStates: 0 }
     try {
-      const input = { ...options.value }
+      const input = pinResearchInput(JSON.parse(JSON.stringify(options.value)) as BabyEfficiencyOptions)
       const request = completed.prepare(input)
       const current = createCalculationWorker<BabyEfficiencyRequest, BabyEfficiencyMessage>('baby', () => new Worker(new URL('../calc/babyEfficiency.worker.ts', import.meta.url), { type: 'module' }), (message) => { notice.value = message })
       worker = current

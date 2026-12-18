@@ -3,7 +3,7 @@ import clientFactoryDefaults from '../data/client-defaults.resource'
 import extracted0 from '../data/client-defaults.resource'
 import { cloneData } from './dataClone'
 import { newUid } from './uid'
-import { EVENT_PARAMETERS, activityMiniCandyBoost, activityValues, createActivityContext, assertActivitySupported, type ActivityContext, type ActivitySelection } from './activities'
+import { ACTIVITY_CATALOG, EVENT_PARAMETERS, candyBoostCalendar, activityMiniCandyBoost, activityValues, createActivityContext, assertActivitySupported, type ActivityContext, type ActivitySelection } from './activities'
 import growth from '../data/growth-meta.resource'
 import legacyStockKeys from '../data/legacy-candy-stock-keys.resource'
 import type { BoxPokemon } from '../types'
@@ -36,6 +36,7 @@ export interface CandyResult {
   level: number
   missing: number
   unused: number
+  nextRemaining?: number
   error?: string
 }
 
@@ -121,8 +122,9 @@ function levelGap(exp: number[], level: number): number {
   return (exp[level + 1] ?? 0) - (exp[level] ?? 0)
 }
 
-export function calculateCandy(row: CandyRow, mode: CandyBoostId, useOverride?: number, activity?: ActivitySelection, island = ''): CandyResult {
-  const boost = candyBoostPolicy(mode, activity)
+export function calculateCandy(row: CandyRow, mode: CandyBoostId, useOverride?: number, activity?: ActivitySelection, island = '',
+  eventBudget?: { exp: number, shards: number, balance: number }): CandyResult {
+  const boost = eventBudget ?? candyBoostPolicy(mode, activity)
   const poke = pokeById(row.pokeId)
   if (!poke) return { candies: 0, shards: 0, level: row.start, missing: 0, unused: 0, error: '请选择宝可梦' }
   assertActivitySupported(createActivityContext('research', activity), 'candy', 240, island)
@@ -153,7 +155,9 @@ export function calculateCandy(row: CandyRow, mode: CandyBoostId, useOverride?: 
   const nature = (row.nature === 'up' ? NATURES.find(nature => nature.up === 'exp')?.name
     : row.nature === 'down' ? NATURES.find(nature => nature.down === 'exp')?.name : NEUTRAL_NATURE) ?? NEUTRAL_NATURE
   while (level < MAX_LEVEL && (row.method === 'target' ? level < row.target : candies < use)) {
-    shards += shardsTo(level + 1) * boost.shards * effects.candyShardMultiplier
+    const cost = shardsTo(level + 1) * boost.shards * effects.candyShardMultiplier
+    if (eventBudget && shards + cost > eventBudget.balance) break
+    shards += cost
     current += candyExpAtLevel(level, nature, boost.exp * effects.candyExpMultiplier)
     candies += 1
     while (level < MAX_LEVEL && current >= (exp[level + 1] ?? Infinity)) level += 1
@@ -163,6 +167,7 @@ export function calculateCandy(row: CandyRow, mode: CandyBoostId, useOverride?: 
     shards,
     level,
     missing: 0,
+    ...(eventBudget && { nextRemaining: Math.max(0, (exp[level + 1] ?? current) - current) }),
     unused: row.method === 'manual' ? Math.max(0, use - candies) : 0,
   }
 }
@@ -198,4 +203,100 @@ export function planCandy(rows: CandyRow[], stocks: Record<string, number>, mode
     invalid: results.filter((row) => row.error).length,
     quota,
   }
+}
+
+// The standalone planner has no event clock, budget or daily allowance.
+export function freeCandyPlans(rows: CandyRow[], stocks: Record<string,number>) {
+  return CANDY_PLAN_MODES.map(mode => ({
+    mode, ...planCandy(rows, stocks, mode, CANDY_PLANNING_ACTIVITY), quota: Infinity, over: 0,
+  }))
+}
+
+// Allocate a requested quantity, not EXP or shard costs. Only dates belonging
+// to the selected V3 event consume its allowance. Missing kinds stay unknown.
+export function allocateEventCandy(
+  context: ActivityContext, days: number, eventId: string, kind: 'standard' | 'mini',
+  requests: readonly { id: string, pokeId: number, candies: number }[],
+  stocks: Readonly<Record<string, number>>, used: Readonly<Record<string, number>> = {},
+  capacity?: (id: string, date: string, count: number) => number,
+) {
+  const quantity = (n: number) => {
+    if (!Number.isSafeInteger(n) || n < 0) throw new RangeError('Candy quantity')
+    return n
+  }
+  const calendar = candyBoostCalendar(context, days, used).filter(day => day.eventId === eventId && day.kind === kind)
+  for (const day of calendar) quantity(used[day.date] ?? 0)
+  const ids = new Set<string>()
+  const inventory = new Map<string, number>()
+  let index = 0
+  const rows = requests.map(request => {
+    if (!request.id || ids.has(request.id) || !pokeById(request.pokeId)) throw new Error('Invalid candy request')
+    ids.add(request.id)
+    const family = String(familyOf(request.pokeId))
+    const stock = inventory.get(family) ?? quantity(stocks[family] ?? 0)
+    const requested = quantity(request.candies)
+    const available = Math.min(stock, requested)
+    let left = available
+    const allocations: { date: string, candies: number }[] = []
+    while (index < calendar.length && left > 0) {
+      const day = calendar[index]!
+      if (!day.remaining) { index++; continue }
+      const limit = Math.min(day.remaining, left)
+      const candies = capacity ? quantity(capacity(request.id, day.date, limit)) : limit
+      if (candies > limit) throw new RangeError('Candy capacity')
+      if (candies > 0) allocations.push({ date: day.date, candies })
+      day.remaining -= candies
+      left -= candies
+      if (!day.remaining) index++
+      if (candies < limit) break
+    }
+    const allocated = available - left
+    inventory.set(family, stock - allocated)
+    return { id: request.id, allocations, allocated, missingStock: requested - available,
+      overLimit: index >= calendar.length ? left : 0, overBudget: index < calendar.length ? left : 0 }
+  })
+  return { rows, calendar }
+}
+
+export function candyEvents(kind: 'mini' | 'standard') {
+  return ACTIVITY_CATALOG.activities.flatMap(event => {
+    if (!event.miniCandyBoost) return []
+    const context = createActivityContext('day', { startDate: event.startsOn })
+    const days = (Date.parse(event.endsOn) - Date.parse(event.startsOn)) / 86400000
+    const calendar = candyBoostCalendar(context, days).filter(day => day.eventId === event.id && day.kind === kind)
+    return calendar.length ? [{ event, context, days, calendar, kind }] : []
+  }).sort((a,b) => b.event.startsOn.localeCompare(a.event.startsOn))
+}
+
+// Carry the actual level and remaining EXP across game days. Daily effects
+// must not retroactively change the cost of yesterday's candy.
+export function planEventCandy(selection: ReturnType<typeof candyEvents>[number], rows: CandyRow[],
+  stocks: Record<string, number>, used: Record<string, number>, budget?: number) {
+  const { event, context, days, kind } = selection
+  const mode = kind === 'mini' ? 'mini' : 'christmas'
+  const progress = new Map<string, CandyResult>()
+  let balance = budget ?? Infinity
+  let spent = 0
+  const byId = new Map(rows.map(row => [row.id, row]))
+  const requests = rows.map(row => {
+    const stock = stocks[familyOf(row.pokeId)] ?? 0
+    const result = calculateCandy(row, mode, row.useAll && row.method === 'manual' ? stock : undefined, context, '',
+      { ...event.miniCandyBoost!, balance: Infinity })
+    return { id: row.id, pokeId: row.pokeId, candies: result.candies }
+  })
+  const result = allocateEventCandy(context, days, event.id, kind, requests, stocks, used, (id, date, limit) => {
+    const row = byId.get(id)!
+    const previous = progress.get(id)
+    const snapshot = { ...context, startDate: date }
+    const next = calculateCandy({ ...row, method: 'manual', useAll: false,
+      start: previous?.level ?? row.start, remaining: previous?.nextRemaining ?? row.remaining },
+      mode, limit, snapshot, '', { ...event.miniCandyBoost!, balance })
+    spent += next.shards
+    balance -= next.shards
+    progress.set(id, next)
+    return next.candies
+  })
+  return { ...result, spent, scheduled: result.rows.reduce((n,r) => n + r.allocated, 0),
+    byDay: result.calendar.map(day => ({ ...day, allocated: result.rows.reduce((n,r) =>
+      n + (r.allocations.find(a => a.date === day.date)?.candies ?? 0), 0) })) }
 }

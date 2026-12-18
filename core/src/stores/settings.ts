@@ -6,15 +6,25 @@ import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
 import { canPickBerries, DEFAULT_RECRUITMENT_WISH_LIMIT, defaultSettings, EX_MAIN, helpMaxSettings, idealSettings, isRecruitmentWishLimit, mergeSettings, normalizeEx2Berries, work18Settings } from '../calc/defaults'
 import { BERRIES, ISLANDS } from '../calc/data'
-import { loadJson, saveJson } from '../storage'
+import { loadMigratable, migrateStore } from './migration'
+import { saveJson } from '../storage'
 import { gameText, t } from '../ui/i18n'
 import type { Settings } from '../types'
 const stores_settings_config_clientDefaults = clientDefaults.modules.stores_settings
+type ScoreEnvironment = Pick<Settings, 'island' | 'mealCategory' | 'goodCamp'>
+type SavedSettings = Settings & { migrationVersion?: number, scoreEnvironment?: Partial<ScoreEnvironment> }
 
 
 export const useSettingsStore = defineStore('settings', () => {
   const settings = ref<Settings>(defaultSettings())
   const ready = ref(stores_settings_config_clientDefaults["readyInitial"])
+  const scoreEnvironment = ref<Partial<ScoreEnvironment>>({})
+  // Keep these listeners alive when the user leaves the planning tab to edit global settings.
+  for (const key of ['island', 'mealCategory', 'goodCamp'] as const) {
+    watch(() => settings.value[key], value => {
+      if (ready.value) scoreEnvironment.value = { ...scoreEnvironment.value, [key]: value }
+    }, { flush: 'sync' })
+  }
   const recruitmentWishLimit = computed(() => settings.value.recruitmentWishLimit ?? DEFAULT_RECRUITMENT_WISH_LIMIT)
 
   function setRecruitmentWishLimit(value: number) {
@@ -24,10 +34,18 @@ export const useSettingsStore = defineStore('settings', () => {
   }
 
   async function hydrate() {
-    settings.value = mergeSettings(await loadJson('settings', defaultSettings()))
+    const original = await loadMigratable<SavedSettings>('settings')
+    if (original && (typeof original !== 'object' || Array.isArray(original) || (original.migrationVersion ?? 1) > 2)) throw new Error('Invalid settings')
+    const saved: SavedSettings = original ?? defaultSettings()
+    const { scoreEnvironment: savedEnvironment, ...globalSettings } = saved
+    settings.value = mergeSettings(JSON.parse(JSON.stringify(globalSettings)))
+    scoreEnvironment.value = { ...savedEnvironment }
     if (!canPickBerries(settings.value.island)) {
       const island = ISLANDS.find((i) => i.id === settings.value.island)
       if (island?.berries.length) settings.value.berries = [...island.berries]
+    }
+    if (original && original.migrationVersion !== 2) {
+      await migrateStore('settings', original, { ...settings.value, migrationVersion: 2 })
     }
     ready.value = true
   }
@@ -43,19 +61,33 @@ export const useSettingsStore = defineStore('settings', () => {
     if (id === settings.value.island) settings.value.areaBonus = bonus
   }
 
-  watch(settings, (v) => {
-    if (ready.value) void saveJson('settings', v)
+  let saving = Promise.resolve()
+  watch([settings, scoreEnvironment], ([v, planning]) => {
+    if (!ready.value) return
+    const snapshot = JSON.parse(JSON.stringify({ ...v, scoreEnvironment: planning, migrationVersion: 2 }))
+    saving = saving.catch(() => {}).then(() => saveJson('settings', snapshot))
   }, { deep: true })
 
-  function applyIsland(id: Settings['island']) {
+  function islandSettings(id: Settings['island']) {
     const island = ISLANDS.find((i) => i.id === id)
-    const nextBonus = islandBonus(id)
-    settings.value.island = id
-    settings.value.areaBonus = nextBonus
-    if (id === 'cyanex') settings.value.berries = normalizeEx2Berries(settings.value.berries)
-    if (!canPickBerries(id) && island?.berries.length) settings.value.berries = [...island.berries]
-    if (island?.pot) settings.value.potSize = island.pot
+    let berries = settings.value.berries
+    if (id === 'cyanex') berries = normalizeEx2Berries(berries)
+    if (!canPickBerries(id) && island?.berries.length) berries = [...island.berries]
+    return { island: id, areaBonus: islandBonus(id), berries, potSize: island?.pot || settings.value.potSize }
   }
+  function applyIsland(id: Settings['island']) {
+    Object.assign(settings.value, islandSettings(id))
+  }
+  const scoreSettings = computed<Settings>(() => {
+    const environment = scoreEnvironment.value
+    const id = environment.island
+    return {
+      ...settings.value,
+      ...(id && id !== settings.value.island && ISLANDS.some(island => island.id === id) ? islandSettings(id) : {}),
+      mealCategory: environment.mealCategory ?? settings.value.mealCategory,
+      goodCamp: environment.goodCamp ?? settings.value.goodCamp,
+    }
+  })
 
   function setEx2MainBerry(name: string) {
     if (settings.value.island !== 'cyanex' || !EX_MAIN.includes(name)) return
@@ -133,5 +165,5 @@ export const useSettingsStore = defineStore('settings', () => {
     })
   })
 
-  return { settings, ready, hydrate, recruitmentWishLimit, setRecruitmentWishLimit, setRecipeLevel, setDefaultRecipeLevel, clearRecipeLevel, removeUnresolvedRecipeLevel, applyIsland, setEx2MainBerry, toggleBerry, reset, applyPreset, summary, islandBonus, setIslandBonus, setEnvironment }
+  return { settings, scoreEnvironment, scoreSettings, ready, hydrate, recruitmentWishLimit, setRecruitmentWishLimit, setRecipeLevel, setDefaultRecipeLevel, clearRecipeLevel, removeUnresolvedRecipeLevel, applyIsland, setEx2MainBerry, toggleBerry, reset, applyPreset, summary, islandBonus, setIslandBonus, setEnvironment }
 })

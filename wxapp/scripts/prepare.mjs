@@ -1,3 +1,4 @@
+import '../../core/bundled-revision.mjs';
 import { isBundledImage } from '../../core/src/resources/imagePolicy.ts';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -58,6 +59,13 @@ for (const file of walk(core)) {
     continue;
   }
   let text = fs.readFileSync(file, 'utf8').replaceAll('\r\n', '\n');
+  if (rel === 'components/shared/ShinyMark.vue') {
+    // WXML has no template for inline SVG paths. Keep the marker in a native text node.
+    text = text.replace(
+      /<template>[\s\S]*?<\/template>/,
+      `<template><text class="shiny-mark" :aria-label="translateUi('闪光')">✦</text></template>`
+    );
+  }
   // SFCs move into generated/: resolve JSON against the shared source so both
   // TS wrappers and components load the same data module without duplicate copies.
   text = text.replace(
@@ -494,9 +502,10 @@ const {
 } = require('../config/calculation-worker.cjs');
 await esbuild.build({
   stdin: {
-    contents: `import { babyEfficiencySteps } from './core/src/calc/babyEfficiency';
+    contents: `export { resourceRevision } from './core/src/resources/runtime';
+import { babyEfficiencySteps } from './core/src/calc/babyEfficiency';
 import { sleepSimulationSteps } from './core/src/calc/sleepSimulation';
-import { scoreSearchSteps } from './core/src/calc/scoreSearch';
+import { scoreSearchProgress, scoreSearchSteps } from './core/src/calc/scoreSearch';
 import { mealPlanSteps } from './core/src/calc/mealPlan';
 import { splitSleepSteps } from './core/src/calc/splitSleep';
   export { installImportWorker } from './core/src/calc/ocrWorker';
@@ -525,7 +534,16 @@ export function runScore(request) {
   run(mealPlanSteps(request), progress => worker.postMessage({type:'progress',...progress}));
   return;
  }
- run(scoreSearchSteps(request), state => { worker.postMessage({type:'checkpoint',checkpoint:state}); worker.postMessage({type:'progress',completed:state.phase==='search'?state.index:state.policies.length+state.index,total:state.policies.length+5}); });
+ // Keep a single calculation engine. Avoid cloning full checkpoint arrays
+ // on every short trial while retaining phase transitions and review slots.
+ let phase, last = -Infinity;
+ run(scoreSearchSteps(request), state => {
+  const now=Date.now();
+  if (state.phase!==phase || state.phase==='review' || now-last>=150) {
+   last=now; phase=state.phase;
+   worker.postMessage(scoreSearchProgress(state));
+  }
+ });
 }
 ${schedulerSource}`,
     resolveDir: root

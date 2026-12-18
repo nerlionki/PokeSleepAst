@@ -1,5 +1,9 @@
 <script setup lang="ts">
   import { computed, shallowRef } from 'vue';
+  // DataView also loads bundles before the calendar. Keep the shared WXSS order identical.
+  import EventBundlesPane from './EventBundlesPane.vue';
+  import EventCandySchedule from './EventCandySchedule.vue';
+  import EventMissions from './EventMissions.vue';
   import { offsetActivityDate, type Activity } from '../../calc/activities';
   import { BERRIES, ISLANDS, pokeById } from '../../calc/data';
   import { ingredientKey } from '../../calc/catalogIds';
@@ -9,7 +13,6 @@
   import SegmentedControl from '../shared/SegmentedControl.vue';
   import BerryIcon from '../shared/BerryIcon.vue';
   import IngredientIcon from '../shared/IngredientIcon.vue';
-  import EventBundlesPane from './EventBundlesPane.vue';
   import { useRouter } from 'vue-router';
   import { showPreviewFeatures } from '#platform/dataSource';
   import { shopsForEvent } from '../../calc/eventExchange';
@@ -220,6 +223,8 @@
         </p>
         <p class="announcement-source">{{ event.source }}</p>
       </section>
+      <EventCandySchedule v-if="!bonusesOnly && event.miniCandyBoost" :event-id="event.id" />
+      <EventMissions v-if="!bonusesOnly" :event-id="event.id" />
       <slot name="bonus-rules">
         <section
           v-for="(area, areaIndex) in orderedAreas"

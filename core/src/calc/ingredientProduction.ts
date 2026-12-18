@@ -2,7 +2,7 @@ import { POKEDEX } from './data'
 import { defaultSettings } from './defaults'
 import { snapshotActivity } from './activities'
 import { extremeInputs, ingredientYield, productionRankingSettings } from './extremeProduction'
-import { resourceRevision } from '../resources/runtime'
+import { computationRevision } from '../resources/runtime'
 import type { ProduceInput, Settings } from '../types'
 export interface ProducerRank {
   id: number
@@ -15,7 +15,7 @@ export interface ProducerRank {
 const cache = new Map<string, ProducerRank[]>()
 export function* topIngredientProducerSteps(ingredientId: number, settings: Settings = defaultSettings()): Generator<void, ProducerRank[]> {
   const context = snapshotActivity(productionRankingSettings(settings))
-  const key = JSON.stringify([resourceRevision(), ingredientId, context])
+  const key = JSON.stringify([computationRevision('production', 'skill', 'activity', 'cooking'), ingredientId, context])
   if (cache.has(key)) return cache.get(key)!
   const rows: ProducerRank[] = []
   for (const poke of POKEDEX.filter(poke => poke.interval > 0 && poke.ingredients.some(item => item.id === ingredientId))) {

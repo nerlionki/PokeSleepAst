@@ -1,4 +1,5 @@
 import './platform/resources'
+import { installMiniProgramUpdate, setUpdateVisibility } from './platform/miniProgramUpdate'
 import { requireWorkerSupport } from './platform/compatibility'
 import { createApp, watch } from 'vue'
 import { taskNavigationLocked } from '../../core/src/composables/taskNavigationLock'
@@ -19,8 +20,10 @@ function syncTaskTabBar() {
 }
 watch(taskNavigationLocked, syncTaskTabBar, { flush: 'sync' })
 const app = createApp({
-  onShow() { refreshActivityClock(); syncTaskTabBar() },
+  onShow() { refreshActivityClock(); syncTaskTabBar(); setUpdateVisibility(true) },
+  onHide() { setUpdateVisibility(false) },
   onLaunch() {
+    installMiniProgramUpdate()
     try { requireWorkerSupport() }
     catch (cause) { void Taro.showModal({ title: '运行版本不符合要求', content: cause instanceof Error ? cause.message : '请更新微信和小程序后重试', showCancel: false }) }
   },

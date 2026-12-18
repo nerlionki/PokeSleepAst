@@ -1,7 +1,7 @@
 import { computed, onScopeDispose, shallowRef, toRaw, type Ref, type ShallowRef } from 'vue'
 import { ACTIVITY_CATALOG, researchActivity, type ResearchActivitySelection } from '../calc/activities'
 import { pendingResearchPokemon } from '../calc/researchAvailability'
-import { resourceContext, resourceRevision } from '../resources/runtime'
+import { resourceContext, computationRevision } from '../resources/runtime'
 import { sha256, utf8 } from '../resources/sha256'
 
 export interface PlanningResultStorage {
@@ -34,9 +34,9 @@ function catalogHash(value: object) {
 
 export function planningResultKey(options: PlanningOptions, version: number) {
   const pending = pendingResearchPokemon()
-  const { catalog, ...activity } = researchActivity(options.activity, options.activity?.pendingPokemon ?? pending)
+  const { catalog, clock: _clock, ...activity } = researchActivity(options.activity, options.activity?.pendingPokemon ?? pending)
   const catalogKey = toRaw(catalog) === ACTIVITY_CATALOG || catalogHash(catalog) === catalogHash(ACTIVITY_CATALOG) ? null : catalogHash(catalog)
-  return JSON.stringify([clientVersion, resourceContext(), resourceRevision(), version, { ...options, activity }, catalogKey, pending],
+  return JSON.stringify([clientVersion, resourceContext(), computationRevision('production', 'skill', 'research', 'activity', 'cooking'), version, { ...options, activity }, catalogKey, pending],
     (_key, value: unknown) => value && typeof value === 'object' && !Array.isArray(value)
       ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0))
       : value)

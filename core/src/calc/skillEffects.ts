@@ -1,9 +1,10 @@
+import { gameParameter } from '../resources/gameParameters'
+import { consumeOnce, advanceStockpile } from './skillModel'
 import extracted0 from '../data/skill-tables.resource'
 import { cloneData } from './dataClone'
-import { INGREDIENTS } from './data'
-import { MAIN_SKILLS, clampSkillLevel, skillByPokedexName, type MainSkill } from './mainSkills'
+import { MAIN_SKILLS, clampSkillLevel, actorSkill, type MainSkill } from './mainSkills'
 import { itemById } from './itemCatalog'
-import { SKILL_EXECUTION, modelAmount, modelCondition, conditionNeedsTarget, modelTargets, modelFirstIngredient, targetSkillProbability, type ModelActor, type ModelContext } from './skillModel'
+import { SKILL_EXECUTION, modelIngredientPool, modelAmount, effectBranches, type SkillStep, modelFirstIngredient, type ModelActor, type ModelContext } from './skillModel'
 import type { SkillEffect } from './skillModelTypes'
 import type { ProduceInput, ProduceResult } from '../types'
 const skillEffects_config_extracted0 = extracted0.modules.skillEffects
@@ -24,7 +25,7 @@ export const SPIT_UP_CHANCE = (skillEffects_config_extracted0.SPIT_UP_CHANCE as 
 export const SELECT_POOLS: Record<number, number[]> = (cloneData(skillEffects_config_extracted0.SELECT_POOLS) as unknown as Record<number, number[]>)
 
 export interface EffectActor {
-  poke: { id: number, mainSkill: string, berry: string }
+  poke: { id: number, mainSkillId?: number, mainSkill: string, berry: string }
   input: ProduceInput
   energy: number
   factor: number
@@ -37,6 +38,7 @@ export interface EffectActor {
   stockpile?: number[]
 }
 export interface EffectContext {
+  trace?: SkillStep[]
   modifiers?(actor: EffectActor, skillName: string): { ingredient: number; berry: number; shards: number; healing: number }
   ingredient(actor: EffectActor, name: string, amount: number): void
   help(target: EffectActor, amount: number): void
@@ -73,24 +75,15 @@ export function applySkillModelEffects(actor: EffectActor, team: EffectActor[], 
     firstIngredient: modelFirstIngredient(actor.input.pokeId, actor.input.ingredientSlots[0]), supportTeamSize: actor.input.supportTeamSize }
   const execute = (effects: SkillEffect[], w: number, bound?: ModelActor, multiplier = 1) => {
     for (const effect of effects) {
-      if (effect.profiles && !effect.profiles.includes('expected')) continue
-      if (effect.condition && !conditionNeedsTarget(effect.condition) && !modelCondition(effect.condition, base)) continue
-      let mass = w
-      if (effect.chance && 'probability' in effect.chance) mass *= effect.chance.expectedProbability ?? (effect.chance.test === 'gte' ? 1 - effect.chance.probability : effect.chance.probability)
-      if (mass <= 0) continue
-      for (const { target, probability } of modelTargets(effect.target, base, bound)) {
-        const ctx = { ...base, target }
-        if (!modelCondition(effect.condition, ctx)) continue
+      for (const {target, ctx, mass: p} of effectBranches(effect, base, bound, w, context.trace)) {
         const targetActor = original(target)
-        const p = mass * probability * (effect.chance && 'targetSkillRolls' in effect.chance ? targetSkillProbability(effect.chance, ctx) : 1)
-        if (effect.chance && 'targetSkillRolls' in effect.chance && p <= 0) continue
         const value = (amount = effect.amount) => modelAmount(amount, ctx) * multiplier
         switch (effect.op) {
           case 'sequence': execute(effect.effects!, p, target, multiplier); break
           case 'charge': context.charge(actor, value() * p); break
           case 'currency': reward(actor, effect.currency!, value() * p * (effect.currency === 'dreamShards' ? modifiers.shards : 1)); break
           case 'giveItem': giveItem(actor, effect.itemId!, value() * p); break
-          case 'heal': targetActor.energy = Math.min(SKILL_EXECUTION.energyCap, targetActor.energy + value() * p * targetActor.factor * modifiers.healing); break
+          case 'heal': targetActor.energy = Math.min(gameParameter(1003, SKILL_EXECUTION.energyCap), targetActor.energy + value() * p * targetActor.factor * modifiers.healing); break
           case 'help': context.help(targetActor, value() * p); break
           case 'skillOnlyHelp': context.skillOnly(targetActor, value(), p); break
           case 'pot': context.pot(value() * p); break
@@ -98,7 +91,7 @@ export function applySkillModelEffects(actor: EffectActor, team: EffectActor[], 
           case 'zone': context.zone?.(value() * p); break
           case 'drainEnergy': targetActor.energy = Math.max(0, targetActor.energy - value() * p); break
           case 'ingredients': {
-            const pool = effect.pool ? INGREDIENTS.filter(item => effect.pool!.includes(item.id)) : INGREDIENTS
+            const pool = modelIngredientPool(effect.pool)
             for (const item of pool) context.ingredient(actor, String(item.id), value() * p * modifiers.ingredient / pool.length)
             break
           }
@@ -111,27 +104,13 @@ export function applySkillModelEffects(actor: EffectActor, team: EffectActor[], 
             break
           }
           case 'onceBonus': {
-            const ready = actor.disguiseReady ?? SKILL_EXECUTION.stateResets.onceBonus.expected
-            const success = ready * (1 - (1 - effect.releaseChance!) ** p)
-            actor.disguiseReady = ready - success
+            const success = consumeOnce(actor, effect.releaseChance!, p)
             execute(effect.effects!, p, bound, multiplier * (1 + effect.bonus! * success / p))
             break
           }
           case 'accumulateRelease': {
             const row = skill.extra![effect.extraTable!]!.levels[level - 1]!
-            let state = actor.stockpile ?? [1, ...Array<number>(effect.maxStacks!).fill(0)]
-            let strength = 0
-            for (let remaining = p; remaining > 1e-10; remaining -= 1) {
-              const chance = Math.min(1, remaining), next = state.map(mass => mass * (1 - chance))
-              state.forEach((mass, stack) => {
-                const release = stack === effect.maxStacks ? 1 : effect.releaseChance!
-                strength += mass * chance * release * Number(row[stack])
-                next[0]! += mass * chance * release
-                if (stack < effect.maxStacks!) next[stack + 1]! += mass * chance * (1 - release)
-              })
-              state = next
-            }
-            actor.stockpile = state
+            const strength = advanceStockpile(actor, effect.maxStacks!, effect.releaseChance!, row, p)!
             context.charge(actor, strength * multiplier)
             break
           }
@@ -144,10 +123,10 @@ export function applySkillModelEffects(actor: EffectActor, team: EffectActor[], 
 }
 
 export function applyMainSkill(actor: EffectActor, team: EffectActor[], context: EffectContext, weight = 1) {
-  const selected = skillByPokedexName(actor.poke.mainSkill, actor.poke.id)
+  const selected = actorSkill(actor.poke.mainSkill, actor.poke.id, actor.poke.mainSkillId)
   if (!selected || weight <= 0) return false
   const expand = (skill: MainSkill, probability: number, depth = 0): { skill: MainSkill; probability: number }[] => {
-    if (depth > SKILL_EXECUTION.recursionLimit) return []
+    if (depth > gameParameter(1004, SKILL_EXECUTION.recursionLimit)) return []
     const selection = skill.model.selection
     const own = skill.model.effects.length ? [{ skill, probability }] : []
     const next = (id: number, p: number) => { const child = MAIN_SKILLS.find(skill => skill.id === id); return child ? expand(child, p, depth + 1) : [] }
@@ -157,7 +136,7 @@ export function applyMainSkill(actor: EffectActor, team: EffectActor[], context:
       const targets = team.filter(target => target !== actor)
       if (!targets.length) return [...own, ...next(selection.fallbackSkillId!, probability)]
       return [...own, ...targets.flatMap(target => {
-        const skill = skillByPokedexName(target.poke.mainSkill, target.poke.id)
+        const skill = actorSkill(target.poke.mainSkill, target.poke.id, target.poke.mainSkillId)
         const failed = selection.blockedPokemon!.includes(target.poke.id) || !skill?.model.copyable
         return next(failed ? selection.fallbackSkillId! : skill!.id, probability / targets.length)
       })]

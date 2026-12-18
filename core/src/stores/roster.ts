@@ -1,3 +1,4 @@
+import { restorePokemon, saveMember } from '../calc/boxSnapshot'
 import { editorMemberFields } from '../calc/memberPresets'
 import { NEUTRAL_NATURE } from '../calc/data'
 import { defaultSkillLevel } from '../calc/member'
@@ -12,7 +13,8 @@ import { ref, watch } from 'vue'
 import { defaultTune, type MemberTune } from '../calc/member'
 import { cloneMemberDraft } from '../calc/memberDraft'
 import type { ProduceInput } from '../types'
-import { loadJson, saveJson } from '../storage'
+import { loadMigratable, migrateStore } from './migration'
+import { saveJson } from '../storage'
 const stores_roster_config_clientDefaults = clientDefaults.modules.stores_roster
 
 
@@ -22,6 +24,7 @@ export interface TeamCustom extends ProduceInput {
 }
 
 interface RosterFile {
+  schemaVersion?: 1 | 2
   slots: (string | null)[]
   customs: TeamCustom[]
   tunes: Record<string, MemberTune>
@@ -107,26 +110,39 @@ export const useRosterStore = defineStore('roster', () => {
   }
 
   async function hydrate() {
-    const saved = await loadJson<RosterFile | (string | null)[] | null>('roster', null)
+    const saved = await loadMigratable<RosterFile | (string | null)[]>('roster')
     if (Array.isArray(saved)) slots.value = five(saved)
     else if (saved && typeof saved === 'object') {
+      const version = saved.schemaVersion ?? 1
+      if (version !== 1 && version !== 2) throw new Error('Invalid roster schema')
+      const restore = (member: TeamCustom) => restorePokemon(member, version)
       slots.value = five(saved.slots)
-      customs.value = Array.isArray(saved.customs) ? saved.customs.map((item) => ({ ...item, tune: { ...defaultTune(), ...item.tune } })) : []
+      customs.value = Array.isArray(saved.customs) ? saved.customs.map(restore).map((item) => ({ ...item, tune: { ...defaultTune(), ...item.tune } })) : []
       tunes.value = saved.tunes && typeof saved.tunes === 'object' ? saved.tunes : {}
-      teams.value = Array.isArray(saved.teams) ? saved.teams.filter(team => team && typeof team.id === 'string').map(team => ({ ...team, slots: five(team.slots), customs: Array.isArray(team.customs) ? team.customs : [], tunes: team.tunes ?? {} })) : []
+      teams.value = Array.isArray(saved.teams) ? saved.teams.filter(team => team && typeof team.id === 'string').map(team => ({ ...team, slots: five(team.slots), customs: Array.isArray(team.customs) ? team.customs.map(restore) : [], tunes: team.tunes ?? {} })) : []
       activeTeamId.value = teams.value.some(team => team.id === saved.activeTeamId) ? saved.activeTeamId! : teams.value[0]?.id ?? ''
     }
     if (!teams.value.length && slots.value.some(Boolean)) {
       activeTeamId.value = newUid()
       teams.value = [currentTeam()]
     }
+    if (saved && (Array.isArray(saved) || saved.schemaVersion !== 2)) {
+      await migrateStore('roster', saved, snapshotRoster())
+    }
     ready.value = true
+  }
+
+  function snapshotRoster() {
+    return cloneData({
+      schemaVersion: 2, slots: slots.value, customs: customs.value.map(saveMember), tunes: tunes.value,
+      teams: teamList().map(team => ({ ...team, customs: team.customs.map(saveMember) })), activeTeamId: activeTeamId.value,
+    })
   }
 
   let saving = Promise.resolve()
   watch([slots, customs, tunes, teams, activeTeamId, draftTeamId], () => {
     if (!ready.value || draftTeamId.value) return
-    const snapshot = cloneData({ slots: slots.value, customs: customs.value, tunes: tunes.value, teams: teamList(), activeTeamId: activeTeamId.value })
+    const snapshot = snapshotRoster()
     saving = saving.then(() => saveJson('roster', snapshot)).catch(() => { error.value = '队伍未能保存，请检查本机存储空间。' })
   }, { deep: true })
 

@@ -1,11 +1,12 @@
 import { Preferences } from '@capacitor/preferences'
 
-export async function loadJson<T>(key: string, fallback: T): Promise<T> {
+export async function loadJson<T>(key: string, fallback: T, strict = false): Promise<T> {
   try {
     const { value } = await Preferences.get({ key })
-    return value ? JSON.parse(value) as T : fallback
+    return value !== null ? JSON.parse(value) as T : fallback
   }
-  catch {
+  catch (error) {
+    if (strict) throw error
     return fallback
   }
 }

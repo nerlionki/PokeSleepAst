@@ -44,5 +44,9 @@ const file = path.join(root, 'android/app/src/main/assets/calculation.js');
 const source = await fs.readFile(file, 'utf8');
 await fs.writeFile(
   file,
-  `var Calculation = (() => { let engine; return { beginTask(kind, request) { globalThis.__sleepastResources = request.__sleepastResources; engine = (() => { ${source}\nreturn Calculation; })(); engine.beginTask(kind, request); }, nextTask() { return engine.nextTask(); } }; })();\n`
+  `var Calculation = (() => { let engine; return { beginTask(kind, request) { globalThis.__sleepastContext = request.__sleepastContext; globalThis.__sleepastResources = request.__sleepastResources; engine = (() => { ${source}\nreturn Calculation; })(); engine.beginTask(kind, request); }, nextTask() { return engine.nextTask(); },
+  computeReviews(job) { return engine.computeReviews(job); },
+  acceptReviews(rows) { engine.acceptReviews(rows); },
+  exportProductionRows() { return engine.exportProductionRows(); },
+  importProductionRows(rows) { engine.importProductionRows(rows); } }; })();\n`
 );

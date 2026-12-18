@@ -1,3 +1,4 @@
+import { pinResearchInput } from '../calc/activities'
 
 import clientDefaults from '../data/client-defaults.resource'
 import { cloneData } from '../calc/dataClone'
@@ -21,7 +22,7 @@ export function createSleepSimulationTask(createWorker: (isActive: () => boolean
   function reset() { stop(); result.value = []; error.value = ''; notice.value = ''; progress.value = { completed: 0, total: 0 } }
   async function calculate(request: SleepSimulationRequest) {
     if (busy.value) return
-    const snapshot = { ...request, powers: [...request.powers], options: { ...request.options, discovered: [...(request.options.discovered ?? [])] } }
+    const snapshot = { ...request, powers: [...request.powers], options: { ...pinResearchInput(request.options), discovered: [...(request.options.discovered ?? [])] } }
     const active = ++generation
     busy.value = true; result.value = []; error.value = ''; notice.value = ''
     progress.value = { completed: 0, total: snapshot.iterations * snapshot.powers.length }

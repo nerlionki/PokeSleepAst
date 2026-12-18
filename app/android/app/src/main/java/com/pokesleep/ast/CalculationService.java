@@ -35,6 +35,14 @@ public class CalculationService extends Service {
     private static final long LIMIT_MS = TimeUnit.HOURS.toMillis(2);
     private static final ConcurrentHashMap<String, JSObject> snapshots = new ConcurrentHashMap<>();
     private static volatile CalculationService running;
+    private static volatile String productionRows;
+    private boolean allowReviewWorker() {
+        android.app.ActivityManager manager = getSystemService(android.app.ActivityManager.class);
+        if (manager == null || manager.isLowRamDevice() || Runtime.getRuntime().availableProcessors() < 4) return false;
+        android.app.ActivityManager.MemoryInfo memory = new android.app.ActivityManager.MemoryInfo();
+        manager.getMemoryInfo(memory);
+        return !memory.lowMemory && memory.availMem > 1024L * 1024 * 1024;
+    }
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private final Handler main = new Handler(Looper.getMainLooper());
     private volatile String activeId;
@@ -129,17 +137,52 @@ public class CalculationService extends Service {
                  AssetFileDescriptor asset = getAssets().openFd("calculation.js")) {
                 isolate.evaluateJavaScriptAsync(asset).get(30, TimeUnit.SECONDS);
                 // Encode all user values as one JSON string literal before parsing in the isolate.
-                isolate.evaluateJavaScriptAsync("Calculation.beginTask(" + JSONObject.quote(kind) + ", JSON.parse(" + JSONObject.quote(request) + ")); 'ready'").get(30, TimeUnit.SECONDS);
-                while (id.equals(activeId)) {
-                    JSObject message = new JSObject(isolate.evaluateJavaScriptAsync("Calculation.nextTask()").get(2, TimeUnit.HOURS));
-                    if (!id.equals(activeId)) return;
-                    if (!"progress".equals(message.getString("type"))) { terminal = message; break; }
-                    send(id, message);
-                    JSONObject progress = message.optJSONObject("progress");
-                    if (progress != null) {
-                        String text = progress.optString("island", "准备候选方案") + " · " + progress.optInt("percent", 0) + "%";
-                        main.post(() -> { if (id.equals(activeId)) getSystemService(NotificationManager.class).notify(NOTIFICATION_ID, notification(id, text)); });
+                String setup = "Calculation.beginTask(" + JSONObject.quote(kind) + ", JSON.parse(" + JSONObject.quote(request) + ")); 'ready'";
+                isolate.evaluateJavaScriptAsync(setup).get(30, TimeUnit.SECONDS);
+                String cached = productionRows;
+                if ("score".equals(kind) && cached != null) {
+                    try {
+                        isolate.evaluateJavaScriptAsync("Calculation.importProductionRows(" + JSONObject.quote(cached) + "); 'ready'").get(5, TimeUnit.SECONDS);
+                    } catch (Exception ignored) { productionRows = null; }
+                }
+                JavaScriptIsolate helper = null;
+                java.util.concurrent.Future<String> pending = null;
+                try {
+                    while (id.equals(activeId)) {
+                        if (pending != null && pending.isDone()) {
+                            try {
+                                String rows = pending.get();
+                                isolate.evaluateJavaScriptAsync("Calculation.acceptReviews(JSON.parse(" + JSONObject.quote(rows) + ")); 'ok'").get(5, TimeUnit.SECONDS);
+                            } catch (Exception ignored) { /* Missing slots are evaluated by the primary isolate. */ }
+                            pending = null;
+                        }
+                        JSObject message = new JSObject(isolate.evaluateJavaScriptAsync("Calculation.nextTask()").get(2, TimeUnit.HOURS));
+                        String batch = message.optString("__reviewBatch", "");
+                        message.remove("__reviewBatch");
+                        if (!batch.isEmpty() && id.equals(activeId) && allowReviewWorker()) {
+                            try (AssetFileDescriptor second = getAssets().openFd("calculation.js")) {
+                                helper = engine.createIsolate(parameters);
+                                helper.evaluateJavaScriptAsync(second).get(5, TimeUnit.SECONDS);
+                                pending = helper.evaluateJavaScriptAsync(setup + "; Calculation.computeReviews(JSON.parse(" + JSONObject.quote(batch) + "))");
+                            } catch (Exception ignored) { pending = null; }
+                        }
+                        if (!id.equals(activeId)) return;
+                        if (!"progress".equals(message.getString("type"))) { terminal = message; break; }
+                        send(id, message);
+                        JSONObject progress = message.optJSONObject("progress");
+                        if (progress != null) {
+                            String text = progress.optString("island", "准备候选方案") + " · " + progress.optInt("percent", 0) + "%";
+                            main.post(() -> { if (id.equals(activeId)) getSystemService(NotificationManager.class).notify(NOTIFICATION_ID, notification(id, text)); });
+                        }
                     }
+                    if ("score".equals(kind) && id.equals(activeId) && terminal != null && "result".equals(terminal.optString("type"))) {
+                        try {
+                            String rows = isolate.evaluateJavaScriptAsync("Calculation.exportProductionRows()").get(5, TimeUnit.SECONDS);
+                            if (rows.length() < 524288 && rows.length() > 10) productionRows = rows;
+                        } catch (Exception ignored) { productionRows = null; }
+                    }
+                } finally {
+                    if (helper != null) try { helper.close(); } catch (Exception ignored) {}
                 }
             }
         } catch (Exception error) {

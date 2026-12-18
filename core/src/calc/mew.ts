@@ -1,7 +1,7 @@
 import extracted0 from '../data/skill-tables.resource'
 import { cloneData } from './dataClone'
 import type { ProduceInput } from '../types'
-import { MAIN_SKILLS, skillByPokedexName } from './mainSkills'
+import { MAIN_SKILLS, actorSkill } from './mainSkills'
 import { pokeById } from './data'
 const mew_config_extracted0 = extracted0.modules.mew
 export const MEW_OWNER_SKILL_ID = mew_config_extracted0.ownerSkillId
@@ -15,8 +15,11 @@ export function normalizeMewSkill(id: unknown): number {
   return MEW_SKILLS.find(choice => choice.id === id)?.id ?? mew_config_extracted0.defaultSkillId
 }
 
-export function resolveMemberSkill(poke: { id: number, mainSkill: string, skillRate: number }, input: Pick<ProduceInput, 'mewSkill'>) {
-  if (poke.id !== mew_config_extracted0.ownerPokemonId) return { name: skillByPokedexName(poke.mainSkill, poke.id)?.name ?? poke.mainSkill, rate: poke.skillRate }
+export function resolveMemberSkill(poke: { id: number, mainSkill: string, mainSkillId?: number, skillRate: number }, input: Pick<ProduceInput, 'mewSkill'>) {
+  if (poke.id !== mew_config_extracted0.ownerPokemonId) {
+    const skill = actorSkill(poke.mainSkill, poke.id, poke.mainSkillId)
+    return { id: skill?.id, name: skill?.name ?? poke.mainSkill, rate: poke.skillRate }
+  }
   const choice = MEW_SKILLS.find(skill => skill.id === normalizeMewSkill(input.mewSkill))!
-  return { name: choice.name, rate: poke.skillRate * choice.multiplier }
+  return { id: choice.id, name: choice.name, rate: poke.skillRate * choice.multiplier }
 }

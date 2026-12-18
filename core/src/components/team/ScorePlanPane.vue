@@ -11,6 +11,8 @@ import clientDefaults from '../../data/client-defaults.resource'
 
 import ProgressDialog from '../shared/ProgressDialog.vue'
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { rosterError } from '../../calc/scoreOptimizer'
+import { scoreSearchLimit, rankedSolutions } from '../../calc/scoreSearch'
 import { useScorePlan } from '#platform/scorePlan'
 import { showValidationError } from '#platform/confirm'
 import { loadJson, saveJson } from '../../storage'
@@ -20,7 +22,7 @@ import { useSettingsStore } from '../../stores/settings'
 import type { BoxPokemon } from '../../types'
 import { teamRestrictionError } from '../../calc/teamRestrictions'
 import { itemById, ITEM_ROLES } from '../../calc/itemCatalog'
-import { islandById } from '../../calc/data'
+import { ISLANDS, islandById } from '../../calc/data'
 import { ingredientLabel, recipeById } from '../../calc/catalogIds'
 import { boxLabel } from '../../calc/boxFilter'
 import { defaultScoreOptions, normalizeScoreOptions, scoreBounds, scoreCandidates, scoreTime, validateScoreOptions, type ScoreOptions } from '../../calc/scorePlan'
@@ -33,10 +35,23 @@ const box = useBoxStore(), settings = useSettingsStore()
 const roster = useRosterStore()
 const pillowId = ITEM_ROLES.energyPillow
 const pillowAvailable = pillowId != null && Boolean(itemById(pillowId)?.useEffect)
-const options = ref(defaultScoreOptions(settings.settings))
+const options = ref(defaultScoreOptions(settings.scoreSettings))
 const ready = ref(components_team_ScorePlanPane_config_clientDefaults["readyInitial"]), advanced = ref(components_team_ScorePlanPane_config_clientDefaults["advancedInitial"]), selected = ref(components_team_ScorePlanPane_config_clientDefaults["selectedInitial"]), showActions = ref(components_team_ScorePlanPane_config_clientDefaults["showActionsInitial"]), actionDay = ref(components_team_ScorePlanPane_config_clientDefaults["actionDayInitial"])
 const loadError = ref('')
 const optionsStorageKey = 'score-options-v2'
+const island = computed({
+  get: () => settings.scoreSettings.island,
+  set: value => { settings.scoreEnvironment.island = value },
+})
+const goodCamp = computed({
+  get: () => settings.scoreSettings.goodCamp,
+  set: value => { settings.scoreEnvironment.goodCamp = value },
+})
+const category = computed({
+  get: () => settings.scoreSettings.mealCategory,
+  set: value => { settings.scoreEnvironment.mealCategory = value },
+})
+watch(category, value => { options.value.category = value }, { flush: 'sync' })
 const baselineStorageKey = 'score-baseline-team'
 const baselineId = ref('')
 const baselines = computed(() => roster.teamList().flatMap(team => {
@@ -53,18 +68,108 @@ const baselines = computed(() => roster.teamList().flatMap(team => {
   return [{ id: team.id, name: team.name, members }]
 }))
 const baseline = computed(() => baselines.value.find(team => team.id === baselineId.value))
-const request = () => ({ settings: { ...settings.settings, mealCategory: options.value.category }, box: box.pokemon, options: options.value, baseline: baseline.value })
-const { busy, error, notice, result, progress, dirty, calculate, cancel, restore } = useScorePlan(request)
-const inputError = computed(() => loadError.value || validateScoreOptions(options.value, settings.settings))
+const request = () => ({ allGoals: true, timezoneOffsetMinutes: options.value.carryMeals ? new Date().getTimezoneOffset() : undefined, settings: settings.scoreSettings, box: box.pokemon, options: options.value, baseline: baseline.value })
+const { busy, error, notice, result: rawResult, progress, dirty, calculate, restore, pause, resume, canResume } = useScorePlan(request)
+const inputError = computed(() => loadError.value || validateScoreOptions(options.value, settings.scoreSettings) ||
+  (options.value.fixed?.length || options.value.excluded?.length ? rosterError(request()) : ''))
+const goal = computed({
+  get: () => options.value.goal ?? 'maximum',
+  set: (value: NonNullable<ScoreOptions['goal']>) => { options.value.goal = value },
+})
+const result = computed(() => {
+  const raw = rawResult.value
+  if (!raw) return null
+  return { ...raw, options: { ...raw.options, goal: goal.value }, solutions: rankedSolutions(raw.solutions,goal.value) }
+})
+const swapLimit = computed({
+  get: () => options.value.maxSwaps ?? '',
+  set: (value: string | number) => { options.value.maxSwaps = value === '' ? null : Number(value) },
+})
+const selecting = ref<'fixed' | 'excluded' | null>(null)
+const query = ref('')
+const page = ref(0)
+const pageSize = 12
+const allowed = computed(() => new Set(scoreCandidates(box.pokemon).candidates.map(p => p.uid)))
+const choices = computed(() => {
+  const needle = query.value.trim().toLowerCase()
+  return box.pokemon.map((p, i) => ({ p, label: memberLabel(p, i) })).filter(({p,label}) =>
+    allowed.value.has(p.uid) && !options.value.fixed?.includes(p.uid) && !options.value.excluded?.includes(p.uid) &&
+    (!needle || label.toLowerCase().includes(needle) || boxLabel({pokeId:p.pokeId}).toLowerCase().includes(needle)))
+})
+const visibleChoices = computed(() => choices.value.slice(page.value * pageSize, (page.value + 1) * pageSize))
+function memberLabel(p: BoxPokemon, index: number) {
+  return '#' + (index + 1) + ' ' + boxLabel(p) + ' · Lv.' + p.level + ' · ' + gameText(p.nature)
+}
+function chosenName(uid: string) {
+  const index = box.pokemon.findIndex(p => p.uid === uid)
+  return index < 0 ? translateUi('已移出 Box') : memberLabel(box.pokemon[index]!, index)
+}
+function openPicker(kind: 'fixed' | 'excluded') {
+  query.value = ''
+  page.value = 0
+  selecting.value = kind
+}
+function choose(uid: string) {
+  const key = selecting.value
+  if (!key || (key === 'fixed' && (options.value.fixed?.length ?? 0) >= 4)) return
+  options.value[key] = [...(options.value[key] ?? []), uid]
+  selecting.value = null
+}
+function removeChoice(key: 'fixed' | 'excluded', uid: string) {
+  options.value[key] = options.value[key]?.filter(id => id !== uid)
+}
+const memberKinds = ['fixed', 'excluded'] as const
+const goalLabels = { maximum: '极限冲分', stable: '稳定冲分', easy: '轻松冲分' }
+const goalHints = {
+  maximum: '优先选择平均新增能量最高的方案。',
+  stable: '按新增能量的第10百分位排名，优先考虑低分表现。',
+  easy: '在平均新增能量达到最佳方案95%的入围方案中，优先选择平均换队最少的方案。',
+}
+watch(query, () => { page.value = 0 })
 const foodCount = computed(() => Object.values(options.value.bag).reduce((sum, n) => sum + (Number(n) || 0), 0))
 const environment = computed(() => [
   translateUi('{island} · 岛屿加成 {bonus}%', {
-    island: gameText(islandById(settings.settings.island)?.name ?? ''),
-    bonus: Math.round(settings.settings.areaBonus * 100),
+    island: gameText(islandById(settings.scoreSettings.island)?.name ?? ''),
+    bonus: Math.round(settings.scoreSettings.areaBonus * 100),
   }),
-  translateUi(settings.settings.goodCamp ? '已开露营券' : '未开露营券'),
+  translateUi(settings.scoreSettings.goodCamp ? '已开露营券' : '未开露营券'),
 ].join(' · '))
 const solution = computed(() => result.value?.solutions[selected.value])
+const recommendedRosters = computed(() => {
+  const selectedPlan = solution.value
+  const config = result.value?.options
+  if (!selectedPlan || !config) return []
+  const { policy, trace } = selectedPlan
+  const count = config.splitSleep ? 2 : 1
+  const rows: { label: string, members: string[] }[] = []
+  if (policy.rotation) {
+    // Only show rosters that actually made it onto the schedule. A switch
+    // cap may have removed some of the proposed day or night assignments.
+    const seen = new Set<string>()
+    for (const segment of trace.segments) {
+      const key = JSON.stringify([segment.purpose,...[...segment.members].sort()])
+      if (seen.has(key)) continue
+      seen.add(key)
+      rows.push({ label: translateUi(segment.purpose), members: segment.members })
+    }
+  } else {
+    policy.day.forEach((members,i) => rows.push({ members,
+      label: i === 0 ? translateUi("白天树果／技能阶段") : translateUi("白天食材阶段") }))
+    policy.sleep.slice(0,count).forEach((members,i) => rows.push({ members,
+      label: translateUi("睡眠生产队 {arg1}", { arg1: String(i + 1) }) }))
+  }
+  if (config.device && config.maxSwaps == null && policy.switchCap == null && !config.minStay) {
+    policy.settle.slice(0,count).forEach((members,i) => rows.push({ members,
+      label: translateUi("外设结算队 {arg1}", { arg1: String(i + 1) }) }))
+  }
+  return rows
+})
+const priorityRecipes = computed(() => {
+  const policy = solution.value?.policy
+  if (!policy) return []
+  const planned = policy.weeklyRecipes ? [...new Set(Object.values(policy.weeklyRecipes))] : policy.mealRecipeIds
+  return planned?.length ? planned : [policy.weeklyRecipes ? null : policy.recipeId]
+})
 const pillowStock = computed(() => pillowAvailable ? solution.value?.trace.items?.[pillowId] : undefined)
 const baselineDelta = computed(() => {
   const comparison = result.value?.baseline?.solution
@@ -93,8 +198,8 @@ const actions = computed(() => solution.value?.trace.actions.filter(a => Math.fl
 const daySegments = computed(() => solution.value?.trace.segments.filter(s => s.start < (actionDay.value + 1) * 1440 + 240 && s.end > actionDay.value * 1440 + 240) ?? [])
 const sensitive = computed(() => solution.value?.sensitivity.some(s => Math.abs(s.mean - solution.value!.mean) > solution.value!.mean * 0.05))
 const advancedChanged = computed(() => {
-  const defaults = defaultScoreOptions(settings.settings)
-  return ['startDay', 'startTime', 'days', 'collectMinutes', 'precision', 'splitSleep', 'device', 'initialPot', 'initialCrit', 'initialZone', 'initialJuice', 'useJuice', 'initialPillows', 'usePillows', 'sleeps', 'meals', 'dayStart', 'dayEnd', 'initialDisguise']
+  const defaults = defaultScoreOptions(settings.scoreSettings)
+  return ['maxSwaps', 'minStay', 'startDay', 'startTime', 'days', 'collectMinutes', 'precision', 'splitSleep', 'device', 'initialPot', 'initialCrit', 'initialZone', 'initialJuice', 'useJuice', 'initialPillows', 'usePillows', 'sleeps', 'meals', 'carryMeals', 'dayStart', 'dayEnd', 'initialDisguise']
     .some(key => JSON.stringify(options.value[key as keyof ScoreOptions]) !== JSON.stringify(defaults[key as keyof ScoreOptions]))
 })
 onMounted(async () => {
@@ -102,26 +207,28 @@ onMounted(async () => {
     const current = await loadJson<Partial<ScoreOptions> | null>(optionsStorageKey, null)
     const legacy = current ? null : await loadJson<Partial<ScoreOptions> | null>('score-options-v1', null)
     baselineId.value = await loadJson(baselineStorageKey, '')
-    options.value = normalizeScoreOptions(current ?? legacy ?? undefined, settings.settings)
+    const saved = current ?? legacy
+    if (settings.scoreEnvironment.mealCategory == null && saved?.category) category.value = saved.category
+    options.value = normalizeScoreOptions({ ...saved, category: category.value }, settings.scoreSettings)
     if (legacy || current && JSON.stringify([current.bag, current.unresolvedBag]) !== JSON.stringify([options.value.bag, options.value.unresolvedBag])) {
       await saveJson(optionsStorageKey, options.value)
     }
     // 先完成配置恢复引起的 watcher，避免它误取消刚恢复的微信任务。
     await nextTick()
-    restore()
+    await restore()
   } catch (cause) {
     loadError.value = cause instanceof Error ? cause.message : '无法读取冲分规划设置'
   } finally {
     ready.value = true
   }
 })
-watch(options, value => { if (ready.value && !loadError.value) void saveJson(optionsStorageKey, value); if (busy.value) cancel() }, { deep: true })
+watch(options, value => { if (ready.value && !loadError.value) void saveJson(optionsStorageKey, value) }, { deep: true })
 watch(baselineId, value => { if (ready.value && !loadError.value) void saveJson(baselineStorageKey, value) })
-watch(() => JSON.stringify({ settings: settings.settings, box: box.pokemon, baseline: baseline.value }), () => { if (busy.value) cancel() })
 watch(result, () => { selected.value = 0; actionDay.value = options.value.startDay })
 function reset() {
+  settings.scoreEnvironment = { mealCategory: settings.settings.mealCategory }
   loadError.value = ''
-  options.value = { ...defaultScoreOptions(settings.settings), bag: { ...options.value.bag }, unresolvedBag: { ...options.value.unresolvedBag }, initialStrength: options.value.initialStrength }
+  options.value = { ...defaultScoreOptions(settings.scoreSettings), bag: { ...options.value.bag }, unresolvedBag: { ...options.value.unresolvedBag }, initialStrength: options.value.initialStrength }
 }
 function start() {
   if (busy.value || !ready.value) return
@@ -137,6 +244,9 @@ function start() {
 }
 const mealSlots = [0, 1, 2] as const
 const mealLabels = ['早餐', '午餐', '晚餐'] as const
+function carriedLabel(slot: number) {
+  return translateUi('补吃昨天的{meal}', { meal: translateUi(mealLabels[slot]!) })
+}
 </script>
 
 <template>
@@ -144,18 +254,66 @@ const mealLabels = ['早餐', '午餐', '晚餐'] as const
     <article class="card stack score-inputs">
       <h3>{{ translateUi("冲分规划") }}</h3>
       <p>{{ translateUi("安排本周的队伍轮换、睡眠和料理，比较平均总能量。") }}</p>
-      <p class="muted">{{ environment }} · Box {{ box.pokemon.length }} {{ translateUi("只") }}</p>
-      <p>{{ boundLabel }}</p>
       <div class="row score-basics">
         <div class="field">
+          <label for="score-island">{{ translateUi("计算营地") }}</label>
+          <select id="score-island" v-model="island">
+            <option v-for="area in ISLANDS" :key="area.id" :value="area.id">{{ gameText(area.name) }}</option>
+          </select>
+        </div>
+        <div class="field">
           <label for="score-category">{{ translateUi("本周料理类型") }}</label>
-          <select id="score-category" v-model="options.category">
+          <select id="score-category" v-model="category">
             <option value="all">{{ translateUi("全部料理") }}</option>
             <option value="curry">{{ translateUi("咖喱、浓汤") }}</option>
             <option value="salad">{{ translateUi("沙拉") }}</option>
             <option value="dessert">{{ translateUi("点心、饮料") }}</option>
           </select>
         </div>
+      </div>
+      <label class="score-check"><input v-model="goodCamp" type="checkbox">{{ translateUi("优质露营券") }}</label>
+      <p class="muted">{{ environment }} · Box {{ box.pokemon.length }} {{ translateUi("只") }}</p>
+      <div class="field">
+        <label for="score-goal">{{ translateUi('冲分目标') }}</label>
+        <select id="score-goal" v-model="goal">
+          <option value="maximum">{{ translateUi('极限冲分') }}</option>
+          <option value="stable">{{ translateUi('稳定冲分') }}</option>
+          <option value="easy">{{ translateUi('轻松冲分') }}</option>
+        </select>
+        <p class="muted">{{ translateUi(goalHints[goal]) }}</p>
+      </div>
+      <div v-for="kind in memberKinds" :key="kind" class="stack">
+        <div class="row">
+          <button class="btn ghost" type="button" :disabled="!ready || (kind === 'fixed' && (options.fixed?.length ?? 0) >= 4)" @click="openPicker(kind)">
+            {{ translateUi(kind === 'fixed' ? '固定成员' : '排除成员') }} ＋
+          </button>
+          <span class="muted">{{ options[kind]?.length ?? 0 }}{{ kind === 'fixed' ? ' / 4' : '' }}</span>
+        </div>
+        <button v-for="uid in options[kind]" :key="uid" type="button" class="btn ghost score-choice" @click="removeChoice(kind, uid)">
+          {{ chosenName(uid) }} ×
+        </button>
+      </div>
+      <p class="muted">{{ translateUi('固定成员全程在队，含睡眠。点选已选成员可移除。') }}</p>
+      <p v-if="options.maxSwaps != null || options.minStay" class="muted">
+        {{ translateUi('每日换队上限 {limit} · 最短间隔 {minutes} 分钟', { limit: options.maxSwaps ?? '∞', minutes: options.minStay ?? 0 }) }}
+      </p>
+      <Dialog v-if="selecting" :title="translateUi(selecting === 'fixed' ? '固定成员' : '排除成员')" @close="selecting = null">
+        <div class="stack">
+          <input v-model="query" type="text" :placeholder="translateUi('搜索名称或 Box 序号')" />
+          <button v-for="row in visibleChoices" :key="row.p.uid" class="btn ghost score-choice" type="button" @click="choose(row.p.uid)">
+            <PokeSprite :id="row.p.pokeId" :name="boxLabel(row.p)" :shiny="row.p.shiny" />
+            <span>{{ row.label }}</span>
+          </button>
+          <p v-if="!visibleChoices.length" class="muted">{{ translateUi('没有可选成员') }}</p>
+          <div v-if="choices.length > pageSize" class="row">
+            <button class="btn ghost" type="button" :disabled="page === 0" @click="page--">‹</button>
+            <span>{{ page+1 }} / {{ Math.ceil(choices.length/pageSize) }}</span>
+            <button class="btn ghost" type="button" :disabled="(page+1)*pageSize >= choices.length" @click="page++">›</button>
+          </div>
+        </div>
+      </Dialog>
+      <p>{{ boundLabel }}</p>
+      <div class="row score-basics">
         <div class="field"><label for="score-initial">{{ translateUi("卡比兽初始能量") }}</label><input id="score-initial" v-model.number="options.initialStrength" type="number" :min="INPUT_LIMITS.score_initial.min" :step="INPUT_LIMITS.score_initial.step" inputmode="numeric"></div>
       </div>
       <PlanningInventory v-model:bag="options.bag" v-model:unresolved="options.unresolvedBag" :disabled="!ready" :initially-open="components_team_ScorePlanPane_config_clientDefaults.inventoryInitial" />
@@ -171,9 +329,18 @@ const mealLabels = ['早餐', '午餐', '晚餐'] as const
         </div>
         <div class="row">
           <div class="field"><label for="score-interval">{{ translateUi("白天收菜间隔（分钟）") }}</label><input id="score-interval" v-model.number="options.collectMinutes" type="number" :min="INPUT_LIMITS.score_interval.min" :max="INPUT_LIMITS.score_interval.max"></div>
-          <div class="field"><label for="score-precision">{{ translateUi("搜索精度") }}</label><select id="score-precision" v-model="options.precision"><option value="medium">{{ translateUi("中 · 耗时目标 30 秒") }}</option><option value="high">{{ translateUi("高 · 耗时目标 60 秒") }}</option></select></div>
+          <div class="field"><label for="score-precision">{{ translateUi("搜索精度") }}</label><select id="score-precision" v-model="options.precision"><option value="medium">{{ translateUi("中 · 最多 {count} 个方案", { count: scoreSearchLimit('medium', options, true) }) }}</option><option value="high">{{ translateUi("高 · 最多 {count} 个方案", { count: scoreSearchLimit('high', options, true) }) }}</option></select></div>
         </div>
+        <div class="row">
+          <div class="field"><label for="score-max-swaps">{{ translateUi('每日最多换队次数（留空不限）') }}</label>
+            <input id="score-max-swaps" v-model="swapLimit" type="number" min="0" max="1440" /></div>
+          <div class="field"><label for="score-min-stay">{{ translateUi('最短轮换间隔（分钟）') }}</label>
+            <input id="score-min-stay" v-model.number="options.minStay" type="number" min="0" max="1440" /></div>
+        </div>
+        <p class="muted">{{ translateUi('04:00 重置次数，睡前、夜间和醒来换人均计入。上限为0时不换队。') }}</p>
         <div class="row"><div v-for="i in mealSlots" :key="i" class="field"><label :for="`score-meal-${i}`">{{ translateUi(mealLabels[i]) }}</label><TimeField :id="`score-meal-${i}`" v-model="options.meals[i]" /></div></div>
+        <label class="score-check"><input v-model="options.carryMeals" type="checkbox"><span class="score-check-label">{{ translateUi("允许补吃昨天的餐次") }}</span></label>
+        <p v-if="options.carryMeals" class="muted">{{ translateUi("按 UTC−11 的各餐结束时间截止。今天正餐优先，收菜时食材足够再补，每餐限补一次。") }}</p>
         <h4>{{ translateUi("睡眠与外设") }}</h4>
         <div class="row"><label class="score-check"><input v-model="options.splitSleep" type="checkbox"><span class="score-check-label">{{ translateUi("拆成两段睡眠") }}</span></label><label class="score-check"><input v-model="options.device" type="checkbox"><span class="score-check-label">{{ translateUi("使用外设") }}</span></label></div>
         <div v-if="options.device" class="row"><div class="field"><label for="score-day-start">{{ translateUi("白天分类开始") }}</label><TimeField id="score-day-start" v-model="options.dayStart" /></div><div class="field"><label for="score-day-end">{{ translateUi("白天分类结束") }}</label><TimeField id="score-day-end" v-model="options.dayEnd" /></div></div>
@@ -208,7 +375,7 @@ const mealLabels = ['早餐', '午餐', '晚餐'] as const
           <button class="btn ghost" type="button" @click="reset">{{ translateUi("恢复默认设置，保留初始能量与食材") }}</button>
         </template>
       </Dialog>
-      <p v-if="inputError" class="amber" role="alert">{{ inputError }}</p>
+      <p v-if="inputError" class="amber" role="alert">{{ translateUi(inputError) }}</p>
       <p v-if="!box.pokemon.length" class="muted">{{ translateUi("请先在 Box 添加宝可梦，再开始规划。") }}</p>
       <div v-if="baselines.length" class="field">
         <label for="score-baseline">{{ translateUi("我的队伍") }}</label>
@@ -217,34 +384,47 @@ const mealLabels = ['早餐', '午餐', '晚餐'] as const
           <option v-for="team in baselines" :key="team.id" :value="team.id">{{ team.name }}</option>
         </select>
       </div>
-      <div class="row"><button class="btn" type="button" :disabled="busy || !ready" @click="start">{{ busy ? translateUi("正在规划 {arg1}%", { arg1: String(percent) }) : translateUi("开始规划") }}</button></div>
+      <p v-if="canResume && !busy" class="muted">{{ translateUi('已完成 {done} / {total} 步', { done: progress.completed, total: progress.total }) }}</p>
+      <div class="row">
+        <button v-if="canResume && !busy" class="btn" type="button" :disabled="!ready" @click="resume()">{{ translateUi('继续规划') }}</button>
+        <button class="btn" type="button" :disabled="busy || !ready" @click="start">{{ busy ? translateUi("正在规划 {arg1}%", { arg1: String(percent) }) : canResume ? translateUi('重新规划') : translateUi("开始规划") }}</button>
+      </div>
       <ProgressDialog :open="busy" :title="translateUi('正在计算冲分规划')" :progress="percent" stage="比较队伍与料理策略" :notice="notice"
-        :detail="translateUi('已比较 {done} / {total}', { done: progress.completed, total: progress.total })" cancellable cancel-text="取消规划" @cancel="cancel" />
+        :detail="translateUi('已完成 {done} / {total} 步', { done: progress.completed, total: progress.total })" cancellable :cancel-text="progress.completed ? '暂停规划' : '取消规划'" @cancel="pause" />
       <p v-if="notice" role="status" class="muted">{{ translateUi(notice) }}</p><p v-if="error" role="alert" class="amber">{{ translateUi(error) }}</p>
     </article>
     <div v-if="result && solution" class="stack score-results">
       <p v-if="dirty" class="amber" role="status">{{ translateUi("输入已变化，以下是上次规划结果，请重新规划。") }}</p>
       <article class="card stack" aria-live="polite">
+        <div class="field">
+          <label for="score-result-goal">{{ translateUi('冲分目标') }}</label>
+          <select id="score-result-goal" v-model="goal">
+            <option v-for="(label, id) in goalLabels" :key="id" :value="id">{{ translateUi(label) }}</option>
+          </select>
+          <p class="muted">{{ translateUi(goalHints[goal]) }}</p>
+        </div>
         <h3>{{ translateUi("预计期末能量") }} {{ number(result.options.initialStrength + solution.mean) }}</h3>
+        <p>{{ translateUi('新增能量第10百分位 {energy} · 平均换队 {count} 次', { energy: number(solution.p10 ?? solution.min), count: (solution.averageSwaps ?? 0).toFixed(1) }) }}</p>
         <p>{{ translateUi("初始") }} {{ number(result.options.initialStrength) }} {{ translateUi("＋ 平均新增") }} {{ number(solution.mean) }}</p>
         <p class="muted">{{ translateUi("树果") }} {{ number(solution.berry) }} {{ translateUi("· 领域加成") }} {{ number(solution.zone) }} {{ translateUi("· 直接技能") }} {{ number(solution.skill) }} {{ translateUi("· 料理") }} {{ number(solution.cooking) }}</p>
         <p class="muted">{{ solution.simulations }} {{ translateUi("次模拟的新增能量范围") }} {{ number(solution.min) }}–{{ number(solution.max) }}{{ translateUi("，标准差") }} {{ number(solution.deviation) }}{{ translateUi("。范围是本次样本的最小／最大值。") }}</p>
+        <p v-if="result.baseline && (result.options.fixed?.length || result.options.excluded?.length)" class="muted">{{ translateUi('固定和排除仅影响推荐方案，对照队伍保持原有成员。') }}</p>
         <p v-if="result.baseline" class="muted">{{ translateUi("我的队伍") }} · {{ result.baseline.name }} {{ translateUi("· 平均新增") }} {{ number(result.baseline.solution.mean) }}</p>
         <p v-if="baselineDelta.length" class="muted">
           <span v-for="entry in baselineDelta" :key="entry.label"> {{ translateUi(entry.label) }} {{ entry.value > 0 ? '+' : '' }}{{ number(entry.value) }}</span>
         </p>
         <p class="muted">{{ translateUi("比较") }} {{ result.compared }} {{ translateUi("个方案，共") }} {{ result.simulations }} {{ translateUi("次模拟，用时") }} {{ (result.elapsedMs / 1000).toFixed(1) }} {{ translateUi("秒。") }}</p>
-        <div class="field"><label for="score-solution">{{ translateUi("比较其他方案") }}</label><select id="score-solution" v-model.number="selected"><option v-for="(s, i) in result.solutions" :key="i" :value="i">{{ translateUi("方案") }} {{ i + 1 }} {{ translateUi("· 平均新增") }} {{ number(s.mean) }}</option></select></div>
+        <div class="field"><label for="score-solution">{{ translateUi("比较其他方案") }}</label><select id="score-solution" v-model.number="selected"><option v-for="(s, i) in result.solutions" :key="i" :value="i">{{ translateUi("方案") }} {{ i + 1 }} {{ translateUi("· 平均新增") }} {{ number(s.mean) }}{{ result.options.goal === 'stable' ? ' · P10 ' + number(s.p10 ?? s.min) : result.options.goal === 'easy' ? ' · ' + translateUi('平均换队 {count} 次', {count: (s.averageSwaps ?? 0).toFixed(1)}) : '' }}</option></select></div>
         <p v-if="sensitive" class="amber">{{ translateUi("该方案对换队保底回退假设敏感，请对照复核收益。") }}</p>
         <p class="muted">{{ translateUi("回退复核：") }}{{ solution.sensitivity.map(s => translateUi('{count} 次：{mean}', { count: s.rollback, mean: number(s.mean) })).join('；') }}</p>
         <p v-if="solution.withoutDecay" class="muted">{{ translateUi("无技能衰退对照") }} {{ number(solution.withoutDecay.mean) }} · {{ translateUi("平均释放 {actual} → {control} 次", { actual: (solution.skillReleases ?? 0).toFixed(1), control: solution.withoutDecay.skillReleases.toFixed(1) }) }}</p>
       </article>
       <article class="card stack">
         <h3>{{ translateUi("推荐队伍与料理策略") }}</h3>
-        <p>{{ translateUi("优先") }} {{ (solution.policy.mealRecipeIds ?? [solution.policy.recipeId]).map(id => gameText(recipeById(id)?.name ?? '当前可用料理')).join(' / ') }}{{ translateUi("；预留") }} {{ solution.policy.reserveMeals }} {{ translateUi("餐食材，白天至少间隔") }} {{ solution.policy.rotateMinutes }} {{ translateUi("分钟考虑轮换。") }}</p>
-        <div v-for="(uids, i) in [...solution.policy.day, ...solution.policy.sleep.slice(0, result.options.splitSleep ? 2 : 1), ...(result.options.device ? solution.policy.settle.slice(0, result.options.splitSleep ? 2 : 1) : [])]" :key="i" class="stack score-team">
-          <p><strong>{{ i < solution.policy.day.length ? i === 0 ? translateUi("白天树果／技能阶段") : translateUi("白天食材阶段") : i < solution.policy.day.length + (result.options.splitSleep ? 2 : 1) ? translateUi("睡眠生产队 {arg1}", { arg1: String(i - solution.policy.day.length + 1) }) : translateUi("外设结算队 {arg1}", { arg1: String(i - solution.policy.day.length + 1 - (result.options.splitSleep ? 2 : 1)) }) }}</strong></p>
-          <div class="score-roster"><div v-for="uid in uids" :key="uid" class="score-pokemon"><PokeSprite :id="pokemon(uid)?.pokeId ?? 0" :name="name(uid)" :shiny="pokemon(uid)?.shiny" :ribbon-hours="pokemon(uid)?.tune?.ribbonHours" /><span>{{ name(uid) }}</span></div></div>
+        <p>{{ translateUi("优先") }} {{ priorityRecipes.map(id => gameText(recipeById(id)?.name ?? '当前可用料理')).join(' / ') }}{{ translateUi("；预留") }} {{ solution.policy.reserveMeals }} {{ translateUi("餐食材，白天至少间隔") }} {{ solution.policy.rotateMinutes }} {{ translateUi("分钟考虑轮换。") }}</p>
+        <div v-for="(row, i) in recommendedRosters" :key="i" class="stack score-team">
+          <p><strong>{{ row.label }}</strong></p>
+          <div class="score-roster"><div v-for="uid in row.members" :key="uid" class="score-pokemon"><PokeSprite :id="pokemon(uid)?.pokeId ?? 0" :name="name(uid)" :shiny="pokemon(uid)?.shiny" :ribbon-hours="pokemon(uid)?.tune?.ribbonHours" /><span>{{ name(uid) }}</span></div></div>
         </div>
         <template v-if="mealDistribution.length">
           <h4>{{ translateUi("每日成菜次数分布") }}</h4>
@@ -271,6 +451,7 @@ const mealLabels = ['早餐', '午餐', '晚餐'] as const
           <div v-for="(segment, i) in daySegments" :key="`segment-${i}`" class="score-action"><p><strong>{{ displayTime(Math.max(segment.start, actionDay * 1440 + 240)) }} — {{ displayTime(Math.min(segment.end, (actionDay + 1) * 1440 + 240)) }}</strong> · {{ translateUi(segment.purpose) }}</p><p class="muted">{{ segment.members.map(name).join('、') }}</p></div>
           <div v-for="(action, i) in actions" :key="i" class="score-action">
             <p><strong>{{ displayTime(action.minute) }}</strong> ·
+              <span v-if="action.carriedSlot != null">{{ carriedLabel(action.carriedSlot) }} · </span>
               {{ action.itemId != null ? translateUi("使用{item}恢复 {amount} 活力", { item: gameText(action.text), amount: Number(action.energyRecovered?.toFixed(1) ?? 0) }) : translateUi(action.text) }}
               <span v-if="action.reason"> · {{ translateUi(action.reason) }}</span><span v-if="action.energy != null"> · {{ number(action.energy) }} {{ translateUi("能量") }}</span>
             </p>
@@ -296,6 +477,7 @@ const mealLabels = ['早餐', '午餐', '晚餐'] as const
 .score-roster { display: flex; flex-wrap: wrap; gap: 16px; }
 .score-pokemon { display: flex; flex-direction: column; align-items: center; max-width: 120px; text-align: center; gap: 4px; }
 .score-plan p { margin: 0; overflow-wrap: anywhere; }
+.score-choice { display: flex; align-items: center; gap: 8px; min-height: 44px; text-align: left; white-space: normal; }
 .score-check { display: flex; align-items: center; gap: 12px; min-height: 44px; min-width: 0; }
 .score-check-label { min-width: 0; overflow-wrap: anywhere; }
 @media (min-width: 900px) {

@@ -1,10 +1,13 @@
+import { gameParameter } from '../resources/gameParameters'
+import meta from '../data/meta.resource'
+import type { CatalogV3 } from '../resources/modelV3'
 import { normalizeActivityOverrides } from './legacyActivityOverrides'
 import runtimeParameters from '../data/runtime-parameters.resource'
 import extracted0 from '../data/runtime-contracts.resource'
 import catalog from '../data/activities.resource'
 import parameters from '../data/event-parameters.resource'
 import mythical from '../data/mythical.resource'
-import { skillByPokedexName } from './mainSkills'
+import { actorSkill, skillFamilies } from './mainSkills'
 import { foldText } from './text'
 import { ingredientKey, migrateCatalogCounts, recipeKey } from './catalogIds'
 import { SLEEP_STYLES, type SleepStyleRow } from './data'
@@ -41,7 +44,16 @@ export interface ActivitySelection {
   presetRuleOverrides?: ActivityRuleOverrides
 }
 export interface ActivityContext extends ActivitySelection { startDate: string, catalog: ActivityCatalog }
+export interface ResearchClock {
+  realTime: number
+  timezoneOffsetMinutes: number
+  gameDay: string
+  weekStart: string
+  measurementStart?: string
+  releaseCheck: 'realTime'
+}
 export interface ResearchActivitySelection extends ActivitySelection {
+  clock?: ResearchClock
   includeUnreleasedPokemon?: boolean
   pendingPokemon?: number[]
 }
@@ -57,6 +69,32 @@ export function researchActivity(selection?: ResearchActivitySelection, pending 
   }
 }
 
+// Capture before worker creation or download. The selected calendar date
+// controls bonuses only. Unreleased species still use the real release list.
+export function pinResearchInput<T extends { activity?: ResearchActivitySelection }>(options: T, now = new Date()) {
+  const input = options.activity
+  const gameDay = input?.startDate ?? createActivityContext('research', input, now).startDate
+  const clock = input?.clock ?? {
+    realTime: now.getTime(), timezoneOffsetMinutes: now.getTimezoneOffset(), gameDay,
+    weekStart: offsetActivityDate(gameDay, -((new Date(gameDay).getUTCDay() + 6) % 7)),
+    measurementStart: input?.measurementStartedAt, releaseCheck: 'realTime' as const,
+  }
+  const pendingPokemon = [...(input?.pendingPokemon ?? pendingResearchPokemon(clock.realTime))]
+  return { ...options, activity: { ...input, startDate: gameDay, pendingPokemon, clock } }
+}
+
+// A continuation reuses its game day and release list. Explicit input
+// changes still go through the caller's signature and availability checks.
+export function researchTaskActivity(selection?: ResearchActivitySelection,
+  saved?: ResearchActivitySelection, now = new Date()): ResearchActivityContext {
+  const input = selection ?? saved
+  const startDate = input?.startDate ?? saved?.startDate
+  const context = createActivityContext('research', startDate ? { ...input, startDate } : input, now)
+  const clock = saved?.clock ?? input?.clock
+  const pending = input?.pendingPokemon ?? saved?.pendingPokemon ?? pendingResearchPokemon(clock?.realTime ?? now.getTime())
+  return { ...context, ...(clock && {clock}), includeUnreleasedPokemon: input?.includeUnreleasedPokemon === true, pendingPokemon: [...pending] }
+}
+
 export function researchSleepStyles(base: readonly SleepStyleRow[], context: ResearchActivityContext) {
   const excluded = new Set(context.includeUnreleasedPokemon ? [] : context.pendingPokemon ?? pendingResearchPokemon())
   return activitySleepStyles(base, context).filter(style => hasResearchDpr(style) && !excluded.has(style.pokeId))
@@ -66,7 +104,7 @@ export function sameResearchAvailability(left?: ResearchActivitySelection, right
   return left?.includeUnreleasedPokemon === right?.includeUnreleasedPokemon
     && JSON.stringify(left?.pendingPokemon) === JSON.stringify(right?.pendingPokemon)
 }
-export interface ActivityPokemon { id: number, berryType: string, specialty: string, name?: string, mainSkill?: string }
+export interface ActivityPokemon { id: number, berryType: string, specialty: string, name?: string, mainSkill?: string, mainSkillId?: number }
 const fields = Object.keys(NUMERIC_ACTIVITY_EFFECTS) as NumericActivityField[]
 function validDate(value: unknown): value is string { return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value }
 export function validateActivityOverrides(value: unknown): asserts value is ActivityOverrides { validateActivityEffects(value) }
@@ -80,7 +118,16 @@ export function localActivityDate(now = new Date()): string {
 export function offsetActivityDate(date: string, days: number): string {
   return new Date(Date.parse(date) + days * 86400000).toISOString().slice(0, (activities_offsetActivityDate_runtimeParameters.p001 as 10))
 }
-export function activityRuleKey(event: Activity, phase: ActivityPhase, rule: ActivityRule, index: number): string {
+const catalogV3 = (meta as { modelV3?: CatalogV3 }).modelV3
+function stableRuleId(event: Activity, phase: ActivityPhase, index: number) {
+  const phaseIndex = phase === event ? 0 : 1 + (event.phases?.indexOf(phase) ?? -1)
+  return catalogV3?.ruleIds[event.id]?.[phaseIndex]?.[index]
+}
+export function activityRuleKey(event: Activity, phase: ActivityPhase, rule: ActivityRule, index: number) {
+  const id = stableRuleId(event, phase, index)
+  return id ? JSON.stringify([event.id, id]) : legacyRuleKey(event, phase, rule, index)
+}
+function legacyRuleKey(event: Activity, phase: ActivityPhase, rule: ActivityRule, index: number): string {
   const target = rule.target && { ...rule.target, types: rule.target.types?.map(activityType) }
   return JSON.stringify([event.id, phase.startsOn, phase.endsOn, phase === event, index,
     target, rule.conditions, rule.firstResearchOnly, Object.keys(rule.effects).sort()])
@@ -90,7 +137,7 @@ function catalogWithPresetEdits(catalog: ActivityCatalog, selection?: ActivitySe
   if (!selection?.presetId || !selection.presetRuleOverrides || !Object.keys(selection.presetRuleOverrides).length) return catalog
   const edits = selection.presetRuleOverrides
   const apply = (event: Activity, phase: ActivityPhase) => phase.rules.map((rule, index) => {
-    const overrides = edits[activityRuleKey(event, phase, rule, index)]
+    const overrides = edits[activityRuleKey(event, phase, rule, index)] ?? edits[legacyRuleKey(event, phase, rule, index)]
     if (!overrides) return rule
     const effects = { ...rule.effects }
     for (const key of fields) {
@@ -130,7 +177,21 @@ export function createActivityContext(period: 'day' | 'week' | 'research', selec
 export function snapshotActivity<T extends { activity?: ActivitySelection, period?: 'day' | 'week' }>(value: T, period = value.period ?? 'day'): T & { activity: ActivityContext } {
   return { ...value, activity: createActivityContext(period, value.activity) }
 }
-export function activityDate(context: ActivityContext, minute = activities_activityDate_runtimeParameters.p001): string { return offsetActivityDate(context.startDate, Math.floor((minute - (activities_activityDate_runtimeParameters.p002 as 240)) / 1440)) }
+// Callers may also supply restored contexts. Only reuse canonical dates.
+const verifiedStarts = new WeakMap<ActivityContext, string>()
+export function activityDate(context: ActivityContext, minute = activities_activityDate_runtimeParameters.p001): string {
+  const reset = gameParameter(1001, activities_activityDate_runtimeParameters.p002)
+  const days = Math.floor((minute - reset) / 1440)
+  const start = context.startDate
+  if (days === 0) {
+    if (verifiedStarts.get(context) === start) return start
+    if (validDate(start)) {
+      verifiedStarts.set(context, start)
+      return start
+    }
+  }
+  return offsetActivityDate(start, days)
+}
 function active(phase: ActivityPhase, date: string) { return phase.startsOn <= date && date < phase.endsOn && (!phase.weekdays || phase.weekdays.includes(new Date(date).getUTCDay())) }
 export function activityPhasesAt(event: Activity, date: string): ActivityPhase[] {
   return [event, ...(event.phases ?? []).filter(phase => active(phase, date))]
@@ -146,12 +207,15 @@ function activityRuleDate(context: ActivityContext, minute?: number) {
 }
 const activityType = (type: string) => type === '超能力' ? '超能' : type
 function matches(target: ActivityTarget | undefined, island: string, pokemon?: ActivityPokemon) {
-  const skill = pokemon?.mainSkill ? skillByPokedexName(pokemon.mainSkill, pokemon.id) : undefined
+  const skill = pokemon?.mainSkill ? actorSkill(pokemon.mainSkill, pokemon.id, pokemon.mainSkillId) : undefined
   return (!target?.islands || target.islands.includes(island)) && (!target?.pokemonIds || !!pokemon && target.pokemonIds.includes(pokemon.id))
     && (!target?.pokemonNames || !!pokemon?.name && target.pokemonNames.includes(pokemon.name))
     && (!target?.types || !!pokemon && target.types.some(type => activityType(type) === activityType(pokemon.berryType))) && (!target?.specialties || !!pokemon && target.specialties.includes(pokemon.specialty))
     && (!target?.skillIds || !!skill && target.skillIds.includes(skill.id))
-    && (!target?.skillFamilies || !!pokemon?.mainSkill && target.skillFamilies.some(family => foldText(pokemon.mainSkill!).includes(foldText(family))))
+    && (!target?.skillFamilies || !!pokemon?.mainSkill && target.skillFamilies.some(family => {
+      const members = skillFamilies?.[family]
+      return members && skill ? members.includes(skill.id) : foldText(pokemon.mainSkill!).includes(foldText(family))
+    }))
 }
 export function activeActivities(context: ActivityContext, minute = activities_activeActivities_runtimeParameters.p001): Activity[] {
   if (context.presetId === null) return []
@@ -172,10 +236,39 @@ export function hasSkillRateBoostActivity(context: ActivityContext, island: stri
         (!rule.conditions?.weekdays || rule.conditions.weekdays.includes(weekday)))))
 }
 
+export type ResearchCondition =
+  | { all: ResearchCondition[] } | { any: ResearchCondition[] } | { not: ResearchCondition }
+  | { weekday: number } | { session: number } | { member: number }
+export function meetsCondition(condition: ResearchCondition, team: readonly number[], weekday: number, session: number): boolean {
+  if ('all' in condition) return condition.all.every(child => meetsCondition(child, team, weekday, session))
+  if ('any' in condition) return condition.any.some(child => meetsCondition(child, team, weekday, session))
+  if ('not' in condition) return !meetsCondition(condition.not, team, weekday, session)
+  if ('weekday' in condition) return condition.weekday === weekday
+  if ('session' in condition) return condition.session === session
+  return team.includes(condition.member)
+}
+const conditionsByRule = new WeakMap<ActivityRule, ResearchCondition>()
 function appliesToResearch(rule: ActivityRule, context: ActivityContext, weekday: number, session: number) {
-  return !(rule.firstResearchOnly && session > 0)
-    && (!rule.conditions?.weekdays || rule.conditions.weekdays.includes(weekday))
-    && (!rule.conditions?.teamPokemonIdsAny || rule.conditions.teamPokemonIdsAny.some(id => context.teamPokemonIds?.includes(id)))
+  if (!rule.firstResearchOnly && !rule.conditions) return true
+  let condition = conditionsByRule.get(rule)
+  if (!condition) {
+    const all: ResearchCondition[] = []
+    if (rule.firstResearchOnly) all.push({session: 0})
+    if (rule.conditions?.weekdays) all.push({any: rule.conditions.weekdays.map(weekday => ({weekday}))})
+    if (rule.conditions?.teamPokemonIdsAny) all.push({any: rule.conditions.teamPokemonIdsAny.map(member => ({member}))})
+    condition = {all}
+    conditionsByRule.set(rule, condition)
+  }
+  return meetsCondition(condition, context.teamPokemonIds ?? [], weekday, session)
+}
+
+/** Compare active rules before filtering by species, including competitors in the draw pool. */
+export function sameResearchRules(context: ActivityContext, minute = 240): boolean {
+  const date = activityRuleDate(context, minute)
+  const weekday = new Date(date).getUTCDay()
+  return activeActivities(context, minute).every(event =>
+    activityPhasesAt(event, date).every(phase => phase.rules.every(rule =>
+      appliesToResearch(rule, context, weekday, 0) === appliesToResearch(rule, context, weekday, 1))))
 }
 
 /** Boolean rules from older snapshots represent the original generic event UP. */
@@ -223,14 +316,27 @@ function resolvedRecipeModifier(rule: RecipeEnergyModifier): RecipeEnergyModifie
   }
 }
 
-export function activityValues(context: ActivityContext, island: string, pokemon?: ActivityPokemon, minute = activities_activityValues_runtimeParameters.p001, fallback?: ActivityOverrides, researchSession = 0): ResolvedActivityValues {
+export interface ActivityNumericStep {
+  field: NumericActivityField
+  operation: 'add' | 'multiply' | 'min' | 'max'
+  input: number
+  before?: number
+  after: number
+  resolved?: number
+}
+export interface ActivityTrace {
+  numeric?: ActivityNumericStep[]
+  eventId: string, ruleId?: string, date: string, reason: 'matched' | 'target' | 'condition', fields: string[]
+}
+export function activityValues(context: ActivityContext, island: string, pokemon?: ActivityPokemon, minute = activities_activityValues_runtimeParameters.p001, fallback?: ActivityOverrides, researchSession = 0, trace?: ActivityTrace[]): ResolvedActivityValues {
   let cache = valueCache.get(context)
   if (!cache) { cache = new Map(); valueCache.set(context, cache) }
   const date = activityRuleDate(context, minute)
+  const traceStart = trace?.length ?? 0
   const customWeight = pokemon ? pokemonUpWeight(context.pokemonUpTiers?.[pokemon.id]) : undefined
-  const cacheKey = JSON.stringify([date, context.presetId, customWeight, island, pokemon ? [pokemon.id, pokemon.berryType, pokemon.specialty, pokemon.name, pokemon.mainSkill] : null, fallback, researchSession, context.teamPokemonIds ?? [], context.overrides, context.tutorial])
+  const cacheKey = JSON.stringify([date, context.presetId, customWeight, island, pokemon ? [pokemon.id, pokemon.berryType, pokemon.specialty, pokemon.name, pokemon.mainSkill, pokemon.mainSkillId] : null, fallback, researchSession, context.teamPokemonIds ?? [], context.overrides, context.tutorial])
   const cached = cache.get(cacheKey)
-  if (cached) return cached
+  if (cached && !trace) return cached
   const values = Object.fromEntries(fields.map(key => [key, NUMERIC_ACTIVITY_EFFECTS[key] === 'add' ? 0 : 1])) as unknown as ResolvedActivityValues
   // Older complete snapshots use an implicit unit weight for unboosted encounters.
   const normalEncounterWeight = EVENT_PARAMETERS.sleep.upWeights.normal ?? 1
@@ -245,7 +351,12 @@ export function activityValues(context: ActivityContext, island: string, pokemon
   for (const event of activeActivities(context, minute)) {
     for (const phase of activityPhasesAt(event, date)) {
       for (const rule of phase.rules) {
-        if (!matches(rule.target, island, pokemon) || !appliesToResearch(rule, context, weekday, researchSession)) continue
+        const reason = !matches(rule.target, island, pokemon) ? 'target'
+          : !appliesToResearch(rule, context, weekday, researchSession) ? 'condition' : 'matched'
+        const numeric: ActivityNumericStep[] | undefined = trace && trace.length < 200 ? [] : undefined
+        if (numeric) trace!.push({ eventId: event.id, date, reason, numeric,
+          ruleId: stableRuleId(event, phase, phase.rules.indexOf(rule)), fields: Object.keys(rule.effects) })
+        if (reason !== 'matched') continue
         const encounterPriority = `${event.startsOn}:${event.id}`
         if (rule.effects.encounterWeightMultiplier != null && encounterPriority >= encounterEvent) {
           encounterEvent = encounterPriority
@@ -253,8 +364,15 @@ export function activityValues(context: ActivityContext, island: string, pokemon
         }
         for (const key of fields) if (rule.effects[key] != null) {
           const n = rule.effects[key]!
+          const before = event.stacking === 'max' ? maximum[key] : values[key]
           if (event.stacking === 'max') maximum[key] = maximum[key] == null ? n : key === 'helpIntervalMultiplier' ? Math.min(maximum[key]!, n) : Math.max(maximum[key]!, n)
           else values[key] = NUMERIC_ACTIVITY_EFFECTS[key] === 'add' ? values[key] + n : values[key] * n
+          if (numeric) numeric.push({
+            field: key, input: n, before,
+            operation: event.stacking === 'max' ? (key === 'helpIntervalMultiplier' ? 'min' : 'max')
+              : NUMERIC_ACTIVITY_EFFECTS[key] === 'add' ? 'add' : 'multiply',
+            after: event.stacking === 'max' ? maximum[key]! : values[key],
+          })
           touched.add(key)
         }
         for (const key of ['fixedIngredientDrops', 'extraIngredientEnergyMultipliers'] as const) {
@@ -306,7 +424,11 @@ export function activityValues(context: ActivityContext, island: string, pokemon
   values.availableRecipeCategories = [...values.availableRecipeCategories]
   values.favoredBerries = [...values.favoredBerries]
   Object.freeze(values.availableRecipeCategories); Object.freeze(values.favoredBerries); Object.freeze(values.recipeEnergyModifiers)
-  cache.set(cacheKey, Object.freeze(values))
+  Object.freeze(values)
+  if (!trace) cache.set(cacheKey, values)
+  else for (let i = traceStart; i < trace.length; i++) {
+    for (const step of trace[i]!.numeric ?? []) step.resolved = values[step.field]
+  }
   return values
 }
 
@@ -318,9 +440,11 @@ export function activityFeatureDescription(feature: ActivityFeature) {
   return typeof description === 'string' ? description : feature.description
 }
 export function assertActivitySupported(context: ActivityContext, domain: ActivityDomain, minute = 240, island?: string, researchSession = 0) {
+  // Research features describe rewards and side activities. Draw eligibility
+  // comes from researchSleepStyles (release, linkage and DPR), not feature
+  // completeness. Keep the actual encounter rules and bonuses in activityValues.
+  if (domain === 'research') return
   const pending = activityFeatures(context, domain, minute, island).filter(feature => {
-    // Older resource snapshots marked the optional mythical draw as required.
-    if (domain === 'research' && feature.id === 'special-encounter') return false
     return feature.status !== 'informational' && !(feature.parameters?.firstResearchOnly === true && researchSession > 0)
   })
   if (pending.length) throw new Error(pending.map(feature => `${feature.name}：${feature.description}`).join('；'))
@@ -349,6 +473,18 @@ export function activityMiniCandyBoost(context: ActivityContext): MiniCandyBoost
 }
 
 /** Only the guaranteed berry is supplied; other choices stay under user control. */
+/** Calendar limits only. Inventory, EXP and shard constraints remain in candyPlan. */
+export function candyBoostCalendar(context: ActivityContext, days: number, used: Readonly<Record<string, number>> = {}) {
+  if (!Number.isSafeInteger(days) || days < 0 || days > 366) throw new RangeError('days')
+  return Array.from({ length: days }, (_, day) => {
+    const minute = gameParameter(1001, activities_activityDate_runtimeParameters.p002) + day * 1440
+    const date = activityDate(context, minute)
+    const event = activeActivities(context, minute).filter(entry => entry.miniCandyBoost).at(-1)
+    const boost = event?.miniCandyBoost
+    const remaining = Math.max(0, (boost?.dailyLimit ?? 0) - Math.max(0, Math.floor(used[date] ?? 0)))
+    return { date, eventId: event?.id, kind: event && catalogV3?.candyKinds[event.id], boost, remaining }
+  })
+}
 export function activityBerrySettings<T extends { island: string, berries: string[] }>(settings: T, context: ActivityContext, minute = 240): T {
   const configured = activityValues(context, settings.island, undefined, minute).favoredBerries
   const legacy = activeActivities(context, minute).map(event => event.favoriteBerries?.[settings.island]).filter((name): name is string => !!name).at(-1)

@@ -1,4 +1,4 @@
-import { ownedSelectionSkill } from './skillModel'
+import { adjustedSkill, ownedSelectionSkill } from './skillModel'
 import runtimeParameters from '../data/runtime-parameters.resource'
 import ruleCatalogs from '../data/rule-catalogs.resource'
 import ruleParameters from '../data/rule-parameters.resource'
@@ -86,7 +86,7 @@ export function produce(settings: Settings, input: ProduceInput, helpingBonus = 
   settings = snapshot
   const species = pokeById(input.pokeId)
   const selected = species ? resolveMemberSkill(species, input) : null
-  const poke = species && selected ? { ...species, mainSkill: selected.name, skillRate: selected.rate } : undefined
+  const poke = species && selected ? { ...species, mainSkillId: selected.id, mainSkill: selected.name, skillRate: selected.rate } : undefined
   if (!poke) return emptyProduceResult()
   // 纯能量/回复技能在固定活力比较中可使用等价快速公式，其余统一技能结算。
   if (!comparison?.naturalOnly && input.carryMode !== 'full' && (ownedSelectionSkill(input.pokeId) || !skillByPokedexName(poke.mainSkill)?.model.comparisonFastPath)) {
@@ -140,7 +140,9 @@ export function produce(settings: Settings, input: ProduceInput, helpingBonus = 
   const days = settings.period === 'week' ? (produce_produce_runtimeParameters.p005 as 7) : 1
   const helps = seconds > 0 ? ((slice?.minutes ?? days * 1440) * 60) / seconds : 0
   const ingRate = findingRate(poke.ingredientRate, input.nature, 'ingredient', subs, 'ingS', 'ingM')
-  const skillRate = Math.min(1, findingRate(poke.skillRate, input.nature, 'skill', subs, 'skillS', 'skillM') * ex.skillMultiplier * activity.skillRateMultiplier)
+  const {rate: skillRate, level: skillLv} = adjustedSkill(
+    findingRate(poke.skillRate, input.nature, 'skill', subs, 'skillS', 'skillM'),
+    effectiveSkillLevel(input.level, input.skillLevel, input.subskills, poke.mainSkill), skillMaxFor(poke.mainSkill), ex, activity)
   const per = berriesPerHelp(poke.specialty, subs, produce_berryPerHelp_ruleParameters.berrySFruitBonus) + activity.berryCountBonus
   const snacking = input.carryMode === 'full'
   const unlocked = unlockedIngredientSlots(input.level)
@@ -167,7 +169,6 @@ export function produce(settings: Settings, input: ProduceInput, helpingBonus = 
   }
   const berries = cutDecimal((split.berryHelps + (snacking ? 0 : sneaky)) * per, 1)
   const unit = berryUnitEnergy(poke.berry, input.level, settings.areaBonus, ex.berryMultiplier) * activity.berryEnergyMultiplier
-  const skillLv = Math.min(skillMaxFor(poke.mainSkill), effectiveSkillLevel(input.level, input.skillLevel, input.subskills, poke.mainSkill) + ex.skillLevels + activity.skillLevelBonus)
   return {
     helps,
     berries,

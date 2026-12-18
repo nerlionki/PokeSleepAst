@@ -1,3 +1,4 @@
+import { gameParameter } from '../resources/gameParameters'
 import { PokemonSleepType, sleepTypeId } from './pokemonCategories'
 import runtimeParameters from '../data/runtime-parameters.resource'
 import ruleCatalogs from '../data/rule-catalogs.resource'
@@ -125,7 +126,7 @@ export function drowsyPower(score: number, strength: number, event = 1): number 
 
 /** 满睡眠 8 小时 30 分对应 100 分，每分约 5.1 分钟。 */
 export function sleepMinutes(score: number): number {
-  return Math.round(Math.max(0, score) * sleep_sleepMinutes_ruleParameters.minutesPerScore)
+  return Math.round(Math.max(0, score) * gameParameter(1101, sleep_sleepMinutes_ruleParameters.minutesPerScore))
 }
 
 export function sleepClock(score: number): string {
@@ -138,7 +139,7 @@ export function sleepClock(score: number): string {
 
 /** 这段睡眠里帮手大约掉的活力，每 10 分钟 1 点。满睡眠 510 分钟为 51。 */
 export function energyLost(score: number): number {
-  return Math.ceil(sleepMinutes(score) / sleep_energyLost_ruleParameters.minutesPerEnergy)
+  return Math.ceil(sleepMinutes(score) / gameParameter(1102, sleep_energyLost_ruleParameters.minutesPerEnergy))
 }
 
 export const EVENT_BONUSES = EVENT_PARAMETERS.sleep.bonuses

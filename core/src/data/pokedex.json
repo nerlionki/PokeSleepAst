@@ -30,7 +30,11 @@
         "amounts": [6, 6, 6]
       }
     ],
-    "formKey": "妙蛙種子"
+    "formKey": "妙蛙種子",
+    "berryId": 5,
+    "mainSkillId": 10,
+    "sleepTypeId": 4,
+    "specialtyId": 2
   },
   {
     "id": 2,
@@ -63,7 +67,11 @@
         "amounts": [6, 6, 6]
       }
     ],
-    "formKey": "妙蛙草"
+    "formKey": "妙蛙草",
+    "berryId": 5,
+    "mainSkillId": 10,
+    "sleepTypeId": 4,
+    "specialtyId": 2
   },
   {
     "id": 3,
@@ -96,7 +104,11 @@
         "amounts": [6, 6, 6]
       }
     ],
-    "formKey": "妙蛙花"
+    "formKey": "妙蛙花",
+    "berryId": 5,
+    "mainSkillId": 10,
+    "sleepTypeId": 4,
+    "specialtyId": 2
   },
   {
     "id": 4,
@@ -129,7 +141,11 @@
         "amounts": [6, 6, 6]
       }
     ],
-    "formKey": "小火龍"
+    "formKey": "小火龍",
+    "berryId": 2,
+    "mainSkillId": 10,
+    "sleepTypeId": 1,
+    "specialtyId": 2
   },
   {
     "id": 5,
@@ -162,7 +178,11 @@
         "amounts": [6, 6, 6]
       }
     ],
-    "formKey": "火恐龍"
+    "formKey": "火恐龍",
+    "berryId": 2,
+    "mainSkillId": 10,
+    "sleepTypeId": 1,
+    "specialtyId": 2
   },
   {
     "id": 6,
@@ -195,7 +215,11 @@
         "amounts": [6, 6, 6]
       }
     ],
-    "formKey": "噴火龍"
+    "formKey": "噴火龍",
+    "berryId": 2,
+    "mainSkillId": 10,
+    "sleepTypeId": 1,
+    "specialtyId": 2
   },
   {
     "id": 7,
@@ -228,7 +252,11 @@
         "amounts": [7, 7, 7]
       }
     ],
-    "formKey": "傑尼龜"
+    "formKey": "傑尼龜",
+    "berryId": 3,
+    "mainSkillId": 10,
+    "sleepTypeId": 0,
+    "specialtyId": 2
   },
   {
     "id": 8,
@@ -261,7 +289,11 @@
         "amounts": [7, 7, 7]
       }
     ],
-    "formKey": "卡咪龜"
+    "formKey": "卡咪龜",
+    "berryId": 3,
+    "mainSkillId": 10,
+    "sleepTypeId": 0,
+    "specialtyId": 2
   },
   {
     "id": 9,
@@ -294,7 +326,11 @@
         "amounts": [7, 7, 7]
       }
     ],
-    "formKey": "水箭龜"
+    "formKey": "水箭龜",
+    "berryId": 3,
+    "mainSkillId": 10,
+    "sleepTypeId": 0,
+    "specialtyId": 2
   },
   {
     "id": 10,
@@ -327,7 +363,11 @@
         "amounts": [4, 4, 4]
       }
     ],
-    "formKey": "綠毛蟲"
+    "formKey": "綠毛蟲",
+    "berryId": 12,
+    "mainSkillId": 10,
+    "sleepTypeId": 4,
+    "specialtyId": 1
   },
   {
     "id": 11,
@@ -360,7 +400,11 @@
         "amounts": [4, 4, 4]
       }
     ],
-    "formKey": "鐵甲蛹"
+    "formKey": "鐵甲蛹",
+    "berryId": 12,
+    "mainSkillId": 10,
+    "sleepTypeId": 4,
+    "specialtyId": 1
   },
   {
     "id": 12,
@@ -393,7 +437,11 @@
         "amounts": [4, 4, 4]
       }
     ],
-    "formKey": "巴大蝶"
+    "formKey": "巴大蝶",
+    "berryId": 12,
+    "mainSkillId": 10,
+    "sleepTypeId": 4,
+    "specialtyId": 1
   },
   {
     "id": 19,
@@ -426,7 +474,11 @@
         "amounts": [3, 3, 3]
       }
     ],
-    "formKey": "小拉達"
+    "formKey": "小拉達",
+    "berryId": 1,
+    "mainSkillId": 7,
+    "sleepTypeId": 1,
+    "specialtyId": 1
   },
   {
     "id": 20,
@@ -459,7 +511,11 @@
         "amounts": [3, 3, 3]
       }
     ],
-    "formKey": "拉達"
+    "formKey": "拉達",
+    "berryId": 1,
+    "mainSkillId": 7,
+    "sleepTypeId": 1,
+    "specialtyId": 1
   },
   {
     "id": 23,
@@ -492,7 +548,11 @@
         "amounts": [3, 3, 3]
       }
     ],
-    "formKey": "阿柏蛇"
+    "formKey": "阿柏蛇",
+    "berryId": 8,
+    "mainSkillId": 7,
+    "sleepTypeId": 4,
+    "specialtyId": 1
   },
   {
     "id": 24,
@@ -525,7 +585,11 @@
         "amounts": [3, 3, 3]
       }
     ],
-    "formKey": "阿柏怪"
+    "formKey": "阿柏怪",
+    "berryId": 8,
+    "mainSkillId": 7,
+    "sleepTypeId": 4,
+    "specialtyId": 1
   },
   {
     "id": 25,
@@ -558,7 +622,11 @@
         "amounts": [3, 3, 3]
       }
     ],
-    "formKey": "皮卡丘"
+    "formKey": "皮卡丘",
+    "berryId": 4,
+    "mainSkillId": 1,
+    "sleepTypeId": 1,
+    "specialtyId": 1
   },
   {
     "id": 26,
@@ -591,7 +659,11 @@
         "amounts": [3, 3, 3]
       }
     ],
-    "formKey": "雷丘"
+    "formKey": "雷丘",
+    "berryId": 4,
+    "mainSkillId": 1,
+    "sleepTypeId": 1,
+    "specialtyId": 1
   },
   {
     "id": 27,
@@ -624,7 +696,11 @@
         "amounts": [7, 7, 7]
       }
     ],
-    "formKey": "穿山鼠"
+    "formKey": "穿山鼠",
+    "berryId": 9,
+    "mainSkillId": 36,
+    "sleepTypeId": 0,
+    "specialtyId": 3
   },
   {
     "id": 28,
@@ -657,7 +733,11 @@
         "amounts": [7, 7, 7]
       }
     ],
-    "formKey": "穿山王"
+    "formKey": "穿山王",
+    "berryId": 9,
+    "mainSkillId": 36,
+    "sleepTypeId": 0,
+    "specialtyId": 3
   },
   {
     "id": 35,
@@ -690,7 +770,11 @@
         "amounts": [3, 3, 3]
       }
     ],
-    "formKey": "皮皮"
+    "formKey": "皮皮",
+    "berryId": 18,
+    "mainSkillId": 12,
+    "sleepTypeId": 1,
+    "specialtyId": 1
   },
   {
     "id": 36,
@@ -723,7 +807,11 @@
         "amounts": [3, 3, 3]
       }
     ],
-    "formKey": "皮可西"
+    "formKey": "皮可西",
+    "berryId": 18,
+    "mainSkillId": 12,
+    "sleepTypeId": 1,
+    "specialtyId": 1
   },
   {
     "id": 37,
@@ -756,7 +844,11 @@
         "amounts": [3, 3, 3]
       }
     ],
-    "formKey": "六尾"
+    "formKey": "六尾",
+    "berryId": 2,
+    "mainSkillId": 4,
+    "sleepTypeId": 1,
+    "specialtyId": 1
   },
   {
     "id": 38,
@@ -789,7 +881,11 @@
         "amounts": [3, 3, 3]
       }
     ],
-    "formKey": "九尾"
+    "formKey": "九尾",
+    "berryId": 2,
+    "mainSkillId": 4,
+    "sleepTypeId": 1,
+    "specialtyId": 1
   },
   {
     "id": 39,
@@ -822,7 +918,11 @@
         "amounts": [2, 2, 2]
       }
     ],
-    "formKey": "胖丁"
+    "formKey": "胖丁",
+    "berryId": 18,
+    "mainSkillId": 8,
+    "sleepTypeId": 1,
+    "specialtyId": 3
   },
   {
     "id": 40,
@@ -855,7 +955,11 @@
         "amounts": [2, 2, 2]
       }
     ],
-    "formKey": "胖可丁"
+    "formKey": "胖可丁",
+    "berryId": 18,
+    "mainSkillId": 8,
+    "sleepTypeId": 1,
+    "specialtyId": 3
   },
   {
     "id": 50,
@@ -888,7 +992,11 @@
         "amounts": [8, 8, 8]
       }
     ],
-    "formKey": "地鼠"
+    "formKey": "地鼠",
+    "berryId": 9,
+    "mainSkillId": 1,
+    "sleepTypeId": 1,
+    "specialtyId": 2
   },
   {
     "id": 51,
@@ -921,7 +1029,11 @@
         "amounts": [8, 8, 8]
       }
     ],
-    "formKey": "三地鼠"
+    "formKey": "三地鼠",
+    "berryId": 9,
+    "mainSkillId": 1,
+    "sleepTypeId": 1,
+    "specialtyId": 2
   },
   {
     "id": 52,
@@ -949,7 +1061,11 @@
         "amounts": [2, 3]
       }
     ],
-    "formKey": "喵喵"
+    "formKey": "喵喵",
+    "berryId": 1,
+    "mainSkillId": 3,
+    "sleepTypeId": 1,
+    "specialtyId": 3
   },
   {
     "id": 53,
@@ -977,7 +1093,11 @@
         "amounts": [2, 3]
       }
     ],
-    "formKey": "貓老大"
+    "formKey": "貓老大",
+    "berryId": 1,
+    "mainSkillId": 3,
+    "sleepTypeId": 1,
+    "specialtyId": 3
   },
   {
     "id": 54,
@@ -1010,7 +1130,11 @@
         "amounts": [5, 5, 5]
       }
     ],
-    "formKey": "可達鴨"
+    "formKey": "可達鴨",
+    "berryId": 3,
+    "mainSkillId": 5,
+    "sleepTypeId": 4,
+    "specialtyId": 3
   },
   {
     "id": 55,
@@ -1043,7 +1167,11 @@
         "amounts": [5, 5, 5]
       }
     ],
-    "formKey": "哥達鴨"
+    "formKey": "哥達鴨",
+    "berryId": 3,
+    "mainSkillId": 5,
+    "sleepTypeId": 0,
+    "specialtyId": 3
   },
   {
     "id": 56,
@@ -1076,7 +1204,11 @@
         "amounts": [4, 4, 4]
       }
     ],
-    "formKey": "猴怪"
+    "formKey": "猴怪",
+    "berryId": 7,
+    "mainSkillId": 5,
+    "sleepTypeId": 4,
+    "specialtyId": 1
   },
   {
     "id": 57,
@@ -1109,7 +1241,11 @@
         "amounts": [4, 4, 4]
       }
     ],
-    "formKey": "火爆猴"
+    "formKey": "火爆猴",
+    "berryId": 7,
+    "mainSkillId": 5,
+    "sleepTypeId": 4,
+    "specialtyId": 1
   },
   {
     "id": 58,
@@ -1142,7 +1278,11 @@
         "amounts": [5, 5, 5]
       }
     ],
-    "formKey": "卡蒂狗"
+    "formKey": "卡蒂狗",
+    "berryId": 2,
+    "mainSkillId": 9,
+    "sleepTypeId": 1,
+    "specialtyId": 3
   },
   {
     "id": 59,
@@ -1175,7 +1315,11 @@
         "amounts": [5, 5, 5]
       }
     ],
-    "formKey": "風速狗"
+    "formKey": "風速狗",
+    "berryId": 2,
+    "mainSkillId": 9,
+    "sleepTypeId": 1,
+    "specialtyId": 3
   },
   {
     "id": 69,
@@ -1208,7 +1352,11 @@
         "amounts": [4, 4, 4]
       }
     ],
-    "formKey": "喇叭芽"
+    "formKey": "喇叭芽",
+    "berryId": 5,
+    "mainSkillId": 7,
+    "sleepTypeId": 4,
+    "specialtyId": 2
   },
   {
     "id": 70,
@@ -1241,7 +1389,11 @@
         "amounts": [4, 4, 4]
       }
     ],
-    "formKey": "口呆花"
+    "formKey": "口呆花",
+    "berryId": 5,
+    "mainSkillId": 7,
+    "sleepTypeId": 4,
+    "specialtyId": 2
   },
   {
     "id": 71,
@@ -1274,7 +1426,11 @@
         "amounts": [4, 4, 4]
       }
     ],
-    "formKey": "大食花"
+    "formKey": "大食花",
+    "berryId": 5,
+    "mainSkillId": 7,
+    "sleepTypeId": 4,
+    "specialtyId": 2
   },
   {
     "id": 74,
@@ -1307,7 +1463,11 @@
         "amounts": [4, 4, 4]
       }
     ],
-    "formKey": "小拳石"
+    "formKey": "小拳石",
+    "berryId": 13,
+    "mainSkillId": 5,
+    "sleepTypeId": 0,
+    "specialtyId": 2
   },
   {
     "id": 75,
@@ -1340,7 +1500,11 @@
         "amounts": [4, 4, 4]
       }
     ],
-    "formKey": "隆隆石"
+    "formKey": "隆隆石",
+    "berryId": 13,
+    "mainSkillId": 5,
+    "sleepTypeId": 0,
+    "specialtyId": 2
   },
   {
     "id": 76,
@@ -1373,7 +1537,11 @@
         "amounts": [4, 4, 4]
       }
     ],
-    "formKey": "隆隆岩"
+    "formKey": "隆隆岩",
+    "berryId": 13,
+    "mainSkillId": 5,
+    "sleepTypeId": 0,
+    "specialtyId": 2
   },
   {
     "id": 79,
@@ -1406,7 +1574,11 @@
         "amounts": [5, 5, 5]
       }
     ],
-    "formKey": "呆呆獸"
+    "formKey": "呆呆獸",
+    "berryId": 3,
+    "mainSkillId": 4,
+    "sleepTypeId": 1,
+    "specialtyId": 3
   },
   {
     "id": 80,
@@ -1439,7 +1611,11 @@
         "amounts": [5, 5, 5]
       }
     ],
-    "formKey": "呆殼獸"
+    "formKey": "呆殼獸",
+    "berryId": 3,
+    "mainSkillId": 4,
+    "sleepTypeId": 1,
+    "specialtyId": 3
   },
   {
     "id": 81,
@@ -1467,7 +1643,11 @@
         "amounts": [2, 3]
       }
     ],
-    "formKey": "小磁怪"
+    "formKey": "小磁怪",
+    "berryId": 17,
+    "mainSkillId": 11,
+    "sleepTypeId": 0,
+    "specialtyId": 3
   },
   {
     "id": 82,
@@ -1495,7 +1675,11 @@
         "amounts": [2, 3]
       }
     ],
-    "formKey": "三合一磁怪"
+    "formKey": "三合一磁怪",
+    "berryId": 17,
+    "mainSkillId": 11,
+    "sleepTypeId": 0,
+    "specialtyId": 3
   },
   {
     "id": 83,
@@ -1528,7 +1712,11 @@
         "amounts": [12, 12, 12]
       }
     ],
-    "formKey": "大蔥鴨"
+    "formKey": "大蔥鴨",
+    "berryId": 10,
+    "mainSkillId": 1,
+    "sleepTypeId": 0,
+    "specialtyId": 2
   },
   {
     "id": 84,
@@ -1561,7 +1749,11 @@
         "amounts": [3, 3, 3]
       }
     ],
-    "formKey": "嘟嘟"
+    "formKey": "嘟嘟",
+    "berryId": 10,
+    "mainSkillId": 7,
+    "sleepTypeId": 0,
+    "specialtyId": 1
   },
   {
     "id": 85,
@@ -1594,7 +1786,11 @@
         "amounts": [3, 3, 3]
       }
     ],
-    "formKey": "嘟嘟利"
+    "formKey": "嘟嘟利",
+    "berryId": 10,
+    "mainSkillId": 7,
+    "sleepTypeId": 0,
+    "specialtyId": 1
   },
   {
     "id": 92,
@@ -1627,7 +1823,11 @@
         "amounts": [8, 8, 8]
       }
     ],
-    "formKey": "鬼斯"
+    "formKey": "鬼斯",
+    "berryId": 14,
+    "mainSkillId": 5,
+    "sleepTypeId": 4,
+    "specialtyId": 2
   },
   {
     "id": 93,
@@ -1660,7 +1860,11 @@
         "amounts": [8, 8, 8]
       }
     ],
-    "formKey": "鬼斯通"
+    "formKey": "鬼斯通",
+    "berryId": 14,
+    "mainSkillId": 5,
+    "sleepTypeId": 4,
+    "specialtyId": 2
   },
   {
     "id": 94,
@@ -1693,7 +1897,11 @@
         "amounts": [8, 8, 8]
       }
     ],
-    "formKey": "耿鬼"
+    "formKey": "耿鬼",
+    "berryId": 14,
+    "mainSkillId": 5,
+    "sleepTypeId": 4,
+    "specialtyId": 2
   },
   {
     "id": 95,
@@ -1726,7 +1934,11 @@
         "amounts": [3, 3, 3]
       }
     ],
-    "formKey": "大岩蛇"
+    "formKey": "大岩蛇",
+    "berryId": 13,
+    "mainSkillId": 10,
+    "sleepTypeId": 0,
+    "specialtyId": 1
   },
   {
     "id": 104,
@@ -1754,7 +1966,11 @@
         "amounts": [2, 3]
       }
     ],
-    "formKey": "卡拉卡拉"
+    "formKey": "卡拉卡拉",
+    "berryId": 9,
+    "mainSkillId": 7,
+    "sleepTypeId": 0,
+    "specialtyId": 1
   },
   {
     "id": 105,
@@ -1782,7 +1998,11 @@
         "amounts": [2, 3]
       }
     ],
-    "formKey": "嘎啦嘎啦"
+    "formKey": "嘎啦嘎啦",
+    "berryId": 9,
+    "mainSkillId": 7,
+    "sleepTypeId": 0,
+    "specialtyId": 1
   },
   {
     "id": 113,
@@ -1815,7 +2035,11 @@
         "amounts": [8, 8, 8]
       }
     ],
-    "formKey": "吉利蛋"
+    "formKey": "吉利蛋",
+    "berryId": 1,
+    "mainSkillId": 8,
+    "sleepTypeId": 1,
+    "specialtyId": 2
   },
   {
     "id": 115,
@@ -1848,7 +2072,11 @@
         "amounts": [8, 8, 8]
       }
     ],
-    "formKey": "袋獸"
+    "formKey": "袋獸",
+    "berryId": 1,
+    "mainSkillId": 10,
+    "sleepTypeId": 1,
+    "specialtyId": 2
   },
   {
     "id": 122,
@@ -1881,7 +2109,11 @@
         "amounts": [4, 4, 4]
       }
     ],
-    "formKey": "魔牆人偶"
+    "formKey": "魔牆人偶",
+    "berryId": 11,
+    "mainSkillId": 19,
+    "sleepTypeId": 1,
+    "specialtyId": 2
   },
   {
     "id": 127,
@@ -1914,7 +2146,11 @@
         "amounts": [7, 7, 7]
       }
     ],
-    "formKey": "凱羅斯"
+    "formKey": "凱羅斯",
+    "berryId": 12,
+    "mainSkillId": 2,
+    "sleepTypeId": 4,
+    "specialtyId": 2
   },
   {
     "id": 132,
@@ -1947,7 +2183,11 @@
         "amounts": [3, 3, 3]
       }
     ],
-    "formKey": "百變怪"
+    "formKey": "百變怪",
+    "berryId": 1,
+    "mainSkillId": 18,
+    "sleepTypeId": 1,
+    "specialtyId": 2
   },
   {
     "id": 133,
@@ -1980,7 +2220,11 @@
         "amounts": [3, 3, 3]
       }
     ],
-    "formKey": "伊布"
+    "formKey": "伊布",
+    "berryId": 1,
+    "mainSkillId": 10,
+    "sleepTypeId": 1,
+    "specialtyId": 3
   },
   {
     "id": 134,
@@ -2013,7 +2257,11 @@
         "amounts": [3, 3, 3]
       }
     ],
-    "formKey": "水伊布"
+    "formKey": "水伊布",
+    "berryId": 3,
+    "mainSkillId": 10,
+    "sleepTypeId": 0,
+    "specialtyId": 3
   },
   {
     "id": 135,
@@ -2046,7 +2294,11 @@
         "amounts": [3, 3, 3]
       }
     ],
-    "formKey": "雷伊布"
+    "formKey": "雷伊布",
+    "berryId": 4,
+    "mainSkillId": 9,
+    "sleepTypeId": 1,
+    "specialtyId": 3
   },
   {
     "id": 136,
@@ -2079,7 +2331,11 @@
         "amounts": [3, 3, 3]
       }
     ],
-    "formKey": "火伊布"
+    "formKey": "火伊布",
+    "berryId": 2,
+    "mainSkillId": 11,
+    "sleepTypeId": 1,
+    "specialtyId": 3
   },
   {
     "id": 147,
@@ -2112,7 +2368,11 @@
         "amounts": [8, 8, 8]
       }
     ],
-    "formKey": "迷你龍"
+    "formKey": "迷你龍",
+    "berryId": 15,
+    "mainSkillId": 7,
+    "sleepTypeId": 4,
+    "specialtyId": 2
   },
   {
     "id": 148,
@@ -2145,7 +2405,11 @@
         "amounts": [8, 8, 8]
       }
     ],
-    "formKey": "哈克龍"
+    "formKey": "哈克龍",
+    "berryId": 15,
+    "mainSkillId": 7,
+    "sleepTypeId": 4,
+    "specialtyId": 2
   },
   {
     "id": 149,
@@ -2178,7 +2442,11 @@
         "amounts": [8, 8, 8]
       }
     ],
-    "formKey": "快龍"
+    "formKey": "快龍",
+    "berryId": 15,
+    "mainSkillId": 7,
+    "sleepTypeId": 4,
+    "specialtyId": 2
   },
   {
     "id": 150,
@@ -2211,7 +2479,11 @@
         "amounts": [3, 3, 3]
       }
     ],
-    "formKey": "超夢"
+    "formKey": "超夢",
+    "berryId": 11,
+    "mainSkillId": 40,
+    "sleepTypeId": 1,
+    "specialtyId": 3
   },
   {
     "id": 151,
@@ -2269,7 +2541,11 @@
         "amounts": [0, 0, 2]
       }
     ],
-    "formKey": "夢幻"
+    "formKey": "夢幻",
+    "berryId": 11,
+    "mainSkillId": 34,
+    "sleepTypeId": 1,
+    "specialtyId": 9
   },
   {
     "id": 152,
@@ -2302,7 +2578,11 @@
         "amounts": [3, 3, 3]
       }
     ],
-    "formKey": "菊草葉"
+    "formKey": "菊草葉",
+    "berryId": 5,
+    "mainSkillId": 5,
+    "sleepTypeId": 4,
+    "specialtyId": 1
   },
   {
     "id": 153,
@@ -2335,7 +2615,11 @@
         "amounts": [3, 3, 3]
       }
     ],
-    "formKey": "月桂葉"
+    "formKey": "月桂葉",
+    "berryId": 5,
+    "mainSkillId": 5,
+    "sleepTypeId": 4,
+    "specialtyId": 1
   },
   {
     "id": 154,
@@ -2368,7 +2652,11 @@
         "amounts": [3, 3, 3]
       }
     ],
-    "formKey": "大竺葵"
+    "formKey": "大竺葵",
+    "berryId": 5,
+    "mainSkillId": 5,
+    "sleepTypeId": 4,
+    "specialtyId": 1
   },
   {
     "id": 155,
@@ -2401,7 +2689,11 @@
         "amounts": [3, 3, 3]
       }
     ],
-    "formKey": "火球鼠"
+    "formKey": "火球鼠",
+    "berryId": 2,
+    "mainSkillId": 5,
+    "sleepTypeId": 1,
+    "specialtyId": 1
   },
   {
     "id": 156,
@@ -2434,7 +2726,11 @@
         "amounts": [3, 3, 3]
       }
     ],
-    "formKey": "火岩鼠"
+    "formKey": "火岩鼠",
+    "berryId": 2,
+    "mainSkillId": 5,
+    "sleepTypeId": 1,
+    "specialtyId": 1
   },
   {
     "id": 157,
@@ -2467,7 +2763,11 @@
         "amounts": [3, 3, 3]
       }
     ],
-    "formKey": "火爆獸"
+    "formKey": "火爆獸",
+    "berryId": 2,
+    "mainSkillId": 5,
+    "sleepTypeId": 1,
+    "specialtyId": 1
   },
   {
     "id": 158,
@@ -2495,7 +2795,11 @@
         "amounts": [2, 3]
       }
     ],
-    "formKey": "小鋸鱷"
+    "formKey": "小鋸鱷",
+    "berryId": 3,
+    "mainSkillId": 5,
+    "sleepTypeId": 0,
+    "specialtyId": 1
   },
   {
     "id": 159,
@@ -2523,7 +2827,11 @@
         "amounts": [2, 3]
       }
     ],
-    "formKey": "藍鱷"
+    "formKey": "藍鱷",
+    "berryId": 3,
+    "mainSkillId": 5,
+    "sleepTypeId": 0,
+    "specialtyId": 1
   },
   {
     "id": 160,
@@ -2551,7 +2859,11 @@
         "amounts": [2, 3]
       }
     ],
-    "formKey": "大力鱷"
+    "formKey": "大力鱷",
+    "berryId": 3,
+    "mainSkillId": 5,
+    "sleepTypeId": 0,
+    "specialtyId": 1
   },
   {
     "id": 172,
@@ -2584,7 +2896,11 @@
         "amounts": [3, 3, 3]
       }
     ],
-    "formKey": "皮丘"
+    "formKey": "皮丘",
+    "berryId": 4,
+    "mainSkillId": 1,
+    "sleepTypeId": 0,
+    "specialtyId": 1
   },
   {
     "id": 173,
@@ -2617,7 +2933,11 @@
         "amounts": [3, 3, 3]
       }
     ],
-    "formKey": "皮寶寶"
+    "formKey": "皮寶寶",
+    "berryId": 18,
+    "mainSkillId": 12,
+    "sleepTypeId": 0,
+    "specialtyId": 1
   },
   {
     "id": 174,
@@ -2650,7 +2970,11 @@
         "amounts": [2, 2, 2]
       }
     ],
-    "formKey": "寶寶丁"
+    "formKey": "寶寶丁",
+    "berryId": 18,
+    "mainSkillId": 8,
+    "sleepTypeId": 0,
+    "specialtyId": 3
   },
   {
     "id": 175,
@@ -2683,7 +3007,11 @@
         "amounts": [3, 3, 3]
       }
     ],
-    "formKey": "波克比"
+    "formKey": "波克比",
+    "berryId": 18,
+    "mainSkillId": 12,
+    "sleepTypeId": 0,
+    "specialtyId": 3
   },
   {
     "id": 176,
@@ -2716,7 +3044,11 @@
         "amounts": [3, 3, 3]
       }
     ],
-    "formKey": "波克基古"
+    "formKey": "波克基古",
+    "berryId": 18,
+    "mainSkillId": 12,
+    "sleepTypeId": 1,
+    "specialtyId": 3
   },
   {
     "id": 177,
@@ -2749,7 +3081,11 @@
         "amounts": [5, 5, 5]
       }
     ],
-    "formKey": "天然雀"
+    "formKey": "天然雀",
+    "berryId": 11,
+    "mainSkillId": 10,
+    "sleepTypeId": 1,
+    "specialtyId": 1
   },
   {
     "id": 178,
@@ -2782,7 +3118,11 @@
         "amounts": [5, 5, 5]
       }
     ],
-    "formKey": "天然鳥"
+    "formKey": "天然鳥",
+    "berryId": 11,
+    "mainSkillId": 10,
+    "sleepTypeId": 1,
+    "specialtyId": 1
   },
   {
     "id": 179,
@@ -2810,7 +3150,11 @@
         "amounts": [3, 4]
       }
     ],
-    "formKey": "咩利羊"
+    "formKey": "咩利羊",
+    "berryId": 4,
+    "mainSkillId": 2,
+    "sleepTypeId": 1,
+    "specialtyId": 3
   },
   {
     "id": 180,
@@ -2838,7 +3182,11 @@
         "amounts": [3, 4]
       }
     ],
-    "formKey": "茸茸羊"
+    "formKey": "茸茸羊",
+    "berryId": 4,
+    "mainSkillId": 2,
+    "sleepTypeId": 1,
+    "specialtyId": 3
   },
   {
     "id": 181,
@@ -2866,7 +3214,11 @@
         "amounts": [3, 4]
       }
     ],
-    "formKey": "電龍"
+    "formKey": "電龍",
+    "berryId": 4,
+    "mainSkillId": 2,
+    "sleepTypeId": 1,
+    "specialtyId": 3
   },
   {
     "id": 185,
@@ -2899,7 +3251,11 @@
         "amounts": [2, 2, 2]
       }
     ],
-    "formKey": "樹才怪"
+    "formKey": "樹才怪",
+    "berryId": 13,
+    "mainSkillId": 2,
+    "sleepTypeId": 0,
+    "specialtyId": 3
   },
   {
     "id": 194,
@@ -2932,7 +3288,11 @@
         "amounts": [12, 12, 12]
       }
     ],
-    "formKey": "烏波"
+    "formKey": "烏波",
+    "berryId": 3,
+    "mainSkillId": 7,
+    "sleepTypeId": 0,
+    "specialtyId": 2
   },
   {
     "id": 195,
@@ -2965,7 +3325,11 @@
         "amounts": [12, 12, 12]
       }
     ],
-    "formKey": "沼王"
+    "formKey": "沼王",
+    "berryId": 3,
+    "mainSkillId": 7,
+    "sleepTypeId": 0,
+    "specialtyId": 2
   },
   {
     "id": 196,
@@ -2998,7 +3362,11 @@
         "amounts": [3, 3, 3]
       }
     ],
-    "formKey": "太陽伊布"
+    "formKey": "太陽伊布",
+    "berryId": 11,
+    "mainSkillId": 2,
+    "sleepTypeId": 1,
+    "specialtyId": 3
   },
   {
     "id": 197,
@@ -3031,7 +3399,11 @@
         "amounts": [3, 3, 3]
       }
     ],
-    "formKey": "月亮伊布"
+    "formKey": "月亮伊布",
+    "berryId": 16,
+    "mainSkillId": 17,
+    "sleepTypeId": 4,
+    "specialtyId": 3
   },
   {
     "id": 198,
@@ -3064,7 +3436,11 @@
         "amounts": [4, 4, 4]
       }
     ],
-    "formKey": "黑暗鴉"
+    "formKey": "黑暗鴉",
+    "berryId": 16,
+    "mainSkillId": 23,
+    "sleepTypeId": 4,
+    "specialtyId": 3
   },
   {
     "id": 199,
@@ -3097,7 +3473,11 @@
         "amounts": [5, 5, 5]
       }
     ],
-    "formKey": "呆呆王"
+    "formKey": "呆呆王",
+    "berryId": 3,
+    "mainSkillId": 4,
+    "sleepTypeId": 1,
+    "specialtyId": 3
   },
   {
     "id": 202,
@@ -3130,7 +3510,11 @@
         "amounts": [3, 3, 3]
       }
     ],
-    "formKey": "果然翁"
+    "formKey": "果然翁",
+    "berryId": 11,
+    "mainSkillId": 4,
+    "sleepTypeId": 1,
+    "specialtyId": 3
   },
   {
     "id": 208,
@@ -3163,7 +3547,11 @@
         "amounts": [3, 3, 3]
       }
     ],
-    "formKey": "大鋼蛇"
+    "formKey": "大鋼蛇",
+    "berryId": 17,
+    "mainSkillId": 10,
+    "sleepTypeId": 0,
+    "specialtyId": 1
   },
   {
     "id": 213,
@@ -3196,7 +3584,11 @@
         "amounts": [4, 4, 4]
       }
     ],
-    "formKey": "壺壺"
+    "formKey": "壺壺",
+    "berryId": 12,
+    "mainSkillId": 32,
+    "sleepTypeId": 4,
+    "specialtyId": 3
   },
   {
     "id": 214,
@@ -3229,7 +3621,11 @@
         "amounts": [4, 4, 4]
       }
     ],
-    "formKey": "赫拉克羅斯"
+    "formKey": "赫拉克羅斯",
+    "berryId": 12,
+    "mainSkillId": 31,
+    "sleepTypeId": 4,
+    "specialtyId": 3
   },
   {
     "id": 215,
@@ -3262,7 +3658,11 @@
         "amounts": [4, 4, 4]
       }
     ],
-    "formKey": "狃拉"
+    "formKey": "狃拉",
+    "berryId": 16,
+    "mainSkillId": 13,
+    "sleepTypeId": 4,
+    "specialtyId": 1
   },
   {
     "id": 225,
@@ -3295,7 +3695,11 @@
         "amounts": [5, 5, 5]
       }
     ],
-    "formKey": "信使鳥"
+    "formKey": "信使鳥",
+    "berryId": 10,
+    "mainSkillId": 29,
+    "sleepTypeId": 4,
+    "specialtyId": 2
   },
   {
     "id": 228,
@@ -3328,7 +3732,11 @@
         "amounts": [3, 3, 3]
       }
     ],
-    "formKey": "戴魯比"
+    "formKey": "戴魯比",
+    "berryId": 16,
+    "mainSkillId": 2,
+    "sleepTypeId": 4,
+    "specialtyId": 1
   },
   {
     "id": 229,
@@ -3361,7 +3769,11 @@
         "amounts": [3, 3, 3]
       }
     ],
-    "formKey": "黑魯加"
+    "formKey": "黑魯加",
+    "berryId": 16,
+    "mainSkillId": 2,
+    "sleepTypeId": 4,
+    "specialtyId": 1
   },
   {
     "id": 242,
@@ -3394,7 +3806,11 @@
         "amounts": [8, 8, 8]
       }
     ],
-    "formKey": "幸福蛋"
+    "formKey": "幸福蛋",
+    "berryId": 1,
+    "mainSkillId": 8,
+    "sleepTypeId": 1,
+    "specialtyId": 2
   },
   {
     "id": 243,
@@ -3427,7 +3843,11 @@
         "amounts": [2, 2, 2]
       }
     ],
-    "formKey": "雷公"
+    "formKey": "雷公",
+    "berryId": 4,
+    "mainSkillId": 14,
+    "sleepTypeId": 1,
+    "specialtyId": 3
   },
   {
     "id": 244,
@@ -3460,7 +3880,11 @@
         "amounts": [3, 3, 3]
       }
     ],
-    "formKey": "炎帝"
+    "formKey": "炎帝",
+    "berryId": 2,
+    "mainSkillId": 14,
+    "sleepTypeId": 1,
+    "specialtyId": 3
   },
   {
     "id": 245,
@@ -3493,7 +3917,11 @@
         "amounts": [2, 2, 2]
       }
     ],
-    "formKey": "水君"
+    "formKey": "水君",
+    "berryId": 3,
+    "mainSkillId": 14,
+    "sleepTypeId": 0,
+    "specialtyId": 3
   },
   {
     "id": 246,
@@ -3526,7 +3954,11 @@
         "amounts": [8, 8, 8]
       }
     ],
-    "formKey": "幼基拉斯"
+    "formKey": "幼基拉斯",
+    "berryId": 13,
+    "mainSkillId": 7,
+    "sleepTypeId": 0,
+    "specialtyId": 2
   },
   {
     "id": 247,
@@ -3559,7 +3991,11 @@
         "amounts": [8, 8, 8]
       }
     ],
-    "formKey": "沙基拉斯"
+    "formKey": "沙基拉斯",
+    "berryId": 13,
+    "mainSkillId": 7,
+    "sleepTypeId": 0,
+    "specialtyId": 2
   },
   {
     "id": 248,
@@ -3592,7 +4028,11 @@
         "amounts": [8, 8, 8]
       }
     ],
-    "formKey": "班基拉斯"
+    "formKey": "班基拉斯",
+    "berryId": 16,
+    "mainSkillId": 7,
+    "sleepTypeId": 4,
+    "specialtyId": 2
   },
   {
     "id": 252,
@@ -3625,7 +4065,11 @@
         "amounts": [2, 2, 2]
       }
     ],
-    "formKey": "木守宮"
+    "formKey": "木守宮",
+    "berryId": 5,
+    "mainSkillId": 20,
+    "sleepTypeId": 4,
+    "specialtyId": 3
   },
   {
     "id": 253,
@@ -3658,7 +4102,11 @@
         "amounts": [2, 2, 2]
       }
     ],
-    "formKey": "森林蜥蜴"
+    "formKey": "森林蜥蜴",
+    "berryId": 5,
+    "mainSkillId": 20,
+    "sleepTypeId": 4,
+    "specialtyId": 3
   },
   {
     "id": 254,
@@ -3691,7 +4139,11 @@
         "amounts": [2, 2, 2]
       }
     ],
-    "formKey": "蜥蜴王"
+    "formKey": "蜥蜴王",
+    "berryId": 5,
+    "mainSkillId": 20,
+    "sleepTypeId": 4,
+    "specialtyId": 3
   },
   {
     "id": 255,
@@ -3724,7 +4176,11 @@
         "amounts": [5, 5, 5]
       }
     ],
-    "formKey": "火稚雞"
+    "formKey": "火稚雞",
+    "berryId": 2,
+    "mainSkillId": 7,
+    "sleepTypeId": 1,
+    "specialtyId": 1
   },
   {
     "id": 256,
@@ -3757,7 +4213,11 @@
         "amounts": [5, 5, 5]
       }
     ],
-    "formKey": "力壯雞"
+    "formKey": "力壯雞",
+    "berryId": 7,
+    "mainSkillId": 7,
+    "sleepTypeId": 0,
+    "specialtyId": 1
   },
   {
     "id": 257,
@@ -3790,7 +4250,11 @@
         "amounts": [5, 5, 5]
       }
     ],
-    "formKey": "火焰雞"
+    "formKey": "火焰雞",
+    "berryId": 7,
+    "mainSkillId": 7,
+    "sleepTypeId": 0,
+    "specialtyId": 1
   },
   {
     "id": 258,
@@ -3823,7 +4287,11 @@
         "amounts": [3, 3, 3]
       }
     ],
-    "formKey": "水躍魚"
+    "formKey": "水躍魚",
+    "berryId": 3,
+    "mainSkillId": 13,
+    "sleepTypeId": 0,
+    "specialtyId": 1
   },
   {
     "id": 259,
@@ -3856,7 +4324,11 @@
         "amounts": [3, 3, 3]
       }
     ],
-    "formKey": "沼躍魚"
+    "formKey": "沼躍魚",
+    "berryId": 9,
+    "mainSkillId": 13,
+    "sleepTypeId": 0,
+    "specialtyId": 1
   },
   {
     "id": 260,
@@ -3889,7 +4361,11 @@
         "amounts": [3, 3, 3]
       }
     ],
-    "formKey": "巨沼怪"
+    "formKey": "巨沼怪",
+    "berryId": 9,
+    "mainSkillId": 13,
+    "sleepTypeId": 0,
+    "specialtyId": 1
   },
   {
     "id": 280,
@@ -3922,7 +4398,11 @@
         "amounts": [2, 2, 2]
       }
     ],
-    "formKey": "拉魯拉絲"
+    "formKey": "拉魯拉絲",
+    "berryId": 11,
+    "mainSkillId": 8,
+    "sleepTypeId": 1,
+    "specialtyId": 3
   },
   {
     "id": 281,
@@ -3955,7 +4435,11 @@
         "amounts": [2, 2, 2]
       }
     ],
-    "formKey": "奇魯莉安"
+    "formKey": "奇魯莉安",
+    "berryId": 11,
+    "mainSkillId": 8,
+    "sleepTypeId": 1,
+    "specialtyId": 3
   },
   {
     "id": 282,
@@ -3988,7 +4472,11 @@
         "amounts": [2, 2, 2]
       }
     ],
-    "formKey": "沙奈朵"
+    "formKey": "沙奈朵",
+    "berryId": 11,
+    "mainSkillId": 8,
+    "sleepTypeId": 1,
+    "specialtyId": 3
   },
   {
     "id": 287,
@@ -4021,7 +4509,11 @@
         "amounts": [4, 4, 4]
       }
     ],
-    "formKey": "懶人獺"
+    "formKey": "懶人獺",
+    "berryId": 1,
+    "mainSkillId": 10,
+    "sleepTypeId": 1,
+    "specialtyId": 1
   },
   {
     "id": 288,
@@ -4054,7 +4546,11 @@
         "amounts": [4, 4, 4]
       }
     ],
-    "formKey": "過動猿"
+    "formKey": "過動猿",
+    "berryId": 1,
+    "mainSkillId": 10,
+    "sleepTypeId": 4,
+    "specialtyId": 1
   },
   {
     "id": 289,
@@ -4087,7 +4583,11 @@
         "amounts": [4, 4, 4]
       }
     ],
-    "formKey": "請假王"
+    "formKey": "請假王",
+    "berryId": 1,
+    "mainSkillId": 10,
+    "sleepTypeId": 1,
+    "specialtyId": 1
   },
   {
     "id": 302,
@@ -4120,7 +4620,11 @@
         "amounts": [3, 3, 3]
       }
     ],
-    "formKey": "勾魂眼"
+    "formKey": "勾魂眼",
+    "berryId": 16,
+    "mainSkillId": 6,
+    "sleepTypeId": 4,
+    "specialtyId": 3
   },
   {
     "id": 303,
@@ -4153,7 +4657,11 @@
         "amounts": [8, 8, 8]
       }
     ],
-    "formKey": "大嘴娃"
+    "formKey": "大嘴娃",
+    "berryId": 17,
+    "mainSkillId": 24,
+    "sleepTypeId": 0,
+    "specialtyId": 2
   },
   {
     "id": 304,
@@ -4186,7 +4694,11 @@
         "amounts": [7, 7, 7]
       }
     ],
-    "formKey": "可可多拉"
+    "formKey": "可可多拉",
+    "berryId": 17,
+    "mainSkillId": 7,
+    "sleepTypeId": 0,
+    "specialtyId": 2
   },
   {
     "id": 305,
@@ -4219,7 +4731,11 @@
         "amounts": [7, 7, 7]
       }
     ],
-    "formKey": "可多拉"
+    "formKey": "可多拉",
+    "berryId": 17,
+    "mainSkillId": 7,
+    "sleepTypeId": 0,
+    "specialtyId": 2
   },
   {
     "id": 306,
@@ -4252,7 +4768,11 @@
         "amounts": [7, 7, 7]
       }
     ],
-    "formKey": "波士可多拉"
+    "formKey": "波士可多拉",
+    "berryId": 17,
+    "mainSkillId": 7,
+    "sleepTypeId": 0,
+    "specialtyId": 2
   },
   {
     "id": 311,
@@ -4285,7 +4805,11 @@
         "amounts": [6, 6, 6]
       }
     ],
-    "formKey": "正電拍拍"
+    "formKey": "正電拍拍",
+    "berryId": 4,
+    "mainSkillId": 26,
+    "sleepTypeId": 1,
+    "specialtyId": 3
   },
   {
     "id": 312,
@@ -4318,7 +4842,11 @@
         "amounts": [4, 4, 4]
       }
     ],
-    "formKey": "負電拍拍"
+    "formKey": "負電拍拍",
+    "berryId": 4,
+    "mainSkillId": 25,
+    "sleepTypeId": 1,
+    "specialtyId": 3
   },
   {
     "id": 316,
@@ -4351,7 +4879,11 @@
         "amounts": [4, 4, 4]
       }
     ],
-    "formKey": "溶食獸"
+    "formKey": "溶食獸",
+    "berryId": 8,
+    "mainSkillId": 6,
+    "sleepTypeId": 4,
+    "specialtyId": 3
   },
   {
     "id": 317,
@@ -4384,7 +4916,11 @@
         "amounts": [4, 4, 4]
       }
     ],
-    "formKey": "吞食獸"
+    "formKey": "吞食獸",
+    "berryId": 8,
+    "mainSkillId": 6,
+    "sleepTypeId": 4,
+    "specialtyId": 3
   },
   {
     "id": 328,
@@ -4417,7 +4953,11 @@
         "amounts": [12, 12, 12]
       }
     ],
-    "formKey": "大顎蟻"
+    "formKey": "大顎蟻",
+    "berryId": 9,
+    "mainSkillId": 1,
+    "sleepTypeId": 0,
+    "specialtyId": 2
   },
   {
     "id": 329,
@@ -4450,7 +4990,11 @@
         "amounts": [12, 12, 12]
       }
     ],
-    "formKey": "超音波幼蟲"
+    "formKey": "超音波幼蟲",
+    "berryId": 9,
+    "mainSkillId": 1,
+    "sleepTypeId": 0,
+    "specialtyId": 2
   },
   {
     "id": 330,
@@ -4483,7 +5027,11 @@
         "amounts": [12, 12, 12]
       }
     ],
-    "formKey": "沙漠蜻蜓"
+    "formKey": "沙漠蜻蜓",
+    "berryId": 9,
+    "mainSkillId": 1,
+    "sleepTypeId": 0,
+    "specialtyId": 2
   },
   {
     "id": 333,
@@ -4516,7 +5064,11 @@
         "amounts": [5, 5, 5]
       }
     ],
-    "formKey": "青綿鳥"
+    "formKey": "青綿鳥",
+    "berryId": 10,
+    "mainSkillId": 7,
+    "sleepTypeId": 0,
+    "specialtyId": 1
   },
   {
     "id": 334,
@@ -4549,7 +5101,11 @@
         "amounts": [5, 5, 5]
       }
     ],
-    "formKey": "七夕青鳥"
+    "formKey": "七夕青鳥",
+    "berryId": 15,
+    "mainSkillId": 7,
+    "sleepTypeId": 4,
+    "specialtyId": 1
   },
   {
     "id": 353,
@@ -4582,7 +5138,11 @@
         "amounts": [3, 3, 3]
       }
     ],
-    "formKey": "怨影娃娃"
+    "formKey": "怨影娃娃",
+    "berryId": 14,
+    "mainSkillId": 5,
+    "sleepTypeId": 4,
+    "specialtyId": 1
   },
   {
     "id": 354,
@@ -4615,7 +5175,11 @@
         "amounts": [3, 3, 3]
       }
     ],
-    "formKey": "詛咒娃娃"
+    "formKey": "詛咒娃娃",
+    "berryId": 14,
+    "mainSkillId": 5,
+    "sleepTypeId": 4,
+    "specialtyId": 1
   },
   {
     "id": 359,
@@ -4648,7 +5212,11 @@
         "amounts": [7, 7, 7]
       }
     ],
-    "formKey": "阿勃梭魯"
+    "formKey": "阿勃梭魯",
+    "berryId": 16,
+    "mainSkillId": 2,
+    "sleepTypeId": 4,
+    "specialtyId": 2
   },
   {
     "id": 360,
@@ -4681,7 +5249,11 @@
         "amounts": [3, 3, 3]
       }
     ],
-    "formKey": "小果然"
+    "formKey": "小果然",
+    "berryId": 11,
+    "mainSkillId": 4,
+    "sleepTypeId": 0,
+    "specialtyId": 3
   },
   {
     "id": 363,
@@ -4714,7 +5286,11 @@
         "amounts": [4, 4, 4]
       }
     ],
-    "formKey": "海豹球"
+    "formKey": "海豹球",
+    "berryId": 6,
+    "mainSkillId": 10,
+    "sleepTypeId": 0,
+    "specialtyId": 1
   },
   {
     "id": 364,
@@ -4747,7 +5323,11 @@
         "amounts": [4, 4, 4]
       }
     ],
-    "formKey": "海魔獅"
+    "formKey": "海魔獅",
+    "berryId": 6,
+    "mainSkillId": 10,
+    "sleepTypeId": 0,
+    "specialtyId": 1
   },
   {
     "id": 365,
@@ -4780,7 +5360,11 @@
         "amounts": [4, 4, 4]
       }
     ],
-    "formKey": "帝牙海獅"
+    "formKey": "帝牙海獅",
+    "berryId": 6,
+    "mainSkillId": 10,
+    "sleepTypeId": 0,
+    "specialtyId": 1
   },
   {
     "id": 371,
@@ -4813,7 +5397,11 @@
         "amounts": [4, 4, 4]
       }
     ],
-    "formKey": "寶貝龍"
+    "formKey": "寶貝龍",
+    "berryId": 15,
+    "mainSkillId": 11,
+    "sleepTypeId": 4,
+    "specialtyId": 1
   },
   {
     "id": 372,
@@ -4846,7 +5434,11 @@
         "amounts": [4, 4, 4]
       }
     ],
-    "formKey": "甲殼龍"
+    "formKey": "甲殼龍",
+    "berryId": 15,
+    "mainSkillId": 11,
+    "sleepTypeId": 4,
+    "specialtyId": 1
   },
   {
     "id": 373,
@@ -4879,7 +5471,11 @@
         "amounts": [4, 4, 4]
       }
     ],
-    "formKey": "暴飛龍"
+    "formKey": "暴飛龍",
+    "berryId": 15,
+    "mainSkillId": 11,
+    "sleepTypeId": 4,
+    "specialtyId": 1
   },
   {
     "id": 380,
@@ -4912,7 +5508,11 @@
         "amounts": [2, 2, 2]
       }
     ],
-    "formKey": "拉帝亞斯"
+    "formKey": "拉帝亞斯",
+    "berryId": 15,
+    "mainSkillId": 35,
+    "sleepTypeId": 4,
+    "specialtyId": 3
   },
   {
     "id": 381,
@@ -4945,7 +5545,11 @@
         "amounts": [4, 4, 4]
       }
     ],
-    "formKey": "拉帝歐斯"
+    "formKey": "拉帝歐斯",
+    "berryId": 15,
+    "mainSkillId": 37,
+    "sleepTypeId": 4,
+    "specialtyId": 3
   },
   {
     "id": 387,
@@ -4978,7 +5582,11 @@
         "amounts": [6, 6, 6]
       }
     ],
-    "formKey": "草苗龜"
+    "formKey": "草苗龜",
+    "berryId": 5,
+    "mainSkillId": 8,
+    "sleepTypeId": 4,
+    "specialtyId": 3
   },
   {
     "id": 388,
@@ -5011,7 +5619,11 @@
         "amounts": [6, 6, 6]
       }
     ],
-    "formKey": "樹林龜"
+    "formKey": "樹林龜",
+    "berryId": 5,
+    "mainSkillId": 8,
+    "sleepTypeId": 4,
+    "specialtyId": 3
   },
   {
     "id": 389,
@@ -5044,7 +5656,11 @@
         "amounts": [6, 6, 6]
       }
     ],
-    "formKey": "土台龜"
+    "formKey": "土台龜",
+    "berryId": 9,
+    "mainSkillId": 8,
+    "sleepTypeId": 0,
+    "specialtyId": 3
   },
   {
     "id": 390,
@@ -5077,7 +5693,11 @@
         "amounts": [3, 3, 3]
       }
     ],
-    "formKey": "小火焰猴"
+    "formKey": "小火焰猴",
+    "berryId": 2,
+    "mainSkillId": 20,
+    "sleepTypeId": 1,
+    "specialtyId": 3
   },
   {
     "id": 391,
@@ -5110,7 +5730,11 @@
         "amounts": [3, 3, 3]
       }
     ],
-    "formKey": "猛火猴"
+    "formKey": "猛火猴",
+    "berryId": 7,
+    "mainSkillId": 20,
+    "sleepTypeId": 0,
+    "specialtyId": 3
   },
   {
     "id": 392,
@@ -5143,7 +5767,11 @@
         "amounts": [3, 3, 3]
       }
     ],
-    "formKey": "烈焰猴"
+    "formKey": "烈焰猴",
+    "berryId": 7,
+    "mainSkillId": 20,
+    "sleepTypeId": 0,
+    "specialtyId": 3
   },
   {
     "id": 393,
@@ -5176,7 +5804,11 @@
         "amounts": [4, 4, 4]
       }
     ],
-    "formKey": "波加曼"
+    "formKey": "波加曼",
+    "berryId": 3,
+    "mainSkillId": 9,
+    "sleepTypeId": 0,
+    "specialtyId": 1
   },
   {
     "id": 394,
@@ -5209,7 +5841,11 @@
         "amounts": [4, 4, 4]
       }
     ],
-    "formKey": "波皇子"
+    "formKey": "波皇子",
+    "berryId": 3,
+    "mainSkillId": 9,
+    "sleepTypeId": 0,
+    "specialtyId": 1
   },
   {
     "id": 395,
@@ -5242,7 +5878,11 @@
         "amounts": [4, 4, 4]
       }
     ],
-    "formKey": "帝王拿波"
+    "formKey": "帝王拿波",
+    "berryId": 17,
+    "mainSkillId": 9,
+    "sleepTypeId": 0,
+    "specialtyId": 1
   },
   {
     "id": 403,
@@ -5275,7 +5915,11 @@
         "amounts": [5, 5, 5]
       }
     ],
-    "formKey": "小貓怪"
+    "formKey": "小貓怪",
+    "berryId": 4,
+    "mainSkillId": 11,
+    "sleepTypeId": 1,
+    "specialtyId": 2
   },
   {
     "id": 404,
@@ -5308,7 +5952,11 @@
         "amounts": [5, 5, 5]
       }
     ],
-    "formKey": "勒克貓"
+    "formKey": "勒克貓",
+    "berryId": 4,
+    "mainSkillId": 11,
+    "sleepTypeId": 1,
+    "specialtyId": 2
   },
   {
     "id": 405,
@@ -5341,7 +5989,11 @@
         "amounts": [5, 5, 5]
       }
     ],
-    "formKey": "倫琴貓"
+    "formKey": "倫琴貓",
+    "berryId": 4,
+    "mainSkillId": 11,
+    "sleepTypeId": 1,
+    "specialtyId": 2
   },
   {
     "id": 425,
@@ -5374,7 +6026,11 @@
         "amounts": [4, 4, 4]
       }
     ],
-    "formKey": "飄飄球"
+    "formKey": "飄飄球",
+    "berryId": 14,
+    "mainSkillId": 15,
+    "sleepTypeId": 4,
+    "specialtyId": 3
   },
   {
     "id": 426,
@@ -5407,7 +6063,11 @@
         "amounts": [4, 4, 4]
       }
     ],
-    "formKey": "隨風球"
+    "formKey": "隨風球",
+    "berryId": 14,
+    "mainSkillId": 15,
+    "sleepTypeId": 4,
+    "specialtyId": 3
   },
   {
     "id": 430,
@@ -5440,7 +6100,11 @@
         "amounts": [4, 4, 4]
       }
     ],
-    "formKey": "烏鴉頭頭"
+    "formKey": "烏鴉頭頭",
+    "berryId": 16,
+    "mainSkillId": 23,
+    "sleepTypeId": 4,
+    "specialtyId": 3
   },
   {
     "id": 438,
@@ -5473,7 +6137,11 @@
         "amounts": [2, 2, 2]
       }
     ],
-    "formKey": "盆才怪"
+    "formKey": "盆才怪",
+    "berryId": 13,
+    "mainSkillId": 2,
+    "sleepTypeId": 0,
+    "specialtyId": 3
   },
   {
     "id": 439,
@@ -5506,7 +6174,11 @@
         "amounts": [4, 4, 4]
       }
     ],
-    "formKey": "魔尼尼"
+    "formKey": "魔尼尼",
+    "berryId": 11,
+    "mainSkillId": 19,
+    "sleepTypeId": 0,
+    "specialtyId": 2
   },
   {
     "id": 440,
@@ -5539,7 +6211,11 @@
         "amounts": [8, 8, 8]
       }
     ],
-    "formKey": "小福蛋"
+    "formKey": "小福蛋",
+    "berryId": 1,
+    "mainSkillId": 8,
+    "sleepTypeId": 0,
+    "specialtyId": 2
   },
   {
     "id": 442,
@@ -5572,7 +6248,11 @@
         "amounts": [6, 6, 6]
       }
     ],
-    "formKey": "花岩怪"
+    "formKey": "花岩怪",
+    "berryId": 16,
+    "mainSkillId": 9,
+    "sleepTypeId": 4,
+    "specialtyId": 2
   },
   {
     "id": 447,
@@ -5605,7 +6285,11 @@
         "amounts": [4, 4, 4]
       }
     ],
-    "formKey": "利歐路"
+    "formKey": "利歐路",
+    "berryId": 7,
+    "mainSkillId": 3,
+    "sleepTypeId": 0,
+    "specialtyId": 3
   },
   {
     "id": 448,
@@ -5638,7 +6322,11 @@
         "amounts": [4, 4, 4]
       }
     ],
-    "formKey": "路卡利歐"
+    "formKey": "路卡利歐",
+    "berryId": 7,
+    "mainSkillId": 39,
+    "sleepTypeId": 0,
+    "specialtyId": 3
   },
   {
     "id": 453,
@@ -5666,7 +6354,11 @@
         "amounts": [5, 8]
       }
     ],
-    "formKey": "不良蛙"
+    "formKey": "不良蛙",
+    "berryId": 8,
+    "mainSkillId": 1,
+    "sleepTypeId": 4,
+    "specialtyId": 2
   },
   {
     "id": 454,
@@ -5694,7 +6386,11 @@
         "amounts": [5, 8]
       }
     ],
-    "formKey": "毒骷蛙"
+    "formKey": "毒骷蛙",
+    "berryId": 8,
+    "mainSkillId": 1,
+    "sleepTypeId": 4,
+    "specialtyId": 2
   },
   {
     "id": 459,
@@ -5727,7 +6423,11 @@
         "amounts": [5, 5, 5]
       }
     ],
-    "formKey": "雪笠怪"
+    "formKey": "雪笠怪",
+    "berryId": 6,
+    "mainSkillId": 5,
+    "sleepTypeId": 0,
+    "specialtyId": 2
   },
   {
     "id": 460,
@@ -5760,7 +6460,11 @@
         "amounts": [5, 5, 5]
       }
     ],
-    "formKey": "暴雪王"
+    "formKey": "暴雪王",
+    "berryId": 6,
+    "mainSkillId": 5,
+    "sleepTypeId": 0,
+    "specialtyId": 2
   },
   {
     "id": 461,
@@ -5793,7 +6497,11 @@
         "amounts": [4, 4, 4]
       }
     ],
-    "formKey": "瑪狃拉"
+    "formKey": "瑪狃拉",
+    "berryId": 16,
+    "mainSkillId": 13,
+    "sleepTypeId": 4,
+    "specialtyId": 1
   },
   {
     "id": 462,
@@ -5821,7 +6529,11 @@
         "amounts": [2, 3]
       }
     ],
-    "formKey": "自爆磁怪"
+    "formKey": "自爆磁怪",
+    "berryId": 17,
+    "mainSkillId": 11,
+    "sleepTypeId": 0,
+    "specialtyId": 3
   },
   {
     "id": 468,
@@ -5854,7 +6566,11 @@
         "amounts": [3, 3, 3]
       }
     ],
-    "formKey": "波克基斯"
+    "formKey": "波克基斯",
+    "berryId": 18,
+    "mainSkillId": 12,
+    "sleepTypeId": 1,
+    "specialtyId": 3
   },
   {
     "id": 470,
@@ -5887,7 +6603,11 @@
         "amounts": [3, 3, 3]
       }
     ],
-    "formKey": "葉伊布"
+    "formKey": "葉伊布",
+    "berryId": 5,
+    "mainSkillId": 4,
+    "sleepTypeId": 4,
+    "specialtyId": 3
   },
   {
     "id": 471,
@@ -5920,7 +6640,11 @@
         "amounts": [3, 3, 3]
       }
     ],
-    "formKey": "冰伊布"
+    "formKey": "冰伊布",
+    "berryId": 6,
+    "mainSkillId": 11,
+    "sleepTypeId": 0,
+    "specialtyId": 3
   },
   {
     "id": 475,
@@ -5953,7 +6677,11 @@
         "amounts": [2, 2, 2]
       }
     ],
-    "formKey": "艾路雷朵"
+    "formKey": "艾路雷朵",
+    "berryId": 7,
+    "mainSkillId": 9,
+    "sleepTypeId": 0,
+    "specialtyId": 3
   },
   {
     "id": 488,
@@ -5986,7 +6714,11 @@
         "amounts": [4, 4, 4]
       }
     ],
-    "formKey": "克雷色利亞"
+    "formKey": "克雷色利亞",
+    "berryId": 11,
+    "mainSkillId": 21,
+    "sleepTypeId": 1,
+    "specialtyId": 3
   },
   {
     "id": 491,
@@ -6044,7 +6776,11 @@
         "amounts": [2, 3, 4]
       }
     ],
-    "formKey": "達克萊伊"
+    "formKey": "達克萊伊",
+    "berryId": 16,
+    "mainSkillId": 22,
+    "sleepTypeId": 4,
+    "specialtyId": 9
   },
   {
     "id": 517,
@@ -6077,7 +6813,11 @@
         "amounts": [2, 2, 2]
       }
     ],
-    "formKey": "食夢夢"
+    "formKey": "食夢夢",
+    "berryId": 11,
+    "mainSkillId": 6,
+    "sleepTypeId": 1,
+    "specialtyId": 1
   },
   {
     "id": 518,
@@ -6110,7 +6850,11 @@
         "amounts": [2, 2, 2]
       }
     ],
-    "formKey": "夢夢蝕"
+    "formKey": "夢夢蝕",
+    "berryId": 11,
+    "mainSkillId": 6,
+    "sleepTypeId": 1,
+    "specialtyId": 1
   },
   {
     "id": 557,
@@ -6143,7 +6887,11 @@
         "amounts": [5, 5, 5]
       }
     ],
-    "formKey": "石居蟹"
+    "formKey": "石居蟹",
+    "berryId": 12,
+    "mainSkillId": 28,
+    "sleepTypeId": 4,
+    "specialtyId": 3
   },
   {
     "id": 558,
@@ -6176,7 +6924,11 @@
         "amounts": [5, 5, 5]
       }
     ],
-    "formKey": "岩殿居蟹"
+    "formKey": "岩殿居蟹",
+    "berryId": 12,
+    "mainSkillId": 28,
+    "sleepTypeId": 4,
+    "specialtyId": 3
   },
   {
     "id": 627,
@@ -6209,7 +6961,11 @@
         "amounts": [2, 2, 2]
       }
     ],
-    "formKey": "毛頭小鷹"
+    "formKey": "毛頭小鷹",
+    "berryId": 10,
+    "mainSkillId": 20,
+    "sleepTypeId": 0,
+    "specialtyId": 3
   },
   {
     "id": 628,
@@ -6242,7 +6998,11 @@
         "amounts": [2, 2, 2]
       }
     ],
-    "formKey": "勇士雄鷹"
+    "formKey": "勇士雄鷹",
+    "berryId": 10,
+    "mainSkillId": 20,
+    "sleepTypeId": 0,
+    "specialtyId": 3
   },
   {
     "id": 696,
@@ -6275,7 +7035,11 @@
         "amounts": [3, 3, 3]
       }
     ],
-    "formKey": "寶寶暴龍"
+    "formKey": "寶寶暴龍",
+    "berryId": 13,
+    "mainSkillId": 11,
+    "sleepTypeId": 0,
+    "specialtyId": 1
   },
   {
     "id": 697,
@@ -6308,7 +7072,11 @@
         "amounts": [3, 3, 3]
       }
     ],
-    "formKey": "怪顎龍"
+    "formKey": "怪顎龍",
+    "berryId": 13,
+    "mainSkillId": 11,
+    "sleepTypeId": 0,
+    "specialtyId": 1
   },
   {
     "id": 700,
@@ -6341,7 +7109,11 @@
         "amounts": [3, 3, 3]
       }
     ],
-    "formKey": "仙子伊布"
+    "formKey": "仙子伊布",
+    "berryId": 18,
+    "mainSkillId": 8,
+    "sleepTypeId": 1,
+    "specialtyId": 3
   },
   {
     "id": 701,
@@ -6374,7 +7146,11 @@
         "amounts": [5, 5, 5]
       }
     ],
-    "formKey": "摔角鷹人"
+    "formKey": "摔角鷹人",
+    "berryId": 10,
+    "mainSkillId": 38,
+    "sleepTypeId": 0,
+    "specialtyId": 3
   },
   {
     "id": 702,
@@ -6407,7 +7183,11 @@
         "amounts": [2, 2, 2]
       }
     ],
-    "formKey": "咚咚鼠"
+    "formKey": "咚咚鼠",
+    "berryId": 4,
+    "mainSkillId": 13,
+    "sleepTypeId": 1,
+    "specialtyId": 3
   },
   {
     "id": 710,
@@ -6440,7 +7220,11 @@
         "amounts": [15, 15, 15]
       }
     ],
-    "formKey": "南瓜精中顆種"
+    "formKey": "南瓜精中顆種",
+    "berryId": 14,
+    "mainSkillId": 1,
+    "sleepTypeId": 4,
+    "specialtyId": 2
   },
   {
     "id": 71002,
@@ -6473,7 +7257,11 @@
         "amounts": [15, 15, 15]
       }
     ],
-    "formKey": "南瓜精小顆種"
+    "formKey": "南瓜精小顆種",
+    "berryId": 14,
+    "mainSkillId": 1,
+    "sleepTypeId": 4,
+    "specialtyId": 2
   },
   {
     "id": 71003,
@@ -6506,7 +7294,11 @@
         "amounts": [15, 15, 15]
       }
     ],
-    "formKey": "南瓜精大顆種"
+    "formKey": "南瓜精大顆種",
+    "berryId": 14,
+    "mainSkillId": 1,
+    "sleepTypeId": 4,
+    "specialtyId": 2
   },
   {
     "id": 71004,
@@ -6539,7 +7331,11 @@
         "amounts": [15, 15, 15]
       }
     ],
-    "formKey": "南瓜精巨顆種"
+    "formKey": "南瓜精巨顆種",
+    "berryId": 14,
+    "mainSkillId": 1,
+    "sleepTypeId": 4,
+    "specialtyId": 2
   },
   {
     "id": 711,
@@ -6572,7 +7368,11 @@
         "amounts": [15, 15, 15]
       }
     ],
-    "formKey": "南瓜怪人中顆種"
+    "formKey": "南瓜怪人中顆種",
+    "berryId": 14,
+    "mainSkillId": 1,
+    "sleepTypeId": 4,
+    "specialtyId": 2
   },
   {
     "id": 71102,
@@ -6605,7 +7405,11 @@
         "amounts": [15, 15, 15]
       }
     ],
-    "formKey": "南瓜怪人小顆種"
+    "formKey": "南瓜怪人小顆種",
+    "berryId": 14,
+    "mainSkillId": 1,
+    "sleepTypeId": 4,
+    "specialtyId": 2
   },
   {
     "id": 71103,
@@ -6638,7 +7442,11 @@
         "amounts": [15, 15, 15]
       }
     ],
-    "formKey": "南瓜怪人大顆種"
+    "formKey": "南瓜怪人大顆種",
+    "berryId": 14,
+    "mainSkillId": 1,
+    "sleepTypeId": 4,
+    "specialtyId": 2
   },
   {
     "id": 71104,
@@ -6671,7 +7479,11 @@
         "amounts": [15, 15, 15]
       }
     ],
-    "formKey": "南瓜怪人巨顆種"
+    "formKey": "南瓜怪人巨顆種",
+    "berryId": 14,
+    "mainSkillId": 1,
+    "sleepTypeId": 4,
+    "specialtyId": 2
   },
   {
     "id": 714,
@@ -6704,7 +7516,11 @@
         "amounts": [3, 3, 3]
       }
     ],
-    "formKey": "嗡蝠"
+    "formKey": "嗡蝠",
+    "berryId": 15,
+    "mainSkillId": 2,
+    "sleepTypeId": 4,
+    "specialtyId": 3
   },
   {
     "id": 715,
@@ -6737,7 +7553,11 @@
         "amounts": [3, 3, 3]
       }
     ],
-    "formKey": "音波龍"
+    "formKey": "音波龍",
+    "berryId": 15,
+    "mainSkillId": 2,
+    "sleepTypeId": 4,
+    "specialtyId": 3
   },
   {
     "id": 736,
@@ -6770,7 +7590,11 @@
         "amounts": [11, 11, 11]
       }
     ],
-    "formKey": "強顎雞母蟲"
+    "formKey": "強顎雞母蟲",
+    "berryId": 12,
+    "mainSkillId": 1,
+    "sleepTypeId": 4,
+    "specialtyId": 2
   },
   {
     "id": 737,
@@ -6803,7 +7627,11 @@
         "amounts": [11, 11, 11]
       }
     ],
-    "formKey": "蟲電寶"
+    "formKey": "蟲電寶",
+    "berryId": 12,
+    "mainSkillId": 1,
+    "sleepTypeId": 4,
+    "specialtyId": 2
   },
   {
     "id": 738,
@@ -6836,7 +7664,11 @@
         "amounts": [11, 11, 11]
       }
     ],
-    "formKey": "鍬農炮蟲"
+    "formKey": "鍬農炮蟲",
+    "berryId": 12,
+    "mainSkillId": 1,
+    "sleepTypeId": 4,
+    "specialtyId": 2
   },
   {
     "id": 742,
@@ -6869,7 +7701,11 @@
         "amounts": [5, 5, 5]
       }
     ],
-    "formKey": "萌虻"
+    "formKey": "萌虻",
+    "berryId": 18,
+    "mainSkillId": 33,
+    "sleepTypeId": 1,
+    "specialtyId": 2
   },
   {
     "id": 743,
@@ -6902,7 +7738,11 @@
         "amounts": [5, 5, 5]
       }
     ],
-    "formKey": "蝶結萌虻"
+    "formKey": "蝶結萌虻",
+    "berryId": 18,
+    "mainSkillId": 33,
+    "sleepTypeId": 1,
+    "specialtyId": 2
   },
   {
     "id": 759,
@@ -6935,7 +7775,11 @@
         "amounts": [9, 9, 9]
       }
     ],
-    "formKey": "童偶熊"
+    "formKey": "童偶熊",
+    "berryId": 7,
+    "mainSkillId": 5,
+    "sleepTypeId": 0,
+    "specialtyId": 2
   },
   {
     "id": 760,
@@ -6968,7 +7812,11 @@
         "amounts": [9, 9, 9]
       }
     ],
-    "formKey": "穿著熊"
+    "formKey": "穿著熊",
+    "berryId": 7,
+    "mainSkillId": 5,
+    "sleepTypeId": 0,
+    "specialtyId": 2
   },
   {
     "id": 764,
@@ -7001,7 +7849,11 @@
         "amounts": [7, 7, 7]
       }
     ],
-    "formKey": "花療環環"
+    "formKey": "花療環環",
+    "berryId": 18,
+    "mainSkillId": 4,
+    "sleepTypeId": 1,
+    "specialtyId": 2
   },
   {
     "id": 777,
@@ -7034,7 +7886,11 @@
         "amounts": [2, 2, 2]
       }
     ],
-    "formKey": "托戈德瑪爾"
+    "formKey": "托戈德瑪爾",
+    "berryId": 17,
+    "mainSkillId": 30,
+    "sleepTypeId": 0,
+    "specialtyId": 3
   },
   {
     "id": 778,
@@ -7067,7 +7923,11 @@
         "amounts": [2, 2, 2]
       }
     ],
-    "formKey": "謎擬Ｑ"
+    "formKey": "謎擬Ｑ",
+    "berryId": 14,
+    "mainSkillId": 16,
+    "sleepTypeId": 4,
+    "specialtyId": 3
   },
   {
     "id": 780,
@@ -7100,7 +7960,11 @@
         "amounts": [7, 7, 7]
       }
     ],
-    "formKey": "老翁龍"
+    "formKey": "老翁龍",
+    "berryId": 15,
+    "mainSkillId": 13,
+    "sleepTypeId": 4,
+    "specialtyId": 2
   },
   {
     "id": 845,
@@ -7133,7 +7997,11 @@
         "amounts": [8, 8, 8]
       }
     ],
-    "formKey": "古月鳥"
+    "formKey": "古月鳥",
+    "berryId": 10,
+    "mainSkillId": 13,
+    "sleepTypeId": 0,
+    "specialtyId": 2
   },
   {
     "id": 848,
@@ -7166,7 +8034,11 @@
         "amounts": [2, 2, 2]
       }
     ],
-    "formKey": "毒電嬰"
+    "formKey": "毒電嬰",
+    "berryId": 8,
+    "mainSkillId": 10,
+    "sleepTypeId": 0,
+    "specialtyId": 3
   },
   {
     "id": 849,
@@ -7199,7 +8071,11 @@
         "amounts": [2, 2, 2]
       }
     ],
-    "formKey": "顫弦蠑螈高調"
+    "formKey": "顫弦蠑螈高調",
+    "berryId": 8,
+    "mainSkillId": 27,
+    "sleepTypeId": 4,
+    "specialtyId": 3
   },
   {
     "id": 906,
@@ -7232,7 +8108,11 @@
         "amounts": [8, 8, 8]
       }
     ],
-    "formKey": "新葉喵"
+    "formKey": "新葉喵",
+    "berryId": 5,
+    "mainSkillId": 11,
+    "sleepTypeId": 4,
+    "specialtyId": 2
   },
   {
     "id": 907,
@@ -7265,7 +8145,11 @@
         "amounts": [8, 8, 8]
       }
     ],
-    "formKey": "蒂蕾喵"
+    "formKey": "蒂蕾喵",
+    "berryId": 5,
+    "mainSkillId": 11,
+    "sleepTypeId": 4,
+    "specialtyId": 2
   },
   {
     "id": 908,
@@ -7298,7 +8182,11 @@
         "amounts": [8, 8, 8]
       }
     ],
-    "formKey": "魔幻假面喵"
+    "formKey": "魔幻假面喵",
+    "berryId": 16,
+    "mainSkillId": 11,
+    "sleepTypeId": 4,
+    "specialtyId": 2
   },
   {
     "id": 909,
@@ -7331,7 +8219,11 @@
         "amounts": [5, 5, 5]
       }
     ],
-    "formKey": "呆火鱷"
+    "formKey": "呆火鱷",
+    "berryId": 2,
+    "mainSkillId": 7,
+    "sleepTypeId": 1,
+    "specialtyId": 2
   },
   {
     "id": 910,
@@ -7364,7 +8256,11 @@
         "amounts": [5, 5, 5]
       }
     ],
-    "formKey": "炙燙鱷"
+    "formKey": "炙燙鱷",
+    "berryId": 2,
+    "mainSkillId": 7,
+    "sleepTypeId": 1,
+    "specialtyId": 2
   },
   {
     "id": 911,
@@ -7397,7 +8293,11 @@
         "amounts": [5, 5, 5]
       }
     ],
-    "formKey": "骨紋巨聲鱷"
+    "formKey": "骨紋巨聲鱷",
+    "berryId": 14,
+    "mainSkillId": 7,
+    "sleepTypeId": 4,
+    "specialtyId": 2
   },
   {
     "id": 912,
@@ -7430,7 +8330,11 @@
         "amounts": [6, 6, 6]
       }
     ],
-    "formKey": "潤水鴨"
+    "formKey": "潤水鴨",
+    "berryId": 3,
+    "mainSkillId": 2,
+    "sleepTypeId": 0,
+    "specialtyId": 2
   },
   {
     "id": 913,
@@ -7463,7 +8367,11 @@
         "amounts": [6, 6, 6]
       }
     ],
-    "formKey": "湧躍鴨"
+    "formKey": "湧躍鴨",
+    "berryId": 3,
+    "mainSkillId": 2,
+    "sleepTypeId": 0,
+    "specialtyId": 2
   },
   {
     "id": 914,
@@ -7496,7 +8404,11 @@
         "amounts": [6, 6, 6]
       }
     ],
-    "formKey": "狂歡浪舞鴨"
+    "formKey": "狂歡浪舞鴨",
+    "berryId": 7,
+    "mainSkillId": 2,
+    "sleepTypeId": 0,
+    "specialtyId": 2
   },
   {
     "id": 921,
@@ -7529,7 +8441,11 @@
         "amounts": [5, 5, 5]
       }
     ],
-    "formKey": "布撥"
+    "formKey": "布撥",
+    "berryId": 4,
+    "mainSkillId": 8,
+    "sleepTypeId": 1,
+    "specialtyId": 3
   },
   {
     "id": 922,
@@ -7562,7 +8478,11 @@
         "amounts": [5, 5, 5]
       }
     ],
-    "formKey": "布土撥"
+    "formKey": "布土撥",
+    "berryId": 4,
+    "mainSkillId": 8,
+    "sleepTypeId": 1,
+    "specialtyId": 3
   },
   {
     "id": 923,
@@ -7595,7 +8515,11 @@
         "amounts": [5, 5, 5]
       }
     ],
-    "formKey": "巴布土撥"
+    "formKey": "巴布土撥",
+    "berryId": 4,
+    "mainSkillId": 8,
+    "sleepTypeId": 1,
+    "specialtyId": 3
   },
   {
     "id": 957,
@@ -7628,7 +8552,11 @@
         "amounts": [3, 3, 3]
       }
     ],
-    "formKey": "小鍛匠"
+    "formKey": "小鍛匠",
+    "berryId": 18,
+    "mainSkillId": 2,
+    "sleepTypeId": 1,
+    "specialtyId": 1
   },
   {
     "id": 958,
@@ -7661,7 +8589,11 @@
         "amounts": [3, 3, 3]
       }
     ],
-    "formKey": "巧鍛匠"
+    "formKey": "巧鍛匠",
+    "berryId": 18,
+    "mainSkillId": 2,
+    "sleepTypeId": 1,
+    "specialtyId": 1
   },
   {
     "id": 959,
@@ -7694,7 +8626,11 @@
         "amounts": [3, 3, 3]
       }
     ],
-    "formKey": "巨鍛匠"
+    "formKey": "巨鍛匠",
+    "berryId": 18,
+    "mainSkillId": 2,
+    "sleepTypeId": 1,
+    "specialtyId": 1
   },
   {
     "id": 974,
@@ -7727,7 +8663,11 @@
         "amounts": [4, 4, 4]
       }
     ],
-    "formKey": "走鯨"
+    "formKey": "走鯨",
+    "berryId": 6,
+    "mainSkillId": 7,
+    "sleepTypeId": 0,
+    "specialtyId": 2
   },
   {
     "id": 975,
@@ -7760,7 +8700,11 @@
         "amounts": [4, 4, 4]
       }
     ],
-    "formKey": "浩大鯨"
+    "formKey": "浩大鯨",
+    "berryId": 6,
+    "mainSkillId": 7,
+    "sleepTypeId": 0,
+    "specialtyId": 2
   },
   {
     "id": 980,
@@ -7793,7 +8737,11 @@
         "amounts": [9, 9, 9]
       }
     ],
-    "formKey": "土王"
+    "formKey": "土王",
+    "berryId": 8,
+    "mainSkillId": 7,
+    "sleepTypeId": 4,
+    "specialtyId": 2
   },
   {
     "id": 7006,
@@ -7826,7 +8774,11 @@
         "amounts": [3, 3, 3]
       }
     ],
-    "formKey": "六尾阿羅拉"
+    "formKey": "六尾阿羅拉",
+    "berryId": 6,
+    "mainSkillId": 9,
+    "sleepTypeId": 0,
+    "specialtyId": 1
   },
   {
     "id": 7007,
@@ -7859,7 +8811,11 @@
         "amounts": [3, 3, 3]
       }
     ],
-    "formKey": "九尾阿羅拉"
+    "formKey": "九尾阿羅拉",
+    "berryId": 6,
+    "mainSkillId": 9,
+    "sleepTypeId": 0,
+    "specialtyId": 1
   },
   {
     "id": 7054,
@@ -7892,7 +8848,11 @@
         "amounts": [9, 9, 9]
       }
     ],
-    "formKey": "烏波帕底亞"
+    "formKey": "烏波帕底亞",
+    "berryId": 8,
+    "mainSkillId": 7,
+    "sleepTypeId": 4,
+    "specialtyId": 2
   },
   {
     "id": 8001,
@@ -7925,7 +8885,11 @@
         "amounts": [2, 2, 2]
       }
     ],
-    "formKey": "顫弦蠑螈低調"
+    "formKey": "顫弦蠑螈低調",
+    "berryId": 8,
+    "mainSkillId": 25,
+    "sleepTypeId": 4,
+    "specialtyId": 3
   },
   {
     "id": 9001,
@@ -7958,7 +8922,11 @@
         "amounts": [3, 3, 3]
       }
     ],
-    "formKey": "皮卡丘萬聖節"
+    "formKey": "皮卡丘萬聖節",
+    "berryId": 4,
+    "mainSkillId": 5,
+    "sleepTypeId": 1,
+    "specialtyId": 1
   },
   {
     "id": 9002,
@@ -7991,7 +8959,11 @@
         "amounts": [3, 3, 3]
       }
     ],
-    "formKey": "皮卡丘佳節"
+    "formKey": "皮卡丘佳節",
+    "berryId": 4,
+    "mainSkillId": 3,
+    "sleepTypeId": 1,
+    "specialtyId": 3
   },
   {
     "id": 9004,
@@ -8024,7 +8996,11 @@
         "amounts": [3, 3, 3]
       }
     ],
-    "formKey": "伊布佳節"
+    "formKey": "伊布佳節",
+    "berryId": 1,
+    "mainSkillId": 3,
+    "sleepTypeId": 1,
+    "specialtyId": 1
   },
   {
     "id": 9005,
@@ -8057,7 +9033,11 @@
         "amounts": [9, 9, 9]
       }
     ],
-    "formKey": "伊布萬聖節"
+    "formKey": "伊布萬聖節",
+    "berryId": 1,
+    "mainSkillId": 10,
+    "sleepTypeId": 1,
+    "specialtyId": 3
   },
   {
     "id": 9006,
@@ -8090,7 +9070,11 @@
         "amounts": [4, 4, 4]
       }
     ],
-    "formKey": "海豹球佳節"
+    "formKey": "海豹球佳節",
+    "berryId": 6,
+    "mainSkillId": 13,
+    "sleepTypeId": 0,
+    "specialtyId": 3
   },
   {
     "id": 9007,
@@ -8123,7 +9107,11 @@
         "amounts": [3, 3, 3]
       }
     ],
-    "formKey": "皮卡丘船長"
+    "formKey": "皮卡丘船長",
+    "berryId": 4,
+    "mainSkillId": 10,
+    "sleepTypeId": 1,
+    "specialtyId": 1
   },
   {
     "id": 590,
@@ -8156,7 +9144,11 @@
         "amounts": [11]
       }
     ],
-    "formKey": "哎呀球菇"
+    "formKey": "哎呀球菇",
+    "berryId": 8,
+    "mainSkillId": 1,
+    "sleepTypeId": 4,
+    "specialtyId": 2
   },
   {
     "id": 591,
@@ -8189,7 +9181,11 @@
         "amounts": [11]
       }
     ],
-    "formKey": "敗露球菇"
+    "formKey": "敗露球菇",
+    "berryId": 8,
+    "mainSkillId": 1,
+    "sleepTypeId": 4,
+    "specialtyId": 2
   },
   {
     "id": 200,
@@ -8222,7 +9218,11 @@
         "amounts": [4]
       }
     ],
-    "formKey": "夢妖"
+    "formKey": "夢妖",
+    "berryId": 14,
+    "mainSkillId": 11,
+    "sleepTypeId": 4,
+    "specialtyId": 3
   },
   {
     "id": 429,
@@ -8255,7 +9255,11 @@
         "amounts": [4]
       }
     ],
-    "formKey": "夢妖魔"
+    "formKey": "夢妖魔",
+    "berryId": 14,
+    "mainSkillId": 41,
+    "sleepTypeId": 4,
+    "specialtyId": 3
   },
   {
     "id": 546,
@@ -8275,26 +9279,17 @@
       {
         "id": 20,
         "name": "一口坚果",
-        "amounts": [
-          2,
-          5,
-          7
-        ]
+        "amounts": [2, 5, 7]
       },
       {
         "id": 19,
         "name": "嫩亮酪梨",
-        "amounts": [
-          3,
-          5
-        ]
+        "amounts": [3, 5]
       },
       {
         "id": 12,
         "name": "好眠番茄",
-        "amounts": [
-          7
-        ]
+        "amounts": [7]
       }
     ],
     "formKey": "木棉球",
@@ -8311,7 +9306,11 @@
     "higherEncounterRateIsland": "cyanex",
     "canGatherIngredientKey": "bite-size-nut",
     "source": "https://www.pokemonsleep.net/zh/news/343537333535313639323832313239393330/",
-    "nationalDex": 546
+    "nationalDex": 546,
+    "berryId": 18,
+    "mainSkillId": 7,
+    "sleepTypeId": 1,
+    "specialtyId": 2
   },
   {
     "id": 547,
@@ -8331,26 +9330,17 @@
       {
         "id": 20,
         "name": "一口坚果",
-        "amounts": [
-          2,
-          5,
-          7
-        ]
+        "amounts": [2, 5, 7]
       },
       {
         "id": 19,
         "name": "嫩亮酪梨",
-        "amounts": [
-          3,
-          5
-        ]
+        "amounts": [3, 5]
       },
       {
         "id": 12,
         "name": "好眠番茄",
-        "amounts": [
-          7
-        ]
+        "amounts": [7]
       }
     ],
     "formKey": "风妖精",
@@ -8367,7 +9357,11 @@
     "higherEncounterRateIsland": "cyanex",
     "canGatherIngredientKey": "bite-size-nut",
     "source": "https://www.pokemonsleep.net/zh/news/343537333535313639323832313239393330/",
-    "nationalDex": 547
+    "nationalDex": 547,
+    "berryId": 18,
+    "mainSkillId": 7,
+    "sleepTypeId": 1,
+    "specialtyId": 2
   },
   {
     "id": 58001,
@@ -8438,7 +9432,9 @@
     "imageFile": "pokemon/portrait/58001.webp",
     "berryType": "岩石",
     "mainSkillId": 42,
-    "status": "partial"
+    "status": "partial",
+    "berryId": 13,
+    "sleepTypeId": 1
   },
   {
     "id": 59001,
@@ -8506,6 +9502,8 @@
     "imageFile": "pokemon/portrait/59001.webp",
     "berryType": "岩石",
     "mainSkillId": 42,
-    "status": "partial"
+    "status": "partial",
+    "berryId": 13,
+    "sleepTypeId": 1
   }
 ]

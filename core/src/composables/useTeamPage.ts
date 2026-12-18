@@ -7,6 +7,7 @@ export const teamTabs = [
   { id: 'team', label: '我的队伍' },
   { id: 'cmp', label: '个体对比' },
   { id: 'meal', label: '料理规划' },
+  { id: 'score', label: '冲分规划' },
 ] as const
 
 export function useTeamPage() {

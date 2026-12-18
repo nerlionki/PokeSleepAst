@@ -1,6 +1,7 @@
-import { INGREDIENTS } from './data'
-import { MAIN_SKILLS, clampSkillLevel, skillByPokedexName } from './mainSkills'
-import { SKILL_EXECUTION, modelAmount, modelCondition, conditionNeedsTarget, modelTargets, targetSkillProbability, type ModelContext, type SkillModelState } from './skillModel'
+import { gameParameter } from '../resources/gameParameters'
+import { consumeOnce, advanceStockpile, grantActivation } from './skillModel'
+import { actorSkill, MAIN_SKILLS, clampSkillLevel, skillByPokedexName } from './mainSkills'
+import { SKILL_EXECUTION, modelIngredientPool, modelAmount, effectBranches, type SkillStep, type ModelContext, type SkillModelState } from './skillModel'
 import type { SkillEffect } from './skillModelTypes'
 
 function sampledEffects(effects: readonly SkillEffect[]): SkillEffect[] {
@@ -21,10 +22,11 @@ export function scoreSkillRoles(name: string, pokeId: number) {
 }
 
 export interface ScoreActor extends SkillModelState {
-  uid: string, pokeId: number, berry: string, skill: string, skillLevel: number, rate: number
+  uid: string, skillId?: number, pokeId: number, berry: string, skill: string, skillLevel: number, rate: number
   energy: number, factor: number, disguise: boolean, stockpile: number, firstFood: string
 }
 export interface ScoreSkillContext {
+  trace?: SkillStep[]
   modifiers?(skillName: string): { ingredient: number; berry: number; healing: number }
   random(): number
   heal(target: ScoreActor, amount: number): void
@@ -41,8 +43,8 @@ export interface ScoreSkillContext {
 
 /** Execute the same validated effects with seeded integer-event semantics. */
 export function scoreSkill(actor: ScoreActor, team: ScoreActor[], ctx: ScoreSkillContext, selectedId?: number, depth = 0): void {
-  if (depth > SKILL_EXECUTION.recursionLimit) { ctx.warning('技能连锁超过模拟深度，结果存在截断'); return }
-  const selected = selectedId == null ? skillByPokedexName(actor.skill, actor.pokeId) : MAIN_SKILLS.find(skill => skill.id === selectedId)
+  if (depth > gameParameter(1004, SKILL_EXECUTION.recursionLimit)) { ctx.warning('技能连锁超过模拟深度，结果存在截断'); return }
+  const selected = selectedId == null ? actorSkill(actor.skill, actor.pokeId, actor.skillId) : MAIN_SKILLS.find(skill => skill.id === selectedId)
   if (!selected) { ctx.warning('未支持主技能：' + actor.skill); return }
   const pick = <T>(rows: readonly T[]) => rows[Math.floor(ctx.random() * rows.length)]!
   const modifiers = (selected.model.effects.some(effect => !effect.profiles || effect.profiles.includes('sampled')) ? ctx.modifiers?.(selected.name) : undefined) ?? { ingredient: 1, berry: 1, healing: 1 }
@@ -50,17 +52,8 @@ export function scoreSkill(actor: ScoreActor, team: ScoreActor[], ctx: ScoreSkil
   const base: ModelContext = { profile: 'sampled', skill: selected, level, actor, team, random: ctx.random, firstIngredient: actor.firstFood }
   const execute = (effects: SkillEffect[], bound?: ScoreActor, multiplier = 1) => {
     for (const effect of effects) {
-      if (effect.profiles && !effect.profiles.includes('sampled')) continue
-      if (effect.condition && !conditionNeedsTarget(effect.condition) && !modelCondition(effect.condition, base)) continue
-      if (effect.chance && 'probability' in effect.chance) {
-        const roll = ctx.random(), pass = effect.chance.test === 'gte' ? roll >= effect.chance.probability : roll < effect.chance.probability
-        if (!pass) continue
-      }
-      for (const { target } of modelTargets(effect.target, base, bound)) {
-        const targetActor = target as ScoreActor, model = { ...base, target }
-        if (!modelCondition(effect.condition, model)) continue
-        if (effect.op === 'grantSkillActivation' && targetActor.activationBonus) continue
-        if (effect.chance && 'targetSkillRolls' in effect.chance && !(ctx.random() < targetSkillProbability(effect.chance, model))) continue
+      for (const {target, ctx: model} of effectBranches(effect, base, bound, 1, ctx.trace)) {
+        const targetActor = target as ScoreActor
         const value = (amount = effect.amount) => modelAmount(amount, model) * multiplier
         switch (effect.op) {
           case 'sequence': execute(effect.effects!, targetActor, multiplier); break
@@ -70,7 +63,7 @@ export function scoreSkill(actor: ScoreActor, team: ScoreActor[], ctx: ScoreSkil
           case 'heal': ctx.heal(targetActor, value() * targetActor.factor * modifiers.healing); break
           case 'help': ctx.helps(targetActor, value()); break
           case 'skillOnlyHelp': ctx.helps(targetActor, value(), true); break
-          case 'grantSkillActivation': targetActor.activationBonus = effect.bonusTrigger!; break
+          case 'grantSkillActivation': grantActivation(targetActor, effect.bonusTrigger!); break
           case 'pot': ctx.pot(value()); break
           case 'crit': ctx.crit(value()); break
           case 'zone': ctx.zone(value()); break
@@ -83,7 +76,7 @@ export function scoreSkill(actor: ScoreActor, team: ScoreActor[], ctx: ScoreSkil
           case 'ingredients': {
             const bonus = modelAmount(effect.roundingBonus, model)
             const amount = effect.roundingBonus ? Math.floor((value() + bonus) * modifiers.ingredient) - Math.floor(bonus * modifiers.ingredient) : Math.floor(value() * modifiers.ingredient)
-            const pool = effect.pool ? INGREDIENTS.filter(item => effect.pool!.includes(item.id)) : INGREDIENTS
+            const pool = modelIngredientPool(effect.pool)
             if (effect.pool) { ctx.ingredient(String(pick(pool).id), amount); break }
             const available = [...pool], draws = effect.draws!
             for (let i = 0; i < Math.min(draws, pool.length); i++) {
@@ -94,16 +87,16 @@ export function scoreSkill(actor: ScoreActor, team: ScoreActor[], ctx: ScoreSkil
           }
           case 'berries': ctx.berries(targetActor, Math.floor(value(target === actor ? effect.selfAmount : effect.otherAmount) * modifiers.berry)); break
           case 'onceBonus': {
-            const hit = actor.disguise && ctx.random() < effect.releaseChance!
-            if (hit) actor.disguise = false
+            const hit = consumeOnce(actor, effect.releaseChance!, 1, () => ctx.random())
             execute(effect.effects!, bound, multiplier * (hit ? 1 + effect.bonus! : 1))
             break
           }
-          case 'accumulateRelease':
-            if (actor.stockpile >= effect.maxStacks! || ctx.random() < effect.releaseChance!) {
-              ctx.charge(Number(selected.extra![effect.extraTable!]!.levels[level - 1]![actor.stockpile])); actor.stockpile = 0
-            } else actor.stockpile++
+          case 'accumulateRelease': {
+            const row = selected.extra![effect.extraTable!]!.levels[level - 1]!
+            const released = advanceStockpile(actor, effect.maxStacks!, effect.releaseChance!, row, 1, () => ctx.random())
+            if (released !== undefined) ctx.charge(released)
             break
+          }
         }
       }
     }
@@ -114,7 +107,7 @@ export function scoreSkill(actor: ScoreActor, team: ScoreActor[], ctx: ScoreSkil
   if (selection?.kind === 'choose') { scoreSkill(actor, team, ctx, selection.fallbackSkillId, depth + 1); return }
   if (selection?.kind === 'copy') {
     const targets = team.filter(target => target !== actor), target = targets.length ? pick(targets) : undefined
-    const copied = target ? skillByPokedexName(target.skill, target.pokeId) : undefined
+    const copied = target ? actorSkill(target.skill, target.pokeId, target.skillId) : undefined
     const failed = !target || !copied?.model.copyable || selection.blockedPokemon!.includes(target.pokeId)
     scoreSkill(actor, team, ctx, failed ? selection.fallbackSkillId : copied!.id, depth + 1)
     return

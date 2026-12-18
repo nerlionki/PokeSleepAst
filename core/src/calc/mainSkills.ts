@@ -52,12 +52,16 @@ for (const pokemon of ANNOUNCED.pokemon) {
 }
 export const MAIN_SKILLS = MAIN_SKILL_CATALOG.filter((skill): skill is MainSkill => skill.model != null)
 
+export const skillsById = new Map(MAIN_SKILLS.map(skill => [skill.id, skill]))
+export const skillFamilies = skillRouting.modules.mainSkills.families as Record<string, number[]> | undefined
 const exactSkills = new Map<string, MainSkill>()
 const foldedSkills = new Map<string, MainSkill>()
+const foldedNames = new Map<string, string>()
 for (const skill of MAIN_SKILLS) {
   for (const name of [skill.name, ...skill.aliases]) {
     if (!exactSkills.has(name)) exactSkills.set(name, skill)
     const folded = foldText(name)
+    foldedNames.set(name, folded)
     if (!foldedSkills.has(folded)) foldedSkills.set(folded, skill)
   }
 }
@@ -67,14 +71,21 @@ const PLUS_ALIAS = foldText(skillRouting.modules.mainSkills.plusAlias)
 export function skillByPokedexName(name: string, pokeId?: number): MainSkill | undefined {
   // 模拟每次发动会多次查询，固定名称与别名只折叠一次。
   if (pokeId == null && exactSkills.has(name)) return exactSkills.get(name)
-  const folded = foldText(name)
+  const folded = foldedNames.get(name) ?? foldText(name)
   // 同名技能依物种分流；使用唯一规范名的复制/挥指保持选中的变体。
   if (folded === SELECT_ALIAS) {
     const id = (skillRouting.modules.mainSkills.selectByPokemon as Record<string, number>)[String(pokeId)] ?? skillRouting.modules.mainSkills.selectDefault
-    return MAIN_SKILLS.find(skill => skill.id === id)
+    return skillsById.get(id)
   }
   if (folded === PLUS_ALIAS && pokeId === skillRouting.modules.mainSkills.plusPokemon) return MAIN_SKILLS.find(skill => skill.id === skillRouting.modules.mainSkills.plusSkill)
   return exactSkills.get(name) ?? foldedSkills.get(folded)
+}
+
+export function actorSkill(name: string, pokeId: number, skillId?: number) {
+  const skill = skillId == null ? undefined : skillsById.get(skillId)
+  // Callers can intentionally substitute a different skill (copy or preview).
+  if (skill && (name === skill.name || skill.aliases.includes(name))) return skill
+  return skillByPokedexName(name, pokeId)
 }
 
 export function catalogSkillForPokemon(pokemon: PokemonCatalogRow) {

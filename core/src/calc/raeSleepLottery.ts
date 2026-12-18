@@ -1,7 +1,7 @@
 import { clusterSleepBudgets } from './sleepBudgetClusters'
 import { createSleepRandom } from './sleepTransition'
 
-/** RAE Worker deployment 484feac. Candidate flags and resolved weights come from the caller's snapshot. */
+/** RAE Worker deployment 037dcd9. Candidate flags and resolved weights come from the caller's snapshot. */
 export interface RaeSleepCandidate {
   internalId: number
   unlockRank: number
@@ -204,18 +204,25 @@ function frontierSize(partitions: Map<number, number>[]): number {
   return partitions.reduce((sum, part) => sum + part.size, 0)
 }
 
-function budgetAccumulator(spo: number, slots: SleepSlot[]) {
-  if (!Number.isInteger(spo)) return undefined
+function budgetAccumulator(spo: number, slots: SleepSlot[], exact: boolean) {
+  // With integral costs an unclustered path stays on the starting fractional grid.
+  // Clustering may round a representative, mixing two grids in the same frontier.
+  const whole = Math.floor(spo)
+  const fraction = spo - whole
+  if (!Number.isSafeInteger(whole) || whole < 0 || (fraction && !exact)) return undefined
   const maxFiller = Math.max(0, ...slots.flatMap(slot => slot.pools[0]!.fillers.map(row => row.spo)))
   // A balance can only become negative through an unaffordable filler.
   const offset = maxFiller * slots.length
-  const length = spo + offset + 1
+  const length = whole + offset + 1
+  // Negative filler balances must retain every bit of the fractional part.
+  if (fraction && (fraction - offset) + offset !== fraction) return undefined
   if (length > 180_000) return undefined
   const partitions = Array.from({ length: 4 }, () => ({ values: new Float64Array(length), touched: [] as number[] }))
   return {
+    partitions, offset,
     add(partition: number, budget: number, mass: number) {
       const { values, touched } = partitions[partition]!
-      const index = budget + offset
+      const index = Math.floor(budget) + offset
       const previous = values[index]!
       if (previous === 0) touched.push(index)
       values[index] = previous + mass
@@ -224,7 +231,7 @@ function budgetAccumulator(spo: number, slots: SleepSlot[]) {
       return partitions.map(({ values, touched }) => {
         const frontier = new Map<number, number>()
         for (const index of touched) {
-          frontier.set(index - offset, values[index]!)
+          frontier.set(index - offset + fraction, values[index]!)
           values[index] = 0
         }
         touched.length = 0
@@ -247,8 +254,10 @@ function advanceTree(
   const pruneBeforeCamp = firstHit && slots.at(-1)?.kind === 'camp'
   // RAE drops misses that cannot hit in the current natural slot before reaching
   // camp. Surviving paths still use the original budget for the camp draw.
-  const trackTargetFrontier = firstHit && model.precision === 'medium' && !pruneBeforeCamp
-  const accumulation = trackTargetFrontier ? undefined : budgetAccumulator(spo, slots)
+  // Zero-mass budget keys affect Otsu boundaries even when a camp slot follows.
+  const preserveClusterKeys = firstHit && model.precision === 'medium'
+  const trackTargetFrontier = preserveClusterKeys && !pruneBeforeCamp
+  const accumulation = preserveClusterKeys ? undefined : budgetAccumulator(spo, slots, model.precision === 'high')
   const targetMinimums: number[][] = []
   if (trackTargetFrontier) {
     let following = [Infinity, Infinity, Infinity, Infinity]
@@ -274,7 +283,7 @@ function advanceTree(
       const { outcomes, cumulative } = pool.buckets
       const styleFactors = onStyle && new Float64Array(pool.styles.outcomes.length)
       const transfer = (row: Outcome, remaining: number, fraction: number, mass: number) => {
-        if (mass <= 0 && !trackTargetFrontier) return
+        if (mass <= 0 && !preserveClusterKeys) return
         // Keep the same key after spending integer costs in different orders.
         // Rounded Otsu centers start a new, integral budget path.
         const integral = remaining - row.spo
@@ -357,6 +366,23 @@ function advanceTree(
           }
           if (last) continue
           const balance = Math.floor(remaining)
+          if (accumulation) {
+            // Preserve branch order, including first touch, to keep FP sums reproducible.
+            const base = balance + accumulation.offset
+            const partitions = accumulation.partitions
+            for (let index = 0; index < end; index++) {
+              const row = outcomes[index]!
+              const branch = row.weight * factor
+              const amount = firstHit ? branch * (1 - row.hits) : branch
+              if (amount <= 0) continue
+              const bucket = partitions[usedLimits | row.limits]!
+              const key = base - row.spo
+              const previous = bucket.values[key]!
+              if (previous === 0) bucket.touched.push(key)
+              bucket.values[key] = previous + amount
+            }
+            continue
+          }
           const residual = remaining === balance ? 0 : fraction
           for (let index = 0; index < end; index++) {
             const row = outcomes[index]!

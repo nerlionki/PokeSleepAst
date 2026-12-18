@@ -6,7 +6,7 @@ import extracted0 from '../data/client-defaults.resource'
 import extracted1 from '../data/calc-tables.resource'
 import { cloneData } from './dataClone'
 import { researchActivity, researchSleepStyles, sameResearchAvailability, activityValues, type ActivityContext, type ResearchActivitySelection } from './activities'
-import { pendingResearchPokemon } from './researchAvailability'
+import { researchTaskActivity } from './activities'
 import { normalizeEventMix, openSleepSlots, type EventMix } from './sleepRules'
 import { isLastRollExcluded, isRaeFiller, raeSpoBudget, raeSpoCost, RAE_SPO_RATE, requireRaeSleepLottery } from './sleepLastRoll'
 import type { IslandId, SleepType } from '../types'
@@ -324,7 +324,7 @@ function mergeIntervals(intervals: EfficiencyInterval[]): EfficiencyInterval[] {
 }
 
 interface SplitLeaders { catch: { value: number, splits: number[] }, candy: { value: number, splits: number[] } }
-export const BABY_EFFICIENCY_CHECKPOINT_VERSION = 17
+export const BABY_EFFICIENCY_CHECKPOINT_VERSION = 18
 export interface BabyEfficiencyCheckpoint {
   version: typeof BABY_EFFICIENCY_CHECKPOINT_VERSION
   /** 捕捉目标组；用于丢弃南瓜精合并前的旧续算结果。 */
@@ -351,7 +351,7 @@ export function* babyEfficiencySteps(
   islands?: EfficiencyIsland[],
   checkpoint?: BabyEfficiencyCheckpoint,
 ): Generator<BabyEfficiencyCheckpoint, BabyEfficiencyResult> {
-  const availability = researchActivity(options.activity ?? checkpoint?.options.activity, options.activity?.pendingPokemon ?? pendingResearchPokemon())
+  const availability = researchTaskActivity(options.activity, checkpoint?.options.activity)
   if (checkpoint && checkpoint.version !== BABY_EFFICIENCY_CHECKPOINT_VERSION) throw new Error('续算规则或参数与检查点不一致，请重新计算')
   if (checkpoint && !sameResearchAvailability(checkpoint.options.activity, availability)) checkpoint = undefined
   options = { ...options, activity: availability, ...(options.completionTarget != null && { completionTarget: resolveSleepStyleRef(options.completionTarget) ?? options.completionTarget }) }

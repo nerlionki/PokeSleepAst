@@ -27,6 +27,7 @@ export default defineConfig({
   resolve: {
     dedupe: ['vue', 'pinia'],
     alias: {
+      ...(process.env.VITEST ? { 'vue/server-renderer': fileURLToPath(new URL('./node_modules/vue/server-renderer/index.mjs', import.meta.url)) } : {}),
       '#platform': fileURLToPath(new URL('./src/platform', import.meta.url)),
       vue: fileURLToPath(new URL('./node_modules/vue/dist/vue.runtime.esm-bundler.js', import.meta.url)),
       pinia: fileURLToPath(new URL('./node_modules/pinia/dist/pinia.js', import.meta.url)),

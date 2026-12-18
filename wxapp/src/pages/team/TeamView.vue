@@ -10,6 +10,7 @@ import Segmented from '../../generated/components/shared/Segmented.vue'
 import ComparePane from '../../generated/components/team/ComparePane.vue'
 import TeamsPane from './TeamsPane.vue'
 import MealPlanPane from '../../generated/components/team/MealPlanPane.vue'
+import ScorePlanPane from '../../generated/components/team/ScorePlanPane.vue'
 import { teamTabs, useTeamPage } from '../../../../core/src/composables/useTeamPage'
 
 const { tab, adjusting, settingsStore } = useTeamPage()
@@ -20,17 +21,18 @@ const swipe = useTabSwipe(tab, () => teamTabs.filter(option => features.enabled(
 <template>
   <view @touchstart.stop="swipe.touchStart" @touchend.stop="swipe.touchEnd" @touchcancel.stop="swipe.touchCancel" class="stack fixed-tab-view">
     <GuideEntry page="team" :show-trigger="false" />
-    <button class="btn ghost" type="button" aria-haspopup="dialog" @click="adjusting = true">{{ translateUi("配队加成设置") }}</button>
     <Dialog v-if="adjusting" :title="translateUi('配队加成设置')" @close="adjusting = false">
       <p class="muted">{{ translateUi("修改立即同步全局设置。") }}</p>
       <EnvironmentFields :value="settingsStore.settings" @change="settingsStore.setEnvironment" />
     </Dialog>
-    <Segmented page-tabs guide-id="guide-team-tabs" v-model="tab" :options="teamTabs" />
+    <Segmented page-tabs class="plan-tabs" guide-id="guide-team-tabs" v-model="tab" :options="teamTabs" />
     <TabContent :reset-on="tab">
       <div class="stack">
+        <button v-if="tab !== 'score'" class="btn ghost" type="button" aria-haspopup="dialog" @click="adjusting = true">{{ translateUi("配队加成设置") }}</button>
         <TeamsPane v-if="tab === 'team'" />
         <ComparePane v-else-if="tab === 'cmp'" />
         <MealPlanPane v-else-if="tab === 'meal'" />
+        <ScorePlanPane v-else-if="tab === 'score'" />
       </div>
     </TabContent>
   </view>

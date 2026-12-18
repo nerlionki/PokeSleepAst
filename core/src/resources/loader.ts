@@ -1,3 +1,4 @@
+import { expandV3 } from './modelV3'
 import { ACTIVITY_CAPABILITIES } from './activityModel'
 import { RESOURCE_ORIGIN, installSnapshot, type ResourceContext, type ResourceManifest, type ResourceSnapshot, type ResourceFile } from './runtime'
 import { sha256, utf8 } from './sha256'
@@ -18,11 +19,13 @@ const MAX_DATA_BYTES = 8_000_000
 export function validManifest(value: unknown, context?: ResourceContext): value is ResourceManifest {
   if (!value || typeof value !== 'object') return false
   const m = value as ResourceManifest
-  if (m.schemaVersion !== 1 || m.contract !== 'sleepast-data-v2' || m.clientMajor !== 2 || !/^\d+\.\d+\.\d+(?:\.\d+)?$/.test(m.version)) return false
-  if (m.activityModelVersion !== 2 || !Array.isArray(m.requiredCapabilities) || !m.requiredCapabilities.every(capability => capability === UNIFIED_CATALOG_CAPABILITY || (ACTIVITY_CAPABILITIES as readonly string[]).includes(capability))) return false
+  const v3 = m.contract === 'sleepast-data-v3'
+  if (m.schemaVersion !== 1 || (!v3 && m.contract !== 'sleepast-data-v2') || m.clientMajor !== 2 || !/^\d+\.\d+\.\d+(?:\.\d+)?$/.test(m.version)) return false
+  if (m.activityModelVersion !== 2 || !Array.isArray(m.requiredCapabilities) || !m.requiredCapabilities.every(capability => capability === UNIFIED_CATALOG_CAPABILITY || v3 && capability === 'catalog-ids-v3' || (ACTIVITY_CAPABILITIES as readonly string[]).includes(capability))) return false
+  if (v3 && (m.mainSkillModelVersion !== 2 || !m.requiredCapabilities.includes('catalog-ids-v3') || !m.requiredCapabilities.includes(UNIFIED_CATALOG_CAPABILITY))) return false
   if (m.mainSkillModelVersion !== undefined && m.mainSkillModelVersion !== 1 && m.mainSkillModelVersion !== 2) return false
   if (!Array.isArray(m.files) || m.files.slice().sort().join('\n') !== RESOURCE_FILES.join('\n')) return false
-  const prefixes = (context ? [`/${context}`] : ['', '/prod', '/test']).map(base => `${base}/resources/v2/releases/${m.version}/`)
+  const prefixes = (context ? [`/${context}`] : ['', '/prod', '/test']).map(base => `${base}/resources/v${v3 ? 3 : 2}/releases/${m.version}/`)
   const prefix = prefixes.find(prefix => m.data?.path?.startsWith(prefix)) ?? '!invalid!'
   const validFile = (f: ResourceFile) => f && typeof f.path === 'string' && f.path.startsWith(prefix) && !/[\\?#%]/.test(f.path) && !f.path.split('/').includes('..') && Number.isSafeInteger(f.bytes) && f.bytes > 0 && f.bytes <= MAX_DATA_BYTES && /^[a-f0-9]{64}$/.test(f.sha256)
   return Boolean(validFile(m.data) && m.assets && typeof m.assets === 'object' && !Array.isArray(m.assets) && Object.entries(m.assets).every(([key,file]) => /^(images|items|sprites)\/[\w/.-]+$/.test(key) && !key.split('/').includes('..') && validFile(file)))
@@ -33,6 +36,7 @@ export function decodeSnapshot(manifest: unknown, payload: string, context?: Res
   if (bytes.length !== manifest.data.bytes || sha256(bytes) !== manifest.data.sha256) throw new Error('资料完整性校验失败')
   const data = JSON.parse(payload) as Record<string, unknown>
   if (!data || Array.isArray(data) || Object.keys(data).sort().join('\n') !== RESOURCE_FILES.join('\n') || Object.values(data).some(value => value === null || typeof value !== 'object')) throw new Error('资料包不完整')
+  if (manifest.contract === 'sleepast-data-v3') expandV3(data)
   validateActivityResource(data)
   validateCatalogReferences(data)
   const mainSkillModelVersion = manifest.mainSkillModelVersion ?? 1
@@ -49,7 +53,7 @@ export function decodeSnapshot(manifest: unknown, payload: string, context?: Res
   }
   return { manifest, data }
 }
-export async function initializeResources(transport: ResourceTransport, budget = 8000, onProgress: (progress: LoadingProgress) => void = () => {}, context?: ResourceContext): Promise<'remote' | 'cache' | 'bundled'> {
+export async function initializeResources(transport: ResourceTransport, budget = 8000, onProgress: (progress: LoadingProgress) => void = () => {}, context?: ResourceContext, protocol: 2 | 3 = 2): Promise<'remote' | 'cache' | 'bundled'> {
   let finished = false
   const report = (percent: number, label: string) => { if (!finished) onProgress({ percent, label }) }
   report(0, '正在读取本地资料…')
@@ -62,7 +66,13 @@ export async function initializeResources(transport: ResourceTransport, budget =
       transport.readCache(),
       new Promise<null>(resolve => { cacheTimer = setTimeout(() => resolve(null), 1000) }),
     ]).finally(() => clearTimeout(cacheTimer))
-    if (value) { const saved = JSON.parse(value); cache = decodeSnapshot(saved.manifest, saved.payload, context); cachedPayload = saved.payload }
+    if (value) {
+      const saved = JSON.parse(value)
+      if (saved.manifest?.contract === 'sleepast-data-v' + protocol) {
+        cache = decodeSnapshot(saved.manifest, saved.payload, context)
+        cachedPayload = saved.payload
+      }
+    }
   } catch { /* corrupted or unavailable storage falls back to bundled resources */ }
   let timer: ReturnType<typeof setTimeout> | undefined
   const deadline = Date.now() + budget
@@ -70,8 +80,8 @@ export async function initializeResources(transport: ResourceTransport, budget =
   try {
     const result = await Promise.race([
       (async () => {
-        const manifest = JSON.parse(await transport.fetchText(`${RESOURCE_ORIGIN}${context ? '/' + context : ''}/resources/v2/manifest.json`, budget))
-        if (!validManifest(manifest, context)) throw new Error('资料版本不兼容')
+        const manifest = JSON.parse(await transport.fetchText(`${RESOURCE_ORIGIN}${context ? '/' + context : ''}/resources/v${protocol}/manifest.json`, budget))
+        if (!validManifest(manifest, context) || manifest.contract !== 'sleepast-data-v' + protocol) throw new Error('资料版本不兼容')
         if (cache && manifest.data.sha256 === cache.manifest.data.sha256 && manifest.version === cache.manifest.version) {
           return { snapshot: cache, payload: cachedPayload!, source: 'cache' as const }
         }

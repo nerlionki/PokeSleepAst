@@ -8,7 +8,8 @@ import { migrateCandyStocks } from '../calc/candyPlan'
 import type { CatchGoal } from '../calc/catch'
 import { DEFAULT_BABY_EFFICIENCY, DEFAULT_COMPLETION_EFFICIENCY, normalizeBabyEfficiencyPokemonId, validateBabyEfficiency, type BabyEfficiencyOptions, type EfficiencyPrecision } from '../calc/babyEfficiency'
 import { DEFAULT_WHISTLE, normalizeWhistleOptions, type WhistleOptions } from '../calc/whistle'
-import { loadJson, saveJson } from '../storage'
+import { loadMigratable, migrateStore } from './migration'
+import { saveJson } from '../storage'
 import { defaultSplitOptions, normalizeSplitOptions, type SplitOptions } from '../calc/splitSleep'
 import type { CompletionEfficiencyOptions } from '../calc/completionEfficiency'
 import { normalizeEncounterGoals, type EncounterGoal } from '../calc/encounterPlan'
@@ -34,6 +35,8 @@ interface PlanState {
   shinyUp: boolean
   catchGoals: CatchGoal[]
   encounterGoals: EncounterGoal[]
+  missions?: Record<string, Record<string, import('../calc/eventMissions').MissionProgress>>
+  eventCandy?: Record<string, { used: Record<string,number>, budget: number | string }>
   candyRows: CandyRow[]
   candyStocks: Record<string, number>
   babyEfficiency: BabyEfficiencyOptions
@@ -69,7 +72,9 @@ export const usePlanStore = defineStore('plans', () => {
   const ready = ref(stores_plans_config_clientDefaults["readyInitial"])
 
   async function hydrate() {
-    const { undiscoveredBoost: _legacyBoost, undiscoveredPreference: _legacyPreference, ...saved } = await loadJson<Partial<PlanState> & { undiscoveredBoost?: boolean, undiscoveredPreference?: boolean }>('plans', empty)
+    const original = await loadMigratable<Partial<PlanState> & { migrationVersion?: number, undiscoveredBoost?: boolean, undiscoveredPreference?: boolean }>('plans')
+    if (original && (typeof original !== 'object' || Array.isArray(original) || (original.migrationVersion ?? 1) > 2)) throw new Error('Invalid plans')
+    const { undiscoveredBoost: _legacyBoost, undiscoveredPreference: _legacyPreference, ...saved } = original ? cloneData(original) : {}
     const babyEfficiency = { ...DEFAULT_BABY_EFFICIENCY, ...saved.babyEfficiency }
     babyEfficiency.pokeId = normalizeBabyEfficiencyPokemonId(babyEfficiency.pokeId)
     const selectionMode = saved.completionEfficiency?.selectionMode === 'free' ? 'free' : 'sleepdex'
@@ -91,11 +96,17 @@ export const usePlanStore = defineStore('plans', () => {
       babyEfficiency: validateBabyEfficiency(babyEfficiency, false) ? { ...DEFAULT_BABY_EFFICIENCY } : babyEfficiency,
       completionEfficiency: validateBabyEfficiency(completionEfficiency, false) ? { ...DEFAULT_COMPLETION_EFFICIENCY, selectionMode } : completionEfficiency,
     }
+    if (original && original.migrationVersion !== 2) {
+      await migrateStore('plans', original, { ...plan.value, migrationVersion: 2 })
+    }
     ready.value = true
   }
 
+  let saving = Promise.resolve()
   watch(plan, (v) => {
-    if (ready.value) void saveJson('plans', v)
+    if (!ready.value) return
+    const snapshot = cloneData({ ...v, migrationVersion: 2 })
+    saving = saving.catch(() => {}).then(() => saveJson('plans', snapshot))
   }, { deep: true })
 
   function toggleStyle(ref: SleepStyleRef) {

@@ -18,10 +18,12 @@ export interface ExchangePlan {
   offers: Record<string, number>
   bundles: Record<string, number>
   rewards: Record<string, boolean>
+  rewardStatus?: Record<string, 'available' | 'claimed'>
+  globalRewards?: Partial<Record<'unlocked' | 'forecast' | 'claimed', number>>
 }
 
 export function emptyExchangePlan(): ExchangePlan {
-  return { owned: 0, researchDays: 0, researchPerDay: 0, communityPerDay: 0, offers: {}, bundles: {}, rewards: {} }
+  return { owned: 0, researchDays: 0, researchPerDay: 0, communityPerDay: 0, offers: {}, bundles: {}, rewards: {}, rewardStatus: {}, globalRewards: {} }
 }
 
 export function shopsForEvent(event?: ActivityAnnouncement): ExchangeShop[] {
@@ -145,18 +147,36 @@ export function exchangeClockBoundaries(shops: ExchangeShop[], catalog: EventBun
 export function calculateExchangePlan(shop: ExchangeShop, plan: ExchangePlan, catalog: EventBundleCatalog | null, now: number) {
   const offers = shop.exchange.offers.reduce((sum, offer) =>
     sum + (offer.id ? exchangeQuantity(plan.offers[offer.id], offer.limit) * offer.cost : 0), 0)
+  const sales = new Set<string>()
   let bundleIncome = 0
   let diamonds = 0
   for (const { bundle, quantity } of exchangeBundles(shop, catalog, now)) {
+    const sale = JSON.stringify([bundle.id, bundle.saleStartsAt, bundle.saleEndsAt])
+    if (sales.has(sale)) continue
+    sales.add(sale)
     const selected = exchangeQuantity(plan.bundles[bundle.id], bundle.purchaseLimit)
     bundleIncome += selected * quantity
     if (bundle.price.unit === '钻石') diamonds += selected * bundle.price.amount
   }
-  const selectedRewards = exchangeRewards(shop, now).flatMap(group => group.rewards.filter(reward => plan.rewards[reward.id]))
+  const groups = exchangeRewards(shop, now)
+  const selectedRewards = groups.flatMap(group => group.rewards.filter(reward =>
+    plan.rewards[reward.id] && plan.rewardStatus?.[reward.id] !== 'claimed'))
+  const available = groups.filter(group => Date.parse(group.opensAt) <= now)
+    .flatMap(group => group.rewards).reduce((sum, reward) =>
+      sum + (plan.rewards[reward.id] && plan.rewardStatus?.[reward.id] === 'available' ? reward.quantity : 0), 0)
   const rewardIncome = selectedRewards.reduce((sum, reward) => sum + reward.quantity, 0)
+  // Claimed currency is already represented by the user's current balance.
+  const unlocked = exchangeQuantity(plan.globalRewards?.unlocked)
+  const forecast = exchangeQuantity(plan.globalRewards?.forecast)
   const days = exchangeQuantity(plan.researchDays, exchangeResearchDays(shop, now))
   const research = days * exchangeQuantity(plan.researchPerDay)
   const communityResearch = selectedRewards.some(isNoCommunityGift) ? 0 : days * exchangeQuantity(plan.communityPerDay)
-  const income = exchangeQuantity(plan.owned) + research + communityResearch + bundleIncome + rewardIncome
-  return { income, spent: offers, remaining: income - offers, research, communityResearch, bundleIncome, rewardIncome, diamonds }
+  const income = exchangeQuantity(plan.owned) + research + communityResearch + bundleIncome + rewardIncome + unlocked + forecast
+  const confirmed = exchangeQuantity(plan.owned) + available + unlocked
+  const breakdown = {
+    inventory: exchangeQuantity(plan.owned), available: available + unlocked, conditional: rewardIncome - available,
+    projected: research + communityResearch + forecast, paid: bundleIncome, exchangeCost: offers,
+    confirmedDeficit: Math.max(0, offers - confirmed), deficit: Math.max(0, offers - income),
+  }
+  return { breakdown, income, spent: offers, remaining: income - offers, research, communityResearch, bundleIncome, rewardIncome, diamonds }
 }

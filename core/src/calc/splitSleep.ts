@@ -4,7 +4,7 @@ import ruleParameters from '../data/rule-parameters.resource'
 import clientFactoryDefaults from '../data/client-defaults.resource'
 import { cloneData } from './dataClone'
 import { researchActivity, researchSleepStyles, activityValues, type ResearchActivitySelection } from './activities'
-import { pendingResearchPokemon } from './researchAvailability'
+import { researchTaskActivity, sameResearchRules } from './activities'
 import { activityEfficiencyIsland } from './babyEfficiency'
 import type { IslandId, SleepType } from '../types'
 import { ISLANDS, SLEEP_STYLES, type SleepStyleRow } from './data'
@@ -133,8 +133,8 @@ export interface SplitResult {
 }
 interface SessionMetric { count: number, probability: number, candies: number[] }
 interface Session extends SessionMetric { second: SessionMetric, camp?: SessionMetric }
-export const SPLIT_CHECKPOINT_VERSION = 12
-export interface SplitCheckpoint { version: typeof SPLIT_CHECKPOINT_VERSION, signature: string, pendingPokemon?: number[], completed: number, sessions: Session[][] }
+export const SPLIT_CHECKPOINT_VERSION = 13
+export interface SplitCheckpoint { version: typeof SPLIT_CHECKPOINT_VERSION, signature: string, clock?: ResearchActivitySelection['clock'], startDate?: string, pendingPokemon?: number[], completed: number, sessions: Session[][] }
 export interface SplitRequest { splitOptions: SplitOptions, checkpoint?: SplitCheckpoint }
 export type SplitMessage = { type: 'checkpoint', checkpoint: SplitCheckpoint } | { type: 'progress', completed: number, total: number } | { type: 'result', result: SplitResult } | { type: 'error', message: string }
 export function splitScore(values: number[], maxima: number[], metrics: SplitMetric[]): number | null {
@@ -189,7 +189,7 @@ function fixedPool(island: EfficiencyIsland, strength: number) {
 }
 /** User-approved 100-score search; DPR/rewards stay in the existing shared model. */
 export function* splitSleepSteps(request: SplitRequest): Generator<SplitCheckpoint, SplitResult> {
-  const context = researchActivity(request.splitOptions.activity, pendingResearchPokemon())
+  const context = researchTaskActivity(request.splitOptions.activity, request.checkpoint && { clock: request.checkpoint.clock, startDate: request.checkpoint.startDate, pendingPokemon: request.checkpoint.pendingPokemon })
   const effects = activityValues(context, request.splitOptions.island, undefined, (splitSleep_splitSleepSteps_runtimeParameters.p001 as 240), { drowsyPowerMultiplier: request.splitOptions.eventMult, eventMix: normalizeEventMix(request.splitOptions.eventMix) })
   const options: SplitOptions = { ...JSON.parse(JSON.stringify(request.splitOptions)), activity: context, eventMult: effects.drowsyPowerMultiplier, eventMix: effects.eventMix }
   const error = validateSplitOptions(options)
@@ -207,6 +207,7 @@ export function* splitSleepSteps(request: SplitRequest): Generator<SplitCheckpoi
   const sessions: Session[][] = checkpoint ? JSON.parse(JSON.stringify(checkpoint.sessions)) : options.targets.map(() => [])
   let completed = checkpoint?.completed ?? 0
   const precedingCounts = options.campTicket ? 10 : 9
+  const reuseDraw = !options.campTicket && sameResearchRules(context)
   const validSession = (session?: SessionMetric) => Boolean(session && Number.isFinite(session.count) && session.count >= 0
     && Number.isFinite(session.probability) && session.probability >= 0 && session.probability <= 1
     && Array.isArray(session.candies) && session.candies.length === precedingCounts
@@ -226,9 +227,9 @@ export function* splitSleepSteps(request: SplitRequest): Generator<SplitCheckpoi
     const base = efficiencyIslands(target.pokeId, target.kind === 'style' ? target.style : undefined, context, target.kind === 'candy' ? 'candy' : undefined).find(row => row.id === options.island)!
     const statistic: 'first-hit' | 'expectation' = target.kind === 'style' && target.statistic !== 'expectation' ? 'first-hit' : 'expectation'
     const island = activityEfficiencyIsland(base, context)
-    const secondIsland = activityEfficiencyIsland(base, context, 1)
+    const secondIsland = reuseDraw ? island : activityEfficiencyIsland(base, context, 1)
     const pool = fixedPool(island, options.strength)
-    const secondPool = fixedPool(secondIsland, options.strength)
+    const secondPool = reuseDraw ? pool : fixedPool(secondIsland, options.strength)
     const keyOf = createDrawStateKey(), cache = new Map<string, EfficiencySimulation>()
     return {
       status, statistic, cache, keyOf,
@@ -283,12 +284,15 @@ export function* splitSleepSteps(request: SplitRequest): Generator<SplitCheckpoi
             candies: Array.from({ length: precedingCounts }, (_, before) => efficiencyRewardsAfterResearch(simulation!, before).candy / iterations),
           } : { count: 0, probability: 0, candies: Array(precedingCounts).fill(0) }
         }
-        const session: Session = { ...simulate(false), second: simulate(false, true) }
+        // Same score and sleep type only. Pairing selects the candy entry by prior encounter count.
+        const first = simulate(false)
+        const second = reuseDraw ? { ...first, candies: first.candies.slice() } : simulate(false, true)
+        const session: Session = { ...first, second }
         if (options.campTicket) session.camp = simulate(true)
         sessions[targetIndex]![offset] = session
         completed++
       }
-      yield { version: SPLIT_CHECKPOINT_VERSION, signature, pendingPokemon: context.pendingPokemon, completed, sessions }
+      yield { version: SPLIT_CHECKPOINT_VERSION, signature, clock: context.clock, startDate: context.startDate, pendingPokemon: context.pendingPokemon, completed, sessions }
     }
     target.cache.clear()
     preparedTargets[targetIndex] = undefined

@@ -14,7 +14,7 @@ import { computed, ref, shallowRef } from 'vue'
 import { storeToRefs } from 'pinia'
 import { boxLabel } from '../../calc/boxFilter'
 import { pokeById } from '../../calc/data'
-import { CANDY_BOOSTS, CANDY_PLAN_MODES, CANDY_PLANNING_ACTIVITY, candyBoostPolicy, candyRowFromBox, familyOf, planCandy, type CandyBoostId, type CandyRow } from '../../calc/candyPlan'
+import { candyRowFromBox, familyOf, freeCandyPlans, type CandyBoostId, type CandyRow } from '../../calc/candyPlan'
 import { useBoxStore } from '../../stores/box'
 import { usePlanStore } from '../../stores/plans'
 import type { BoxPokemon } from '../../types'
@@ -44,11 +44,8 @@ function importFromBox(pokemon: BoxPokemon) {
   imported.value.add(pokemon.uid)
 }
 
-const plans = computed(() => CANDY_PLAN_MODES.map(mode => ({
-  mode, ...planCandy(plan.value.candyRows, plan.value.candyStocks, mode, CANDY_PLANNING_ACTIVITY),
-})))
+const plans = computed(() => freeCandyPlans(plan.value.candyRows, plan.value.candyStocks))
 const active = computed(() => plans.value.find(row => row.mode === mode.value)!)
-const boost = computed(() => candyBoostPolicy(mode.value, CANDY_PLANNING_ACTIVITY))
 
 function addRow() {
   draftStocks.value = {}
@@ -125,8 +122,7 @@ function missingOf(index: number) {
     </div>
     <div class="stack candy-workspace">
     <div class="stack candy-toolbar">
-    <CandyBoostStats :costs="plans" :quota="CANDY_BOOSTS.christmas.quota" />
-    <p v-if="active.over" class="amber">{{ translateUi("超出") }}{{ translateUi(boost.name) }}{{ translateUi("额度") }} {{ active.over.toLocaleString('zh-CN') }} {{ translateUi("颗") }}</p>
+    <CandyBoostStats :costs="plans" :quota="Infinity" />
     <p v-if="active.missing" class="amber">{{ translateUi("缺糖") }} {{ active.missing.toLocaleString('zh-CN') }} {{ translateUi("颗") }}</p>
     <div class="row">
       <button class="btn" type="button" aria-haspopup="dialog" @click="addRow">{{ translateUi("新增宝可梦") }}</button>

@@ -1,4 +1,5 @@
-import { withResources, resourceRevision, compatibleCheckpoint } from '../../../core/src/resources/runtime'
+import { checkoutCalculation, type CalculationLease } from './calculationWorker'
+import { resourceRevision, compatibleCheckpoint } from '../../../core/src/resources/runtime'
 import { createSleepSimulationTask, type SleepSimulationWorker } from '../../../core/src/composables/sleepSimulationTask'
 import { SLEEP_SIMULATION_CHECKPOINT_VERSION, type SleepSimulationCheckpoint, type SleepSimulationMessage, type SleepSimulationRequest } from '../../../core/src/calc/sleepSimulation'
 import { requireWorkerSupport } from './compatibility'
@@ -9,7 +10,7 @@ export function useSleepSimulation(campTicket?: () => boolean, precision?: () =>
     requireWorkerSupport()
     await new Promise<void>((resolve, reject) => wx.preDownloadSubpackage({ packageType: 'workers', success: () => resolve(), fail: () => reject(new Error('后台模拟资源下载失败，请检查网络后重试')) }))
     if (!isActive()) throw new Error('模拟已取消')
-    let worker: WechatMiniprogram.Worker | null = null, request: SleepSimulationRequest | null = null
+    let worker: CalculationLease | null = null, request: SleepSimulationRequest | null = null
     let checkpoint: SleepSimulationCheckpoint | undefined, disposed = false, foreground = true, resumeOnKill = false
     let onMessage: (message: SleepSimulationMessage) => void = () => {}
     const persist = () => {
@@ -19,7 +20,7 @@ export function useSleepSimulation(campTicket?: () => boolean, precision?: () =>
     }
     const start = () => {
       if (disposed || !isActive() || worker || !request) return
-      const current = wx.createWorker('workers/sleep.js', { useExperimentalWorker: true }); worker = current
+      const current = checkoutCalculation('workers/sleep.js'); worker = current
       current.onError?.((event) => {
         if (worker !== current || disposed) return
         onMessage({ type: 'error', message: workerErrorMessage(event, '后台模拟失败，请重新尝试') })
@@ -38,7 +39,7 @@ export function useSleepSimulation(campTicket?: () => boolean, precision?: () =>
           try { start() } catch { onMessage({ type: 'error', message: '无法恢复模拟，请重新计算' }) }
         }
       })
-      if (request) current.postMessage(withResources({ ...request, checkpoint }))
+      if (request) current.postMessage({ ...request, checkpoint })
     }
     const hide = () => { foreground = false; resumeOnKill = true; persist(); state.notice.value = request ? '微信可能暂停模拟，返回前台后自动续算' : '' }
     const show = () => {
@@ -54,7 +55,7 @@ export function useSleepSimulation(campTicket?: () => boolean, precision?: () =>
       onMessage(callback) { onMessage = callback }, onError() { /* Native errors are forwarded as error messages. */ },
       postMessage(value) {
         request = value; checkpoint = value.checkpoint; persist()
-        if (worker) worker.postMessage(withResources({ ...value, checkpoint }))
+        if (worker) worker.postMessage({ ...value, checkpoint })
         else start()
       },
       terminate() {

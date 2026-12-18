@@ -1,4 +1,5 @@
-import { resetSkillModelState } from './skillModel'
+import { gameParameter } from '../resources/gameParameters'
+import { adjustedSkill, rewardModifiers, resetSkillModelState } from './skillModel'
 import { ownedSelectionSkill } from './skillModel'
 import runtimeParameters from '../data/runtime-parameters.resource'
 import ruleParameters from '../data/rule-parameters.resource'
@@ -94,6 +95,10 @@ export interface SimOpts {
 
 interface Member {
   activity: ActivityValues
+  subs: string[]
+  ribbon: ReturnType<typeof ribbonBonus>
+  intervals: Map<number, number>
+  modifiers: Map<string, ReturnType<typeof rewardModifiers>>
   disguiseReady?: number
   stockpile?: number[]
   input: ProduceInput
@@ -163,15 +168,16 @@ export function simulateTeam(
     const input = withEffectiveNature(original)
     const species = pokeById(input.pokeId)
     const selected = species ? resolveMemberSkill(species, input) : null
-    const poke = species && selected ? { ...species, mainSkill: selected.name, skillRate: selected.rate } : undefined
+    const poke = species && selected ? { ...species, mainSkillId: selected.id, mainSkill: selected.name, skillRate: selected.rate } : undefined
     if (!poke) continue
     const favored = settings.berries.includes(poke.berry)
     const ex = exEffects(settings, poke.berry, poke.specialty)
     const subs = unlockedSubskills(input.level, input.subskills)
     const ribbon = ribbonBonus(input.ribbonHours ?? 0, stagesLeft(poke.id))
     const skillLv = Math.min(skillMaxFor(poke.mainSkill), effectiveSkillLevel(input.level, input.skillLevel, input.subskills, poke.mainSkill) + ex.skillLevels)
+    const activity = activityValues(snapshot.activity, settings.island, poke, 0)
     members.push({
-      activity: activityValues(snapshot.activity, settings.island, poke, 0),
+      activity, subs, ribbon, intervals: new Map(), modifiers: new Map(),
       input,
       poke,
       energy: Math.min(timeline_simulateTeam_ruleParameters.energyCap, Math.max(0, opts.fixedEnergy ?? input.wakeEnergy ?? settings.sleepScore)),
@@ -185,7 +191,7 @@ export function simulateTeam(
       typeAccelUntil: -1,
       factor: natureStatFactor(input.nature, 'energy'),
       favored,
-      carry: carryLimit(poke.carry, subs, settings.goodCamp, input.carryMode, ribbon.carry, ex.carryExtra + activityValues(snapshot.activity, settings.island, poke, 0).carryCapacityBonus, activityValues(snapshot.activity, settings.island, poke, 0).carryCapacityMultiplier),
+      carry: carryLimit(poke.carry, subs, settings.goodCamp, input.carryMode, ribbon.carry, ex.carryExtra + activity.carryCapacityBonus, activity.carryCapacityMultiplier),
       perHelp: berriesPerHelp(poke.specialty, subs, timeline_berryCount_ruleParameters.berrySFruitBonus),
       ingRate: findingChance(poke.ingredientRate, input.nature, 'ingredient', subs.includes('ingS'), subs.includes('ingM'),
         timeline_simulateTeam_ruleParameters.findingS, timeline_simulateTeam_ruleParameters.findingM),
@@ -211,12 +217,15 @@ export function simulateTeam(
     members.forEach((member, index) => {
       const ex = exEffects(settings, member.poke.berry, member.poke.specialty)
       member.favored = settings.berries.includes(member.poke.berry)
+      member.intervals.clear()
+      member.modifiers.clear()
       member.activity = activityValues(snapshot.activity, settings.island, member.poke, minute)
       member.perHelp = bases[index]!.perHelp + member.activity.berryCountBonus
-      member.skillRate = Math.min(1, bases[index]!.skillRate * ex.skillMultiplier * member.activity.skillRateMultiplier)
-      member.skillLv = Math.min(skillMaxFor(member.poke.mainSkill), bases[index]!.skillLv + ex.skillLevels + member.activity.skillLevelBonus)
-      member.carry = carryLimit(member.poke.carry, unlockedSubskills(member.input.level, member.input.subskills), settings.goodCamp,
-        member.input.carryMode, ribbonBonus(member.input.ribbonHours ?? 0, stagesLeft(member.poke.id)).carry, ex.carryExtra + member.activity.carryCapacityBonus, member.activity.carryCapacityMultiplier)
+      const adjusted = adjustedSkill(bases[index]!.skillRate, bases[index]!.skillLv, skillMaxFor(member.poke.mainSkill), ex, member.activity)
+      member.skillRate = adjusted.rate
+      member.skillLv = adjusted.level
+      member.carry = carryLimit(member.poke.carry, member.subs, settings.goodCamp,
+        member.input.carryMode, member.ribbon.carry, ex.carryExtra + member.activity.carryCapacityBonus, member.activity.carryCapacityMultiplier)
       member.fill = chargeStrength(member.poke.mainSkill, member.skillLv)
       baseBerryUnits[index] = berryUnitEnergy(member.poke.berry, member.input.level, settings.areaBonus, ex.berryMultiplier)
       member.unitBerry = baseBerryUnits[index]! * member.activity.berryEnergyMultiplier * (member.poke.berryType === '超能' ? 1 + berryZone : 1)
@@ -237,19 +246,16 @@ export function simulateTeam(
   function intervalOf(m: Member, minute: number) {
     let accel = 1
     if (minute <= m.accelUntil || minute <= m.typeAccelUntil) accel *= ACCEL_FACTOR
-    return instantInterval(
-      m.poke.interval,
-      m.input.level,
-      m.input.nature,
-      unlockedSubskills(m.input.level, m.input.subskills),
-      helpingBonus,
-      opts.fixedEnergy ?? m.energy,
-      settings.goodCamp,
-      settings.island,
-      m.favored,
-      ribbonBonus(m.input.ribbonHours ?? 0, stagesLeft(m.poke.id)).speedCut,
-      exEffects(settings, m.poke.berry).speed,
-    ) * accel * m.activity.helpIntervalMultiplier
+    // Only the energy tier affects the rounded base interval. Timed buffs apply afterwards.
+    const energy = opts.fixedEnergy ?? m.energy
+    const tier = energyMultiplier(energy)
+    let interval = m.intervals.get(tier)
+    if (interval == null) {
+      interval = instantInterval(m.poke.interval, m.input.level, m.input.nature, m.subs, helpingBonus,
+        energy, settings.goodCamp, settings.island, m.favored, m.ribbon.speedCut, exEffects(settings, m.poke.berry).speed)
+      m.intervals.set(tier, interval)
+    }
+    return interval * accel * m.activity.helpIntervalMultiplier
   }
 
   function expectedHelp(target: EffectActor, amount: number) {
@@ -279,8 +285,14 @@ export function simulateTeam(
     const value = skillValue(m.poke.mainSkill, m.skillLv)
     const skillContext: EffectContext = {
       modifiers: (actor, skillName) => {
-        const effects = activityValues(snapshot.activity, settings.island, { ...(actor as Member).poke, mainSkill: skillName }, minute)
-        return { ingredient: effects.skillIngredientMultiplier, berry: effects.skillBerryMultiplier, shards: effects.skillDreamShardsMultiplier, healing: effects.skillHealingMultiplier }
+        const member = actor as Member
+        const key = activityDate(snapshot.activity, minute) + '/' + skillName
+        const cached = member.modifiers.get(key)
+        if (cached) return cached
+        const effects = activityValues(snapshot.activity, settings.island, { ...member.poke, mainSkill: skillName }, minute)
+        const modifiers = rewardModifiers(effects)
+        member.modifiers.set(key, modifiers)
+        return modifiers
       },
       ingredient: creditSkillFood,
       help: expectedHelp,
@@ -463,6 +475,9 @@ export function simulateTeam(
     }
   }
 
+  const { breakfastMinute, lunchMinute, dinnerMinute, energyDecayMinutes } = timeline_simulateTeam_ruleParameters
+  const dailyBoundaries = [sleepStart, sleepEnd, timeline_simulateTeam_runtimeParameters.p001 as 240]
+  if (!opts.skipCooking && settings.meals) dailyBoundaries.push(breakfastMinute, lunchMinute, dinnerMinute)
   let t = startMin
   while (t < endMin) {
     completeHelps(t, false)
@@ -485,7 +500,7 @@ export function simulateTeam(
         resetSkillModelState(m, 'sleepResearch')
         resetSkillModelState(m, 'sleepStart')
       }
-      const teamBonuses = members.filter(m => unlockedSubskills(m.input.level, m.input.subskills).includes('energyRecover')).length
+      const teamBonuses = members.filter(m => m.subs.includes('energyRecover')).length
       for (const m of members) {
         if (opts.fixedEnergy == null) {
           const recovered = sleepRecoveredEnergy(m.energy, settings.sleepScore, m.input, settings.incense, teamBonuses)
@@ -526,7 +541,17 @@ export function simulateTeam(
         }
       } else meals.push({ name: '无可用食材', recipeId: null, mix: true, potUsed: 0, energy: 0, minute: t, potSize: pot, critChance: 0 })
     }
-    t += 1
+    // Skip only empty minutes. Fractional helps still settle before the next integer tick.
+    let nextTick = t + energyDecayMinutes - t % energyDecayMinutes
+    for (const boundary of dailyBoundaries) {
+      nextTick = Math.min(nextTick, t - clock + boundary + (boundary <= clock ? 1440 : 0))
+    }
+    for (const m of members) {
+      nextTick = Math.min(nextTick, Math.ceil(m.next))
+      if (opts.fixedEnergy == null) nextTick = Math.min(nextTick, Math.floor(m.lastDecay + energyDecayMinutes))
+    }
+    for (const q of extraQueue) nextTick = Math.min(nextTick, Math.ceil(q.minute))
+    t = Math.max(t + 1, nextTick)
   }
 
   completeHelps(endMin, false)
@@ -547,9 +572,9 @@ export function simulateTeam(
 }
 
 export function teamTimeline(settings: Settings, roster: BoxPokemon[]) {
-  const restriction = teamRestrictionError(roster.slice(0, timeline_teamTimeline_ruleParameters.teamSize))
+  const restriction = teamRestrictionError(roster.slice(0, gameParameter(1002, timeline_teamTimeline_ruleParameters.teamSize)))
   if (restriction) throw new Error(restriction)
-  const active = roster.filter((p) => !p.napping).slice(0, timeline_teamTimeline_ruleParameters.teamSize)
+  const active = roster.filter((p) => !p.napping).slice(0, gameParameter(1002, timeline_teamTimeline_ruleParameters.teamSize))
   const hb = teamHelpingBonus(active, settings.helpingBonus)
   const sim = simulateTeam(settings, active, hb)
   const bag: Record<string, number> = {}

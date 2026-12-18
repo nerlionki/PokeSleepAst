@@ -7,6 +7,7 @@ import { splitDetailCollage } from '../../../core/src/calc/ocrVision'
 import type { ImportProgress } from '../../../core/src/calc/ocrImportCore'
 import { fileToImage, loadUrl } from './ocrImages'
 import { loadOcr } from './ocrEngine'
+import { releaseIdleCalculation } from './calculationWorker'
 import { requireWorkerSupport } from './compatibility'
 import type { BoxPokemon } from '../../../core/src/types'
 async function withScreenshotSelection<T>(progress: (value: ImportProgress) => void, run: (worker: ImportWorker, files: string[]) => Promise<T>) {
@@ -19,6 +20,7 @@ async function withScreenshotSelection<T>(progress: (value: ImportProgress) => v
   requireWorkerSupport()
   progress({ stage: '下载识别线程资源', completed: 0, total: files.length, percent: 0 })
   await new Promise<void>((resolve, reject) => wx.preDownloadSubpackage({ packageType: 'workers', success: () => resolve(), fail: () => reject(new Error('识别资源下载失败，请重试')) }))
+  releaseIdleCalculation()
   const native = wx.createWorker('workers/ocr.js', { useExperimentalWorker: true })
   let terminated = false
   let firstMessage = true

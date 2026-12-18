@@ -1,3 +1,4 @@
+import { pinResearchInput } from '../../../core/src/calc/activities'
 import { onScopeDispose, shallowRef, type Ref } from 'vue'
 import { createCalculationWorker, type CalculationWorker } from './calculationWorker'
 import { validateSplitOptions, type SplitMessage, type SplitOptions, type SplitRequest } from '../../../core/src/calc/splitSleep'
@@ -21,7 +22,7 @@ export function useSplitSleep(options: Ref<SplitOptions>) {
     try {
       const input: SplitOptions = JSON.parse(JSON.stringify(options.value))
       const request = completed.prepare(options.value)
-      const current = createCalculationWorker<SplitRequest, SplitMessage>('baby', () => new Worker(new URL('../calc/splitSleep.worker.ts', import.meta.url), { type: 'module' }), value => { notice.value = value })
+      const current = createCalculationWorker<SplitRequest, SplitMessage>('baby', () => new Worker(new URL('../calc/splitSleep.worker.ts', import.meta.url), { type: 'module' }), value => { notice.value = value }, 'split')
       worker = current; busy.value = true
       current.onmessage = ({ data }) => {
         if (worker !== current) return
@@ -30,7 +31,7 @@ export function useSplitSleep(options: Ref<SplitOptions>) {
         else if (data.type === 'error') { error.value = data.message; stop() }
       }
       current.onerror = () => { if (worker === current) { error.value = '后台计算失败，请重试'; stop() } }
-      current.postMessage({ splitOptions: input })
+      current.postMessage({ splitOptions: pinResearchInput(input) })
     } catch { error.value = '无法启动后台计算，请重试'; stop() }
   }
   onScopeDispose(stop)

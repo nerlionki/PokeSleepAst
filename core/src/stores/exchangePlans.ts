@@ -15,7 +15,7 @@ export const useExchangePlans = defineStore('exchange-plans', () => {
   let readable = false
 
   function hydrate() {
-    return loading ??= loadJson<Record<string, ExchangePlan>>(storageKey, {})
+    return loading ??= loadJson<Record<string, ExchangePlan>>(storageKey, {}, true)
       .then(value => {
         plans.value = value && typeof value === 'object' && !Array.isArray(value) ? value : {}
         readable = true

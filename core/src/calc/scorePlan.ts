@@ -22,7 +22,7 @@ const scorePlan_scoreTime_runtimeParameters = runtimeParameters.modules.scorePla
 
 
 // Checkpoint layout includes the ID-based policy and inventories.
-export const SCORE_RULE_VERSION = 6
+export const SCORE_RULE_VERSION = 21
 export interface ScoreSleep {
   start: string
   end: string
@@ -31,7 +31,13 @@ export interface ScoreSleep {
   collectMinutes: number
   settleDelay: number
 }
+export type ScoreGoal = 'maximum' | 'stable' | 'easy'
 export interface ScoreOptions {
+  goal?: ScoreGoal
+  fixed?: string[]
+  excluded?: string[]
+  maxSwaps?: number | null
+  minStay?: number
   startDay: number
   startTime: string
   days: number
@@ -39,6 +45,7 @@ export interface ScoreOptions {
   bag: Record<string, number>
   unresolvedBag?: Record<string, number>
   category: MealCategorySelection
+  carryMeals?: boolean
   meals: [string, string, string]
   collectMinutes: number
   precision: 'medium' | 'high'
@@ -59,8 +66,12 @@ export interface ScoreOptions {
 }
 export function defaultScoreOptions(settings?: Settings): ScoreOptions {
   const sleep = (start: string, end: string): ScoreSleep => ({ start, end, classification: (factory_scorePlan_config_clientFactoryDefaults["defaultScoreOptions_nested_classification"] as "auto"), extreme: (factory_scorePlan_config_clientFactoryDefaults["defaultScoreOptions_nested_extreme"] as "auto"), collectMinutes: (factory_scorePlan_config_clientFactoryDefaults["defaultScoreOptions_nested_collectMinutes"] as 60), settleDelay: (factory_scorePlan_config_clientFactoryDefaults["defaultScoreOptions_nested_settleDelay"] as 0) })
-  return { startDay: (factory_scorePlan_config_clientFactoryDefaults["defaultScoreOptions_startDay"] as 0), startTime: (factory_scorePlan_config_clientFactoryDefaults["defaultScoreOptions_startTime"] as "04:00"), days: (factory_scorePlan_config_clientFactoryDefaults["defaultScoreOptions_days"] as 7), initialStrength: (factory_scorePlan_config_clientFactoryDefaults["defaultScoreOptions_initialStrength"] as 0), bag: cloneData(factory_scorePlan_config_clientFactoryDefaults["defaultScoreOptions_bag"]), category: settings?.mealCategory ?? 'curry',
-    meals: cloneData(factory_scorePlan_config_clientFactoryDefaults["defaultScoreOptions_meals"]) as ScoreOptions['meals'], collectMinutes: (factory_scorePlan_config_clientFactoryDefaults["defaultScoreOptions_collectMinutes"] as 60), precision: (factory_scorePlan_config_clientFactoryDefaults["defaultScoreOptions_precision"] as "medium"), seed: (factory_scorePlan_config_clientFactoryDefaults["defaultScoreOptions_seed"] as 20261012),
+  const defaults = factory_scorePlan_config_clientFactoryDefaults
+  return { goal: defaults.defaultScoreOptions_goal as ScoreGoal,
+    fixed: [...(defaults.defaultScoreOptions_fixed ?? [])], excluded: [...(defaults.defaultScoreOptions_excluded ?? [])],
+    maxSwaps: defaults.defaultScoreOptions_maxSwaps, minStay: defaults.defaultScoreOptions_minStay,
+    startDay: (factory_scorePlan_config_clientFactoryDefaults["defaultScoreOptions_startDay"] as 0), startTime: (factory_scorePlan_config_clientFactoryDefaults["defaultScoreOptions_startTime"] as "04:00"), days: (factory_scorePlan_config_clientFactoryDefaults["defaultScoreOptions_days"] as 7), initialStrength: (factory_scorePlan_config_clientFactoryDefaults["defaultScoreOptions_initialStrength"] as 0), bag: cloneData(factory_scorePlan_config_clientFactoryDefaults["defaultScoreOptions_bag"]), category: settings?.mealCategory ?? 'curry',
+    carryMeals: false, meals: cloneData(factory_scorePlan_config_clientFactoryDefaults["defaultScoreOptions_meals"]) as ScoreOptions['meals'], collectMinutes: (factory_scorePlan_config_clientFactoryDefaults["defaultScoreOptions_collectMinutes"] as 60), precision: (factory_scorePlan_config_clientFactoryDefaults["defaultScoreOptions_precision"] as "medium"), seed: (factory_scorePlan_config_clientFactoryDefaults["defaultScoreOptions_seed"] as 20261012),
     initialDisguise: cloneData(factory_scorePlan_config_clientFactoryDefaults["defaultScoreOptions_initialDisguise"]), initialCrit: (factory_scorePlan_config_clientFactoryDefaults["defaultScoreOptions_initialCrit"] as 0), initialPot: (factory_scorePlan_config_clientFactoryDefaults["defaultScoreOptions_initialPot"] as 0), initialZone: (factory_scorePlan_config_clientFactoryDefaults["defaultScoreOptions_initialZone"] as 0), initialJuice: (factory_scorePlan_config_clientFactoryDefaults["defaultScoreOptions_initialJuice"] as 0), useJuice: (factory_scorePlan_config_clientFactoryDefaults["defaultScoreOptions_useJuice"] as true),
     splitSleep: (factory_scorePlan_config_clientFactoryDefaults["defaultScoreOptions_splitSleep"] as false), device: (factory_scorePlan_config_clientFactoryDefaults["defaultScoreOptions_device"] as false), dayStart: (factory_scorePlan_config_clientFactoryDefaults["defaultScoreOptions_dayStart"] as "08:00"), dayEnd: (factory_scorePlan_config_clientFactoryDefaults["defaultScoreOptions_dayEnd"] as "22:00"),
     initialPillows: factory_scorePlan_config_clientFactoryDefaults.defaultScoreOptions_initialPillows ?? 0,
@@ -77,7 +88,7 @@ export function normalizeScoreOptions(raw?: Partial<ScoreOptions> & { initialEne
     ingredientKey, raw?.unresolvedBag,
   )
   return { ...defaults, ...saved, seed: defaults.seed, bag, unresolvedBag: unresolved, initialDisguise: { ...raw?.initialDisguise },
-    meals: [...(raw?.meals ?? defaults.meals)] as ScoreOptions['meals'],
+    carryMeals: raw?.carryMeals === true, meals: [...(raw?.meals ?? defaults.meals)] as ScoreOptions['meals'],
     sleeps: defaults.sleeps.map((s, i) => ({ ...s, ...raw?.sleeps?.[i] })) as ScoreOptions['sleeps'] }
 }
 export function hm(value: string): number {
@@ -87,6 +98,19 @@ export function hm(value: string): number {
 export function clockIn(minute: number, start: number, end: number): boolean {
   const m = ((minute % 1440) + (scorePlan_clockIn_runtimeParameters.p001 as 1440)) % 1440
   return start < end ? m >= start && m < end : m >= start || m < end
+}
+// Meal times run from 04:00 through 03:59 of the following calendar date.
+const mealReset = scorePlan_scoreBounds_runtimeParameters.p002 as 240
+const mealEdges = [mealReset, ...scorePlan_config_ruleCatalogs.validateScoreOptionsList2.values.slice(1), 1440 + mealReset]
+export function scoreMealMinute(time: string) {
+  const minute = hm(time)
+  return minute < mealReset ? minute + 1440 : minute
+}
+export function previousMealWindow(day: number, slot: number, timezoneOffsetMinutes: number) {
+  const start = (day + 1) * 1440 + mealReset
+  // Date.getTimezoneOffset uses UTC minus local time. UTC-11 has offset +660.
+  const deadline = day * 1440 + mealEdges[slot + 1]! + 11 * 60 - timezoneOffsetMinutes
+  return { start, end: Math.min(start + 1440, deadline) }
 }
 export function scoreBounds(o: ScoreOptions) {
   const start = o.startDay * 1440 + hm(o.startTime)
@@ -113,6 +137,8 @@ export function scoreSleeps(o: ScoreOptions, settings: Settings): SleepSession[]
 }
 export function validateScoreOptions(o: ScoreOptions, settings: Settings, scheduledMeals = true): string | null {
   const integer = (v: number, min: number, max: number) => Number.isSafeInteger(v) && v >= min && v <= max
+  if (o.goal != null && !['maximum','stable','easy'].includes(o.goal)) return '请选择冲分目标'
+  if ((o.maxSwaps != null && !integer(o.maxSwaps, 0, 1440)) || !integer(o.minStay ?? 0, 0, 1440)) return '换队限制须为 0–1440 的整数'
   if (!integer(o.startDay, 0, (scorePlan_validateScoreOptions_runtimeParameters.p001 as 6)) || !integer(o.days, 1, (scorePlan_validateScoreOptions_runtimeParameters.p002 as 7) - o.startDay)) return '规划天数不能超过本周剩余天数'
   if (!Number.isFinite(hm(o.startTime)) || o.startDay === 0 && hm(o.startTime) < (scorePlan_validateScoreOptions_runtimeParameters.p003 as 240)) return '开始时刻须在本周一 04:00 之后'
   if (!integer(o.initialStrength, 0, Number.MAX_SAFE_INTEGER)) return '卡比兽初始能量须为非负整数'
@@ -129,7 +155,10 @@ export function validateScoreOptions(o: ScoreOptions, settings: Settings, schedu
     if (!integer(n, 0, (scorePlan_validateScoreOptions_runtimeParameters.p011 as 800))) return `初始食材「${ingredientLabel(key)}」的数量须为 0–800 的整数`
   }
   if (Object.values(o.bag).reduce((a, b) => a + b, 0) > (scorePlan_validateScoreOptions_runtimeParameters.p012 as 800)) return '初始食材合计不能超过 800'
-  if (scheduledMeals && (o.meals.length !== 3 || o.meals.some((m, i) => !Number.isFinite(hm(m)) || hm(m) < scorePlan_config_ruleCatalogs.validateScoreOptionsList2.values[i]! || hm(m) >= scorePlan_config_ruleCatalogs.validateScoreOptionsList3.values[i]!))) return '做饭时间须分别位于早餐 06:00–11:59、午餐 12:00–17:59、晚餐 18:00–23:59'
+  if (scheduledMeals && (o.meals.length !== 3 || o.meals.some((m, i) => {
+    const minute = scoreMealMinute(m)
+    return !Number.isFinite(minute) || minute < mealEdges[i]! || minute >= mealEdges[i + 1]!
+  }))) return '早餐 04:00–11:59，午餐 12:00–17:59，晚餐 18:00–次日 03:59。'
   if (!Number.isFinite(hm(o.dayStart)) || !Number.isFinite(hm(o.dayEnd)) || o.dayStart === o.dayEnd) return '白天分类范围须为两个不同的有效时刻'
   for (const s of o.sleeps.slice(0, o.splitSleep ? 2 : 1)) {
     if (!Number.isFinite(hm(s.start)) || !Number.isFinite(hm(s.end)) || s.start === s.end) return '睡眠开始和结束须为不同的有效时刻'
@@ -165,6 +194,17 @@ export function scoreCandidates(box: BoxPokemon[]) {
   return { candidates, excluded }
 }
 export interface ScorePolicy {
+  lowSwitchVariant?: boolean
+  switchCap?: number
+  weeklyRecipes?: Record<number, number>
+  rotation?: Record<number, string[]>
+  foodWindow?: [number, number]
+  adaptiveDay?: boolean
+  planMeals?: boolean
+  responsive?: boolean
+  responsiveFrom?: number
+  rollingPlan?: boolean
+  rollingReserve?: boolean
   lookaheadNodes?: number
   kind?: 'berry' | 'targeted' | 'ingredients' | 'mixed'
   day: string[][]
@@ -178,13 +218,14 @@ export interface ScorePolicy {
   recipeId: number | null
   mealRecipeIds?: (number | null)[]
   collectMode?: 'all' | 'targeted' | 'none'
+  mealFallback?: 'available' | 'surplus'
   reserveMeals: number
   rotateMinutes: number
   fill: boolean
   juiceAt: number
 }
 export interface ScoreAction {
-  minute: number, kind: string, text: string, members?: string[], foods?: Record<string, number>,
+  carriedSlot?: number, minute: number, kind: string, text: string, members?: string[], foods?: Record<string, number>,
   energy?: number, recipeId?: number, reason?: string, energyBefore?: Record<string, number>, itemId?: number, energyRecovered?: number
 }
 export interface ScoreSegment { start: number, end: number, members: string[], purpose: string }
@@ -199,23 +240,44 @@ export interface ScoreTrace {
   cookedByDay?: Record<number, Record<number, number>>
   skillReleases?: number
   suppressedSkillRolls?: number
+  rollbackSensitive?: boolean
   decayApplied?: boolean
 }
 export interface ScoreSolution {
+  p10?: number
+  averageSwaps?: number
   policy: ScorePolicy, mean: number, min: number, max: number, deviation: number, berry: number, zone: number, skill: number, cooking: number
   simulations: number, trace: ScoreTrace, sensitivity: { rollback: number, mean: number }[]
   mealDistribution?: Record<number, Record<number, number>>
   skillReleases?: number
   withoutDecay?: { mean: number, skillReleases: number, additionalSimulations: number }
 }
-export interface ScoreRequest { settings: Settings, box: BoxPokemon[], options: ScoreOptions, baseline?: { name: string, members: BoxPokemon[] }, checkpoint?: ScoreCheckpoint }
+export interface ScoreRequest { allGoals?: boolean, timezoneOffsetMinutes?: number, settings: Settings, box: BoxPokemon[], options: ScoreOptions, baseline?: { name: string, members: BoxPokemon[] }, checkpoint?: ScoreCheckpoint }
 export interface ScoreResult { version: number, options: ScoreOptions, solutions: ScoreSolution[], baseline?: { name: string, solution: ScoreSolution }, excluded: ReturnType<typeof scoreCandidates>['excluded'], compared: number, simulations: number, elapsedMs: number, warnings: string[] }
-export interface ScoreCheckpoint { version: number, fingerprint: string, phase: 'search' | 'review', index: number, policies: ScorePolicy[], finalists: ScoreSolution[], solutions: ScoreSolution[], elapsedMs: number, simulations: number }
-export type ScoreMessage = { type: 'progress', completed: number, total: number } | { type: 'checkpoint', checkpoint: ScoreCheckpoint }
+export interface ScoreTrial { changes?: [maximumDaily:number,total:number][], stopped?: boolean, swaps: number, id: number, sum: number, count: number, totals: number[] }
+export interface ScoreCheckpoint {
+  version: number
+  fingerprint: string
+  phase: 'search' | 'shortlist' | 'refine' | 'review'
+  index: number
+  policyCount: number
+  parents: number[]
+  secondParents: number[]
+  decayReuse?: ([number,number] | null)[][]
+  reviewReuse?: (number | null)[][]
+  trials: ScoreTrial[]
+  solutions: Omit<ScoreSolution, 'trace'>[]
+  elapsedMs: number
+  simulations: number
+  completed: number
+  total: number
+}
+export type ScoreMessage = { type: 'progress', completed: number, total: number, checkpoint: ScoreCheckpoint }
   | { type: 'result', result: ScoreResult } | { type: 'error', message: string }
 export function seededRandom(seed: number) {
   let state = seed >>> 0
-  return () => { state += 0x6D2B79F5; let x = state; x = Math.imul(x ^ x >>> 15, x | 1); x ^= x + Math.imul(x ^ x >>> 7, x | 61); return ((x ^ x >>> 14) >>> 0) / 4294967296 }
+  const next = () => { state += 0x6D2B79F5; let x = state; x = Math.imul(x ^ x >>> 15, x | 1); x ^= x + Math.imul(x ^ x >>> 7, x | 61); return ((x ^ x >>> 14) >>> 0) / 4294967296 }
+  return Object.assign(next, { position: () => state, restore: (saved:number) => { state=saved } })
 }
 export function scoreTime(minute: number, label = (value: string) => value): string {
   const day = Math.floor((minute - (scorePlan_scoreTime_runtimeParameters.p001 as 240)) / 1440)

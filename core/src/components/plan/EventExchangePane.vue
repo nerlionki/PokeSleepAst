@@ -72,12 +72,32 @@ function maxBundles() {
     for (const { bundle } of bundles.value) next.bundles[bundle.id] = bundle.purchaseLimit
   })
 }
+function updateGlobal(key: 'unlocked' | 'forecast' | 'claimed', event: Event) {
+  const amount = exchangeQuantity((event.target as HTMLInputElement).value)
+  edit(next => { next.globalRewards = { ...next.globalRewards, [key]: amount } })
+}
+const globalFields = [
+  { key: 'unlocked', label: '已解锁未领取' }, { key: 'forecast', label: '预测新增' }, { key: 'claimed', label: '已领取（已计入库存）' },
+] as const
+function changeStatus(reward: ExchangeReward, event: Event) {
+  const status = (event.target as HTMLSelectElement).value
+  edit(next => {
+    next.rewardStatus ??= {}
+    if (status === 'available' || status === 'claimed') next.rewardStatus[reward.id] = status
+    else delete next.rewardStatus[reward.id]
+    if (status === 'claimed') next.rewards[reward.id] = false
+    else if (status === 'available') {
+      next.rewards[reward.id] = true
+      if (isNoCommunityGift(reward)) next.communityPerDay = 0
+    }
+  })
+}
 function toggleReward(reward: ExchangeReward, event: Event) {
   setRewards([reward], (event.target as HTMLInputElement).checked)
 }
 function setRewards(rewards: readonly ExchangeReward[], checked: boolean) {
   edit(next => {
-    for (const reward of rewards) next.rewards[reward.id] = checked
+    for (const reward of rewards) next.rewards[reward.id] = checked && next.rewardStatus?.[reward.id] !== 'claimed'
     if (checked && rewards.some(isNoCommunityGift)) next.communityPerDay = 0
   })
 }
@@ -106,6 +126,20 @@ async function reset() {
         <div>{{ t('预计剩余') }} <strong :class="{ amber: totals.remaining < 0 }">{{ totals.remaining }}</strong></div>
       </div>
 
+      <div class="card exchange-columns">
+        <div>{{ t('可确定领取') }} <strong>{{ totals.breakdown.available }}</strong></div>
+        <div>{{ t('条件奖励') }} <strong>{{ totals.breakdown.conditional }}</strong></div>
+        <div>{{ t('预测新增') }} <strong>{{ totals.breakdown.projected }}</strong></div>
+        <div>{{ t('礼包收入') }} <strong>{{ totals.breakdown.paid }}</strong></div>
+        <div>{{ t('仅计库存与确定收入的缺口') }} <strong>{{ totals.breakdown.confirmedDeficit }}</strong></div>
+      </div>
+      <div v-if="section === 'income'" class="card stack">
+        <h3>{{ t('全服奖励（手动记录）') }} · {{ currency(shop) }}</h3>
+        <label v-for="field in globalFields" :key="field.key" class="exchange-amount-row">
+          {{ t(field.label) }}
+          <input type="number" min="0" :value="plan.globalRewards?.[field.key] ?? 0" @input="updateGlobal(field.key, $event)">
+        </label>
+      </div>
       <div class="seg">
         <button type="button" :class="{ on: section === 'income' }" :aria-pressed="section === 'income'"
           @click="section = 'income'">{{ t('收入') }}</button>
@@ -168,13 +202,20 @@ async function reset() {
               </div>
             </div>
             <span v-if="planTime < Date.parse(group.opensAt)" class="muted">{{ t('{time} 开放', { time: timestamp(group.opensAt) }) }}</span>
-            <label v-for="reward in group.rewards" :key="reward.id" class="exchange-amount-row">
+            <div v-for="reward in group.rewards" :key="reward.id" class="exchange-amount-row">
               <div class="exchange-reward-label">
-                <input type="checkbox" :checked="!!plan.rewards[reward.id]" @change="toggleReward(reward, $event)">
+                <input type="checkbox" :aria-label="t(reward.label)" :disabled="plan.rewardStatus?.[reward.id] === 'claimed'" :checked="!!plan.rewards[reward.id]" @change="toggleReward(reward, $event)">
                 <span>{{ t(reward.label) }}</span>
               </div>
-              <strong>+{{ reward.quantity }}</strong>
-            </label>
+              <div>
+                <strong>+{{ reward.quantity }}</strong>
+                <select :value="plan.rewardStatus?.[reward.id] ?? 'planned'" @change="changeStatus(reward, $event)">
+                  <option value="planned">{{ t('条件奖励') }}</option>
+                  <option v-if="planTime >= Date.parse(group.opensAt)" value="available">{{ t('可确定领取') }}</option>
+                  <option value="claimed">{{ t('已领取（已计入库存）') }}</option>
+                </select>
+              </div>
+            </div>
           </div>
         </section>
       </div>

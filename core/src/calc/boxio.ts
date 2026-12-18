@@ -1,4 +1,6 @@
-import runtimeParameters from '../data/runtime-parameters.resource'
+import { restorePokemon, saveBox, type SavedPokemon } from './boxSnapshot'
+import { sha256, utf8 } from '../resources/sha256'
+import { INGREDIENT_GATES } from './ingredients'
 import ruleCatalogs from '../data/rule-catalogs.resource'
 import extracted0 from '../data/compatibility-maps.resource'
 import { cloneData } from './dataClone'
@@ -13,10 +15,10 @@ import { defaultSkillLevel, defaultTune, parseImportedSkillLevel } from './membe
 import { evolutionDepth } from './evolution'
 const boxio_config_extracted0 = extracted0.modules.boxio
 const boxio_config_ruleCatalogs = ruleCatalogs.modules.boxio
-const boxio_fromAny_runtimeParameters = runtimeParameters.modules.boxio.fromAny.values
 
 
-export type BoxSource = 'native' | 'sdrice' | 'iqdooh' | 'mixed'
+
+export type BoxSource = 'native' | 'sdrice' | 'iqdooh' | 'rae' | 'mixed'
 interface BoxImportOptions { iqdoohMaxSkillLevel?: boolean }
 
 const NATURE_EN: Record<string, string> = (cloneData(boxio_config_extracted0.NATURE_EN) as unknown as Record<string, string>)
@@ -82,7 +84,7 @@ function pokeIdOf(raw: unknown): number {
   const k = keyOf(text)
   const byName = POKEDEX.find((p) => keyOf(p.name) === k || keyOf(p.formKey) === k)
   if (byName) return byName.id
-  const byEn = Object.entries(EN_NAME).find(([, en]) => en === k || k.includes(en) || en.includes(k))
+  const byEn = Object.entries(EN_NAME).find(([, en]) => en === k)
   if (byEn && pokeById(Number(byEn[0]))) return Number(byEn[0])
   return 0
 }
@@ -99,30 +101,26 @@ function ingIdOf(raw: unknown): number | null {
   return hit?.id ?? null
 }
 
-function slotsOf(pokeId: number, raw: unknown): [number, number, number] {
-  const poke = pokeById(pokeId)
-  const fallback: [number, number, number] = [0, 0, 0]
-  if (!poke) return fallback
-  if (typeof raw === 'string' && /^[ABC]{1,3}$/i.test(raw)) {
-    return [0, 1, 2].map((i) => {
-      const ch = raw[i]?.toUpperCase()
-      return ch === 'B' ? 1 : ch === 'C' ? 2 : 0
-    }) as [number, number, number]
-  }
-  const list = Array.isArray(raw) ? raw : raw && typeof raw === 'object' ? Object.values(raw as object) : []
-  const slots: [number, number, number] = [0, 0, 0]
-  for (let i = 0; i < 3; i++) {
-    const v = list[i]
-    if (v == null) continue
-    if (typeof v === 'number' && v >= 0 && v <= 2 && !poke.ingredients.some((ing) => ing.id === v)) {
-      slots[i] = v
-      continue
+function externalSlots(pokeId: number, raw: unknown, positional: boolean) {
+  const lines = pokeById(pokeId)?.ingredients ?? []
+  const letters = typeof raw === 'string' && /^[ABC]{1,3}$/i.test(raw) ? raw.toUpperCase() : ''
+  const list = Array.isArray(raw) ? raw : Object.values(asRecord(raw) ?? {})
+  const unresolvedSlots: Record<string,unknown> = {}
+  const missing: string[] = []
+  const ingredientSlots = INGREDIENT_GATES.map((gate,i) => {
+    const value = letters ? letters[i] : list[i]
+    const index = letters && value ? 'ABC'.indexOf(String(value)) : value
+    if ((positional || letters) && typeof index === 'number' && Number.isSafeInteger(index) && lines[index]) return index
+    if (!positional && !letters && value != null) {
+      const id = ingIdOf(value)
+      const candidates = lines.flatMap((line,j) => line.id === id ? [j] : [])
+      if (candidates.length === 1) return candidates[0]!
     }
-    const id = ingIdOf(v)
-    const idx = poke.ingredients.findIndex((ing) => ing.id === id)
-    if (idx >= 0) slots[i] = idx
-  }
-  return slots
+    unresolvedSlots[gate] = { previous: value ?? null }
+    missing.push('ingredient' + i)
+    return null
+  }) as BoxPokemon['ingredientSlots']
+  return { ingredientSlots, ...(missing.length ? { ocrMissing: normalizeOcrMissing(missing), unresolvedSlots } : {}) }
 }
 
 function asRecord(v: unknown): Record<string, unknown> | null {
@@ -138,6 +136,7 @@ function extractList(raw: unknown): { list: unknown[], source: BoxSource } {
   }
   const o = asRecord(raw)
   if (!o) return { list: [], source: 'mixed' }
+  if (o.version === 4 && Array.isArray(o.pokebox)) return { list: o.pokebox, source: 'rae' }
   if (o.version === 1 && Array.isArray(o.entries)) return { list: o.entries, source: 'iqdooh' }
   if (Array.isArray(o.pokemon) && o.schemaVersion) return { list: o.pokemon, source: 'native' }
   if (Array.isArray(o.list) && o.list[0] && asRecord(o.list[0])?.pokemonId != null) return { list: o.list, source: 'sdrice' }
@@ -162,14 +161,19 @@ function importedEvolutions(value: unknown, pokeId: number): number | undefined 
   if (Number.isSafeInteger(count) && count >= 0 && count <= evolutionDepth(pokeId)) return count
 }
 
-function fromAny(item: unknown, source: BoxSource, options: BoxImportOptions): BoxPokemon | null {
+function fromAny(item: unknown, source: BoxSource, options: BoxImportOptions, index: number): BoxPokemon | null {
   const o = asRecord(item)
   if (!o) return null
-  if (source === 'iqdooh') return parseIqdoohEntry(o, options.iqdoohMaxSkillLevel)
+  if (source === 'iqdooh') {
+    const row = parseIqdoohEntry(o, options.iqdoohMaxSkillLevel)
+    if (row && !String(o.id ?? '')) row.uid = 'iqdooh-' + sha256(utf8(JSON.stringify([index,o]))).slice(0,24)
+    return row
+  }
   if (typeof o.pokeId === 'number' && o.uid) {
     const tune = asRecord(o.tune)
     const evolutions = importedEvolutions(tune?.evolutions, o.pokeId)
     return {
+      ...o,
       uid: String(o.uid),
       pokeId: o.pokeId,
       level: Number(o.level) || 1,
@@ -188,11 +192,12 @@ function fromAny(item: unknown, source: BoxSource, options: BoxImportOptions): B
   }
   // Generic arrays/lists still accept the supported formats, but do not infer
   // a Pokemon from obsolete external-format aliases such as pokemon/pid/id.
-  if (o.pokemonId == null) return null
-  const pokeId = pokeIdOf(o.pokemonId)
-  if (!pokeId) return null
+  if (source !== 'rae' && o.pokemonId == null) return null
+  const exact = source === 'rae' && o.pokemon != null ? Object.entries(EN_NAME).filter(([,name]) => name === keyOf(o.pokemon)) : []
+  const pokeId = source === 'rae' ? (exact.length === 1 ? Number(exact[0]![0]) : 0) : pokeIdOf(o.pokemonId)
+  if (!pokeId || !pokeById(pokeId)) return null
   const evolutions = importedEvolutions(o.evotimes ?? o.evolutions, pokeId)
-  const uid = String(o.uid ?? o.uuid ?? o.dataId ?? `imp-${source}-${pokeId}-${o.level ?? 1}-${Math.random().toString((boxio_fromAny_runtimeParameters.p001 as 16)).slice(2, (boxio_fromAny_runtimeParameters.p002 as 8))}`)
+  const uid = String(o.uid ?? o.uuid ?? o.dataId ?? '') || 'imp-' + source + '-' + sha256(utf8(JSON.stringify([index,o]))).slice(0,24)
   return {
     uid,
     pokeId,
@@ -200,7 +205,9 @@ function fromAny(item: unknown, source: BoxSource, options: BoxImportOptions): B
     nature: natureOf(o.natureMinted === true ? o.originalNature ?? o.nature ?? o.character ?? o.natureId : o.nature ?? o.character ?? o.natureId),
     ...(o.natureMinted === true ? { natureMinted: true } : {}),
     subskills: subsOf(o.subskills ?? o.subSkill ?? o.subSkills ?? o.skill),
-    ingredientSlots: slotsOf(pokeId, o.ingredientSlots ?? o.ingredients ?? o.useFoods ?? o.ingredient),
+    ...externalSlots(pokeId, o.ingredientSlots ?? o.ingredients ?? o.useFoods ?? o.ingredient,
+      o.ingredientSlots != null || (o.ingredients == null && o.useFoods != null)),
+    ...(o.shiny === true || o.isShiny === true ? { shiny: true } : {}),
     skillLevel: parseImportedSkillLevel(o.skillLevel ?? o.skilllevel ?? o.mainSkillLevel) ?? defaultSkillLevel(pokeId, evolutions),
     ...(evolutions !== undefined ? { tune: { ...defaultTune(pokeId), evolutions } } : {}),
     name: String(o.nickname ?? o.note ?? o.name ?? ''),
@@ -208,16 +215,32 @@ function fromAny(item: unknown, source: BoxSource, options: BoxImportOptions): B
   }
 }
 
-export function parseBoxImport(raw: unknown, options: BoxImportOptions = {}): { source: BoxSource, pokemon: BoxPokemon[], skipped: number } {
+export function parseBoxImport(raw: unknown, options: BoxImportOptions = {}) {
   const { list, source } = extractList(raw)
+  const version = asRecord(raw)?.schemaVersion
+  if (source === 'native' && version != null && version !== 1 && version !== 2) throw new Error('Unsupported box schema')
   const pokemon: BoxPokemon[] = []
   let skipped = 0
-  for (const item of list) {
-    const row = fromAny(item, source, options)
-    if (row) pokemon.push(row)
+  const seen = new Set<string>()
+  for (const [index,item] of list.entries()) {
+    const row = fromAny(item, source, options, index)
+    if (row) {
+      if (!row.uid || seen.has(row.uid)) throw new Error('Duplicate box identity')
+      seen.add(row.uid)
+    }
+    if (row && source === 'native' && version != null) {
+      const rawRow = item as SavedPokemon
+      const saved = { ...row, ingredientSlots: rawRow.ingredientSlots }
+      if (version === 2 && typeof rawRow.nature === 'string') saved.nature = rawRow.nature
+      pokemon.push(restorePokemon(saved, version === 2 ? 2 : 1))
+    } else if (row) pokemon.push(row)
     else skipped += 1
   }
-  return { source, pokemon, skipped }
+  return { source, pokemon, skipped, migration: {
+    sourceVersion: version ?? asRecord(raw)?.version, migrated: pokemon.length, skipped,
+    pending: pokemon.filter(row => row.ocrMissing?.length).length,
+    conflicts: pokemon.filter(row => 'unresolvedSlots' in row || 'unresolvedNature' in row).length,
+  } }
 }
 
 export function detectBoxSource(text: string): BoxSource {
@@ -232,15 +255,15 @@ export function parseBoxText(text: string, options?: BoxImportOptions) {
 }
 
 export function exportNative(pokemon: BoxPokemon[]) {
-  return { schemaVersion: 1 as const, pokemon }
+  return saveBox(pokemon)
 }
 
 export function exportSdrice(pokemon: BoxPokemon[]) {
   return pokemon.map((p) => ({
     dataId: p.uid,
     pokemonId: p.pokeId,
-    isShiny: false,
-    evotimes: 0,
+    isShiny: !!p.shiny,
+    evotimes: p.tune?.evolutions ?? evolutionDepth(p.pokeId),
     skilllevel: p.skillLevel,
     level: p.level,
     skill: p.subskills.filter(Boolean),

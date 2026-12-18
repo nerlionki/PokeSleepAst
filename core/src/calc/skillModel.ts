@@ -1,18 +1,87 @@
+import type { ActivityValues } from '../resources/activityModel'
+import meta from '../data/meta.resource'
+import type { CatalogV3 } from '../resources/modelV3'
 import tables from '../data/skill-tables.resource'
-import { berryByName, pokeById } from './data'
+import { INGREDIENTS, berryByName, pokeById } from './data'
 import { MAIN_SKILLS, clampSkillLevel, type MainSkill, skillByPokedexName } from './mainSkills'
-import type { SkillAmount, SkillBonusTrigger, SkillChance, SkillCondition, SkillProfile, SkillTarget } from './skillModelTypes'
+import type { SkillEffect, SkillAmount, SkillBonusTrigger, SkillChance, SkillCondition, SkillProfile, SkillTarget } from './skillModelTypes'
 
+// Personal modifiers are already included in the base. Apply camp and
+// event adjustments exactly once before capping the two independent values.
+export function adjustedSkill(rate: number, level: number, cap: number,
+  camp: {skillMultiplier: number, skillLevels: number},
+  activity: Pick<ActivityValues, 'skillRateMultiplier' | 'skillLevelBonus'>) {
+  return {
+    rate: Math.min(1, rate * camp.skillMultiplier * activity.skillRateMultiplier),
+    level: Math.min(cap, level + camp.skillLevels + activity.skillLevelBonus),
+  }
+}
+export function rewardModifiers(effects: ActivityValues) {
+  return { ingredient: effects.skillIngredientMultiplier, berry: effects.skillBerryMultiplier,
+    shards: effects.skillDreamShardsMultiplier, healing: effects.skillHealingMultiplier }
+}
 export const SKILL_EXECUTION = tables.modules.mainSkills.execution
 export interface SkillModelState {
   disguiseReady?: number
   disguise?: boolean
   activationBonus?: SkillBonusTrigger
 }
-export function resetSkillModelState(actor: SkillModelState, event: 'sleepStart' | 'sleepEnd' | 'sleepResearch' | 'campChange') {
+export const lifecycleEvents = {
+  sleepStart: 1, sleepEnd: 2, sleepResearch: 3, gameDay: 4, week: 5,
+  teamChange: 6, campChange: 7, collection: 8, activation: 9, expiration: 10,
+} as const
+type LifecycleEvent = keyof typeof lifecycleEvents
+// Use the actor instance as owner, including when executing a copied skill.
+// Keep the original fields so persisted checkpoints retain their meaning.
+export function resetSkillModelState(actor: SkillModelState, event: LifecycleEvent) {
   const reset = SKILL_EXECUTION.stateResets.onceBonus
   if (reset.event === event) { actor.disguiseReady = reset.expected; actor.disguise = reset.sampled }
   if (event === 'sleepResearch' || event === 'campChange') actor.activationBonus = undefined
+}
+
+export function grantActivation(actor: SkillModelState, trigger: SkillBonusTrigger) {
+  if (actor.activationBonus) return false
+  actor.activationBonus = trigger
+  return true
+}
+
+export function consumeOnce(actor: SkillModelState, chance: number, attempts: number, sample?: () => number) {
+  if (sample) {
+    if (!actor.disguise || !(sample() < chance)) return 0
+    actor.disguise = false
+    return 1
+  }
+  const ready = actor.disguiseReady ?? SKILL_EXECUTION.stateResets.onceBonus.expected
+  const success = ready * (1 - (1 - chance) ** attempts)
+  actor.disguiseReady = ready - success
+  return success
+}
+
+export function advanceStockpile(actor: { stockpile?: number[] | number }, max: number, chance: number,
+  row: readonly (string | number)[], attempts: number, sample?: () => number) {
+  if (sample) {
+    const stack = typeof actor.stockpile === 'number' ? actor.stockpile : 0
+    if (stack >= max || sample() < chance) {
+      actor.stockpile = 0
+      return Number(row[stack])
+    }
+    actor.stockpile = stack + 1
+    return undefined
+  }
+  let state = Array.isArray(actor.stockpile) ? actor.stockpile : [1, ...Array<number>(max).fill(0)]
+  let strength = 0
+  for (let remaining = attempts; remaining > 1e-10; remaining -= 1) {
+    const weight = Math.min(1, remaining), next = state.map(mass => mass * (1 - weight))
+    state.forEach((mass, stack) => {
+      const release = stack === max ? 1 : chance
+      strength += mass * weight * release * Number(row[stack])
+      next[0]! += mass * weight * release
+      if (stack < max) next[stack + 1]! += mass * weight * (1 - release)
+    })
+    state = next
+  }
+  actor.stockpile = state
+  return strength
 }
 
 export function takeSkillActivationBonus(actor: SkillModelState, hasStoredSkill: boolean): boolean {
@@ -21,7 +90,7 @@ export function takeSkillActivationBonus(actor: SkillModelState, hasStoredSkill:
   return true
 }
 
-export interface ModelActor { pokeId: number; skill: string; berry: string; energy: number; rate?: number }
+export interface ModelActor { activationBonus?: SkillBonusTrigger; pokeId: number; skill: string; berry: string; energy: number; rate?: number }
 export interface ModelContext {
   profile: SkillProfile; skill: MainSkill; level: number; actor: ModelActor; team: ModelActor[]
   random(): number; firstIngredient: string; target?: ModelActor; supportTeamSize?: number
@@ -45,12 +114,54 @@ export function modelCondition(condition: SkillCondition | undefined, ctx: Model
 export function conditionNeedsTarget(condition: SkillCondition): boolean {
   return 'targetTypeNot' in condition || 'all' in condition && condition.all.some(conditionNeedsTarget)
 }
+// Preserve catalog order and sampled RNG calls. Cache only immutable snapshot inputs.
+const ingredientPools = new WeakMap<number[], typeof INGREDIENTS>()
+export function modelIngredientPool(ids?: number[]) {
+  if (!ids) return INGREDIENTS
+  let pool = ingredientPools.get(ids)
+  if (!pool) {
+    pool = INGREDIENTS.filter(item => ids.includes(item.id))
+    if (!pool.length || pool.length !== ids.length) throw new Error('Invalid skill ingredient pool')
+    ingredientPools.set(ids, pool)
+  }
+  return pool
+}
+const parameters = (meta as { modelV3?: CatalogV3 }).modelV3?.skillParameters
+const ids = new Map<number, Map<string, number>>()
+const byId = new Map<number, Map<number, { unit: number, values: number[] }>>()
+for (const [key, rows] of Object.entries(parameters ?? {})) {
+  ids.set(Number(key), new Map(rows.map(row => [row.label, row.id])))
+  byId.set(Number(key), new Map(rows.map(row => [row.id, row])))
+}
+export function skillParameter(skillId: number, parameterId: number, level: number) {
+  const parameter = byId.get(skillId)?.get(parameterId)
+  const value = parameter?.values[level - 1]
+  if (!parameter || value == null) throw new Error('Invalid skill parameter ' + skillId + '/' + parameterId)
+  return { value, unit: parameter.unit }
+}
+const numericLevels = new WeakMap<MainSkill, Map<string, number[]>>()
+function columnValues(skill: MainSkill) {
+  let levels = numericLevels.get(skill)
+  if (!levels) {
+    levels = new Map(skill.columns.map((label, index) => [label, skill.levels.map(row => Number(row[index]?.replace('%','')))]))
+    numericLevels.set(skill, levels)
+  }
+  return levels
+}
 export function modelAmount(value: SkillAmount | undefined, ctx: ModelContext): number {
   if (value == null) return 0
   if (typeof value === 'number') return value
   if ('column' in value) {
-    const raw = ctx.skill.levels[ctx.level - 1]?.[ctx.skill.columns.indexOf(value.column)] ?? ''
-    return value.percent ? Number(raw.replace('%', '')) / 100 || 0 : Number(raw) || 0
+    if (parameters) {
+      const id = ids.get(ctx.skill.id)?.get(value.column)
+      if (id == null) throw new Error('Unknown skill parameter')
+      const parameter = skillParameter(ctx.skill.id, id, ctx.level)
+      if ((parameter.unit === 2) !== !!value.percent) throw new Error('Invalid skill unit')
+      return parameter.value
+    }
+    const raw = columnValues(ctx.skill).get(value.column)?.[ctx.level - 1]
+    if (raw == null || !Number.isFinite(raw)) throw new Error('Invalid skill parameter ' + ctx.skill.id + '/' + value.column)
+    return value.percent ? raw / 100 : raw
   }
   if ('range' in value) {
     const lo = modelAmount({ column: value.range[0] }, ctx), hi = modelAmount({ column: value.range[1] }, ctx)
@@ -83,6 +194,53 @@ export function targetSkillProbability(chance: Extract<SkillChance, { targetSkil
   const p = Math.min(1, Math.max(0, raw ?? 0))
   const count = typeof trials === 'number' ? trials : modelAmount(trials, ctx)
   return 1 - (1 - p) ** count
+}
+
+export interface SkillStep {
+  profile: SkillProfile
+  sourceSkill: number
+  executedSkill: number
+  level: number
+  actorIndex: number
+  targetIndex: number
+  effect: SkillEffect['op']
+  weight: number
+}
+
+// Both engines bind the target once per branch. Never roll while tracing.
+export function* effectBranches(effect: SkillEffect, base: ModelContext, bound: ModelActor | undefined,
+  weight: number, trace?: SkillStep[]) {
+  if (effect.profiles && !effect.profiles.includes(base.profile)) return
+  if (effect.condition && !conditionNeedsTarget(effect.condition) && !modelCondition(effect.condition, base)) return
+  const sampled = base.profile === 'sampled'
+  const chance = effect.chance
+  if (chance && 'probability' in chance) {
+    if (sampled) {
+      const roll = base.random()
+      if (!(chance.test === 'gte' ? roll >= chance.probability : roll < chance.probability)) return
+    } else weight *= chance.expectedProbability ?? (chance.test === 'gte' ? 1 - chance.probability : chance.probability)
+  }
+  if (weight <= 0) return
+  for (const {target, probability} of modelTargets(effect.target, base, bound)) {
+    const ctx = { ...base, target }
+    if (!modelCondition(effect.condition, ctx)) continue
+    if (sampled && effect.op === 'grantSkillActivation' && target.activationBonus) continue
+    let mass = weight * probability
+    if (chance && 'targetSkillRolls' in chance) {
+      if (sampled) {
+        if (!(base.random() < targetSkillProbability(chance, ctx))) continue
+      } else {
+        mass *= targetSkillProbability(chance, ctx)
+        if (mass <= 0) continue
+      }
+    }
+    if (trace && trace.length < 200) trace.push({
+      profile: base.profile, sourceSkill: skillByPokedexName(base.actor.skill, base.actor.pokeId)?.id ?? base.skill.id,
+      executedSkill: base.skill.id, level: base.level, actorIndex: base.team.indexOf(base.actor),
+      targetIndex: base.team.indexOf(target), effect: effect.op, weight: mass,
+    })
+    yield { target, ctx, mass }
+  }
 }
 
 export function* modelTargets(spec: SkillTarget | undefined, ctx: ModelContext, bound?: ModelActor): Generator<{ target: ModelActor; probability: number }> {

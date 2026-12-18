@@ -1,8 +1,9 @@
+import { gameParameter } from '../resources/gameParameters'
 import runtimeParameters from '../data/runtime-parameters.resource'
 import ruleCatalogs from '../data/rule-catalogs.resource'
 import ruleParameters from '../data/rule-parameters.resource'
-import { activityValues, researchActivity, sameResearchAvailability, type ResearchActivityContext } from './activities'
-import { pendingResearchPokemon } from './researchAvailability'
+import { activityValues, sameResearchAvailability, type ResearchActivityContext } from './activities'
+import { researchTaskActivity } from './activities'
 import { normalizeEventMix } from './sleepRules'
 import { sha256, utf8 } from '../resources/sha256'
 import type { IslandId, SleepType } from '../types'
@@ -23,14 +24,14 @@ export interface SleepSimulationRequest {
   seed: number
   options: Pick<DrawOpts, 'campTicket' | 'activity' | 'researchedBefore' | 'researchSession' | 'researchLimit' | 'firstResearchExtras' | 'rank' | 'discovered' | 'rare' | 'shinyUp' | 'eventMix' | 'eventMult' | 'pokemonUps' | 'researchExpBonus' | 'shardBonus' | 'focusIncense' | 'luckIncense'> & { incenseSession?: 0 | 1 }
 }
-export const SLEEP_SIMULATION_CHECKPOINT_VERSION = 15
+export const SLEEP_SIMULATION_CHECKPOINT_VERSION = 16
 export interface SleepSimulationCheckpoint { version: typeof SLEEP_SIMULATION_CHECKPOINT_VERSION, activity?: ResearchActivityContext, powerIndex: number, result: SleepSimulationRows, session?: SleepExpectCheckpoint, signature: string }
 export type SleepSimulationRows = ReturnType<typeof sleepExpect>
 export type SleepSimulationMessage = { type: 'progress', completed: number, total: number }
   | { type: 'checkpoint', checkpoint: SleepSimulationCheckpoint }
   | { type: 'result', result: SleepSimulationRows } | { type: 'error', message: string }
 function prepareActivityRequest(request: SleepSimulationRequest): SleepSimulationRequest {
-  const activity = researchActivity(request.checkpoint?.activity ?? request.options.activity, pendingResearchPokemon())
+  const activity = researchTaskActivity(request.options.activity, request.checkpoint?.activity)
   const effects = activityValues(activity, request.island, undefined, (sleepSimulation_prepareActivityRequest_runtimeParameters.p001 as 240), { drowsyPowerMultiplier: request.options.eventMult ?? 1, eventMix: normalizeEventMix(request.options.eventMix) })
   const changed = effects.drowsyPowerMultiplier !== (request.options.eventMult ?? 1)
   return { ...request, powers: changed ? request.powers.map(power => power / (request.options.eventMult ?? 1) * effects.drowsyPowerMultiplier) : request.powers,
@@ -76,7 +77,7 @@ export function* sleepSimulationSteps(request: SleepSimulationRequest): Generato
   request = prepareActivityRequest(request)
   const precision = request.precision ?? 'low'
   if (!validResearchOptions(request) || !Number.isInteger(request.iterations) || request.iterations < 1 || request.iterations > sleepSimulation_sleepSimulationSteps_ruleParameters.maxIterations
-    || !['low', 'medium', 'high'].includes(precision) || !request.powers.length || request.powers.length > 2 || request.powers.some((power) => !Number.isFinite(power) || power < 0)) throw new Error('模拟参数无效，请重新设置')
+    || !['low', 'medium', 'high'].includes(precision) || !request.powers.length || request.powers.length > gameParameter(1006, 2) || request.powers.some((power) => !Number.isFinite(power) || power < 0)) throw new Error('模拟参数无效，请重新设置')
   const signature = sha256(utf8(JSON.stringify([
     request.island, request.sleepType, request.powers, request.seed, request.iterations, precision,
     { ...request.options, activity: { ...request.options.activity, pendingPokemon: undefined } },

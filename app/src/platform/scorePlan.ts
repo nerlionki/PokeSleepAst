@@ -4,9 +4,8 @@ import type { ScoreMessage, ScoreRequest } from '../../../core/src/calc/scorePla
 import type { MealPlanMessage, MealPlanRequest, MealPlanResult } from '../../../core/src/calc/mealPlan'
 const scoreWorker = () => new Worker(new URL('../calc/scorePlan.worker.ts', import.meta.url), { type: 'module' })
 export function useScorePlan(currentInput: () => ScoreRequest) {
-  const task = createScorePlanTask(notice => createCalculationWorker<ScoreRequest, ScoreMessage>('score',
+  return createScorePlanTask(notice => createCalculationWorker<ScoreRequest, ScoreMessage>('score',
     scoreWorker, notice), currentInput)
-  return { ...task, restore: () => {} }
 }
 
 export function useMealPlan(currentInput: () => MealPlanRequest) {

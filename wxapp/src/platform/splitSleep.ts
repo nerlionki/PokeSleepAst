@@ -1,4 +1,6 @@
-import { withResources, resourceRevision, compatibleCheckpoint } from '../../../core/src/resources/runtime'
+import { checkoutCalculation, type CalculationLease } from './calculationWorker'
+import { pinResearchInput } from '../../../core/src/calc/activities'
+import { resourceRevision, compatibleCheckpoint } from '../../../core/src/resources/runtime'
 import { onScopeDispose, shallowRef, type Ref } from 'vue'
 import { useSplitPlanningResult } from '../../../core/src/composables/encounterPlanningResults'
 import { planningResultStorage } from './planningResultStorage'
@@ -12,7 +14,7 @@ export function useSplitSleep(options: Ref<SplitOptions>) {
   const busy = shallowRef(false), error = shallowRef(''), notice = shallowRef('')
   const progress = shallowRef({ completed: 0, total: 0 })
   const completed = useSplitPlanningResult(options, busy, planningResultStorage)
-  let task: SavedTask | null = null, worker: WechatMiniprogram.Worker | null = null
+  let task: SavedTask | null = null, worker: CalculationLease | null = null
   let generation = 0, disposed = false, foreground = true, resumeOnKill = false, persistedAt = 0
   function persist() {
     if (!task) return
@@ -39,7 +41,7 @@ export function useSplitSleep(options: Ref<SplitOptions>) {
       requireWorkerSupport()
       await new Promise<void>((resolve, reject) => wx.preDownloadSubpackage({ packageType: 'workers', success: () => resolve(), fail: reject }))
       if (active !== generation || disposed || !foreground) return
-      const current = wx.createWorker('workers/baby.js', { useExperimentalWorker: true }); worker = current
+      const current = checkoutCalculation('workers/baby.js'); worker = current
       current.onError?.((event) => {
         if (worker !== current || active !== generation) return
         error.value = workerErrorMessage(event, '后台计算失败，请重新尝试')
@@ -63,7 +65,7 @@ export function useSplitSleep(options: Ref<SplitOptions>) {
         if (foreground && resumeOnKill) { resumeOnKill = false; void launch() }
         else if (foreground) busy.value = false
       })
-      current.postMessage(withResources({ splitOptions: snapshot.options, checkpoint: snapshot.checkpoint }))
+      current.postMessage({ splitOptions: snapshot.options, checkpoint: snapshot.checkpoint })
     } catch (cause) {
       if (active === generation) { error.value = cause instanceof Error ? cause.message : '无法启动计算，请在真机或新版微信中重试'; stop(false) }
     }
@@ -75,7 +77,7 @@ export function useSplitSleep(options: Ref<SplitOptions>) {
     stop(); notice.value = ''
     if (completed.reuse(options.value)) return
     progress.value = { completed: 0, total: 0 }
-    task = { options: JSON.parse(JSON.stringify(options.value)), progress: { ...progress.value } }; persist()
+    task = { options: pinResearchInput(JSON.parse(JSON.stringify(options.value)) as SplitOptions), progress: { ...progress.value } }; persist()
     await launch()
   }
   const hide = () => { foreground = false; resumeOnKill = true; persist(); if (task) notice.value = '检查点已保存，返回前台后继续计算' }

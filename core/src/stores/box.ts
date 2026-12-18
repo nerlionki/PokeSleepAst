@@ -1,11 +1,13 @@
 
+import { restoreBox, saveBox, type BoxFile } from '../calc/boxSnapshot'
 import clientDefaults from '../data/client-defaults.resource'
 import { cloneData } from '../calc/dataClone'
 import { normalizeMewSkill } from '../calc/mew'
 import { newUid } from '../calc/uid'
 import { defineStore } from 'pinia'
 import { ref, watch } from 'vue'
-import { loadJson, saveJson } from '../storage'
+import { loadMigratable, migrateStore, verifiedWrite } from './migration'
+import { saveJson } from '../storage'
 import type { BoxPokemon } from '../types'
 import { normalizeOcrMissing } from '../calc/ocrCompletion'
 const stores_box_config_clientDefaults = clientDefaults.modules.stores_box
@@ -14,6 +16,7 @@ const stores_box_config_clientDefaults = clientDefaults.modules.stores_box
 function adopt(item: BoxPokemon & { note?: string }): BoxPokemon {
   const name = item.name ?? item.note ?? ''
   return {
+    ...item,
     uid: item.uid || newUid(),
     pokeId: item.pokeId,
     level: item.level,
@@ -31,24 +34,28 @@ function adopt(item: BoxPokemon & { note?: string }): BoxPokemon {
   }
 }
 
-export interface BoxFile {
-  schemaVersion: 1
-  pokemon: BoxPokemon[]
-}
+export type { BoxFile } from '../calc/boxSnapshot'
 
 export const useBoxStore = defineStore('box', () => {
   const pokemon = ref<BoxPokemon[]>((cloneData(stores_box_config_clientDefaults["pokemonInitial"]) as unknown as BoxPokemon[]))
   const ready = ref(stores_box_config_clientDefaults["readyInitial"])
 
   async function hydrate() {
-    const file = await loadJson<BoxFile>('box', { schemaVersion: 1, pokemon: [] })
-    pokemon.value = (file.pokemon ?? []).map((item) => adopt(item))
+    const file = await loadMigratable<BoxFile>('box')
+    const candidate = file ? restoreBox(file).map(adopt) : []
+    if (file?.schemaVersion === 1) {
+      // The source stays untouched until the recovery copy has been written.
+      await migrateStore('box', file, saveBox(candidate))
+    }
+    pokemon.value = candidate
     ready.value = true
-    void saveJson('box', { schemaVersion: 1, pokemon: pokemon.value })
   }
 
+  let saving = Promise.resolve()
   watch(pokemon, (list) => {
-    if (ready.value) void saveJson('box', { schemaVersion: 1, pokemon: list })
+    if (!ready.value) return
+    const snapshot = cloneData(saveBox(list))
+    saving = saving.catch(() => {}).then(() => saveJson('box', snapshot))
   }, { deep: true })
 
   function create(partial: Omit<BoxPokemon, 'uid'> & { uid?: string }) {
@@ -101,9 +108,33 @@ export const useBoxStore = defineStore('box', () => {
     pokemon.value = merged
   }
 
-  function exportFile(): BoxFile {
-    return { schemaVersion: 1, pokemon: pokemon.value }
+  async function importBackup(list: BoxPokemon[], replace: boolean) {
+    if (!ready.value) throw new Error('Box not ready')
+    const current = pokemon.value
+    const candidate = replace ? list : [...new Map([...current, ...list].map(item => [item.uid, item])).values()]
+    const next = saveBox(candidate)
+    restoreBox(next)
+    const original = saveBox(current)
+    const commit = saving.catch(() => {}).then(async () => {
+      await verifiedWrite('box-before-import', original)
+      const unchanged = () => pokemon.value === current && JSON.stringify(original) === JSON.stringify(saveBox(pokemon.value))
+      if (!unchanged()) throw new Error('Box changed')
+      try {
+        await verifiedWrite('box', next)
+        if (!unchanged()) throw new Error('Box changed')
+      } catch (cause) {
+        await verifiedWrite('box', original)
+        throw cause
+      }
+      pokemon.value = candidate
+    })
+    saving = commit
+    await commit
   }
 
-  return { pokemon, ready, hydrate, create, update, remove, replaceAll, merge, exportFile }
+  function exportFile(): BoxFile {
+    return saveBox(pokemon.value)
+  }
+
+  return { pokemon, ready, hydrate, create, update, remove, replaceAll, merge, importBackup, exportFile }
 })

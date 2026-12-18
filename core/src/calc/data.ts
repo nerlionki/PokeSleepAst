@@ -41,6 +41,9 @@ export interface PokeRow {
   ingredientRate: number
   skillRate: number
   mainSkill: string
+  mainSkillId?: number
+  specialtyId?: number
+  sleepTypeId?: number
   friendship: number
   medalGroup: number | null
   ingredients: { id: number, name: string, amounts: number[] }[]
@@ -134,9 +137,10 @@ export function islandById(id: IslandId) {
 }
 
 export function berryByName(name: string) {
+  const direct = BERRIES.find((b) => b.name === name || name.startsWith(b.name))
+  if (direct) return direct
   const folded = foldText(name)
-  return BERRIES.find((b) => b.name === name || name.startsWith(b.name))
-    ?? BERRIES.find((b) => folded.startsWith(foldText(b.name)))
+  return BERRIES.find((b) => folded.startsWith(foldText(b.name)))
 }
 
 export function berryByType(type: string) {

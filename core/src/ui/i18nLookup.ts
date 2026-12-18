@@ -1,3 +1,5 @@
+import { planningV3Messages } from './planningV3Messages'
+import { miniProgramUpdateMessages } from './miniProgramUpdateMessages'
 import { itemMessages } from './itemMessages'
 import { encounterMessages } from './encounterMessages'
 import { scorePlanMessages } from './scorePlanMessages'
@@ -85,6 +87,6 @@ export function translate(
         : undefined;
   const result = typeof entry === 'string' && entry.trim()
     ? entry
-    : updatedLabels[language]?.[lookup] ?? encounterMessages[language]?.[lookup] ?? itemMessages[language]?.[lookup] ?? scorePlanMessages[language]?.[lookup] ?? recipeCoverageMessages[language]?.[lookup] ?? mealPlanMessages[language]?.[lookup] ?? panelProbabilityMessages[language]?.[lookup] ?? eventExchangeMessages[language]?.[lookup] ?? creditsMessages[language]?.[lookup] ?? friendshipMilesMessages[language]?.[lookup] ?? pokedexMessages[language]?.[lookup] ?? boxPlanningMessages[language]?.[lookup] ?? source;
+    : planningV3Messages[language]?.[lookup] ?? miniProgramUpdateMessages[language]?.[lookup] ?? updatedLabels[language]?.[lookup] ?? encounterMessages[language]?.[lookup] ?? itemMessages[language]?.[lookup] ?? scorePlanMessages[language]?.[lookup] ?? recipeCoverageMessages[language]?.[lookup] ?? mealPlanMessages[language]?.[lookup] ?? panelProbabilityMessages[language]?.[lookup] ?? eventExchangeMessages[language]?.[lookup] ?? creditsMessages[language]?.[lookup] ?? friendshipMilesMessages[language]?.[lookup] ?? pokedexMessages[language]?.[lookup] ?? boxPlanningMessages[language]?.[lookup] ?? source;
   return fill(result, values);
 }

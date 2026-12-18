@@ -5,7 +5,7 @@ import { skillByPokedexName } from './mainSkills'
 import { produce } from './produce'
 import { snapshotActivity } from './activities'
 import { extremeInput, extremeInputs, productionRankingSettings } from './extremeProduction'
-import { resourceRevision } from '../resources/runtime'
+import { computationRevision } from '../resources/runtime'
 import { compareHelpingBonus, effectiveSkillLevel } from './member'
 import { simulateTeam } from './timeline'
 import { applyMainSkill, type EffectActor } from './skillEffects'
@@ -92,7 +92,7 @@ export function berryProducerYield(settings: Settings, input: ProduceInput) {
 const cache = new Map<string, BerryProducer[]>()
 export function* topBerryProducerSteps(name: string, settings: Settings = defaultSettings()): Generator<void, BerryProducer[]> {
   const context = snapshotActivity(productionRankingSettings(settings))
-  const key = JSON.stringify([resourceRevision(), name, context])
+  const key = JSON.stringify([computationRevision('production', 'skill', 'activity', 'cooking'), name, context])
   if (cache.has(key)) return cache.get(key)!
   const rows: BerryProducer[] = []
   for (const poke of POKEDEX.filter(poke => poke.berry === name && poke.interval > 0)) for (const mode of berryProducerModes(poke.id)) {
