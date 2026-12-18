@@ -373,6 +373,6 @@ export function timeRotation(request: ScoreRequest, slots: MealSlot[], profiles:
     paths = [...next.values()].sort((a,b)=>b.score-a.score || a.total-b.total).slice(0,o.precision==='high'?48:24)
   }
   const changes: Forecast['changes'] = {}
-  for (let path=paths[0];path;path=path.prev) changes[path.last]=teams[path.team]!
+  for (let path: Path | undefined = paths[0]; path; path = path.prev) changes[path.last] = teams[path.team]!
   return forecastChanges(request,clock,changes,profiles)
 }

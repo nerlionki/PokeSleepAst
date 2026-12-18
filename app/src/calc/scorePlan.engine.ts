@@ -1,7 +1,12 @@
 import { withResources } from '../../../core/src/resources/runtime'
 import { ReviewBuffer, reviewBatch, scoreSearchProgress, scoreSearchSteps } from '../../../core/src/calc/scoreSearch'
-import { mealPlanSteps, type MealPlanRequest } from '../../../core/src/calc/mealPlan'
+import { mealPlanSteps, type MealPlanRequest, type MealProgress } from '../../../core/src/calc/mealPlan'
 import type { ScoreRequest } from '../../../core/src/calc/scorePlan'
+
+function isScoreProgress(state: MealProgress): state is Parameters<typeof reviewBatch>[0] {
+  return 'policies' in state && Array.isArray(state.policies)
+}
+
 self.onmessage = ({ data }: MessageEvent<ScoreRequest | MealPlanRequest>) => {
   try {
     const reviews=new ReviewBuffer()
@@ -28,7 +33,7 @@ self.onmessage = ({ data }: MessageEvent<ScoreRequest | MealPlanRequest>) => {
         if (next.done) { close(); self.postMessage({ type: 'result', result: next.value }) }
         else {
           const state = next.value
-          if ('policies' in state) {
+          if (isScoreProgress(state)) {
             start(reviewBatch(state))
             self.postMessage(scoreSearchProgress(state))
           } else self.postMessage({type:'progress',...state})

@@ -1096,7 +1096,7 @@ export function simulateScore(request: ScoreRequest, policy: ScorePolicy, seed: 
     const hasLaterMeal = later < end
     let keep: typeof RECIPES[number] | undefined
     if ((policy.planMeals || policy.rollingPlan) && hasLaterMeal) {
-      const canDefer = carriedSlot != null || carry && canCarryCurrent()
+      const canDefer = carriedSlot != null || (carry === true && canCarryCurrent())
       const pair = policy.rollingPlan ? rollingChoice(canDefer) : planPair(activity, sunday, pot, later, canDefer)
       if (pair.defer) {
         if (carriedSlot == null) note({ minute: currentMinute, kind: 'skip', text: '跳餐：保留下一餐所需食材' })

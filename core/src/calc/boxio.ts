@@ -250,8 +250,7 @@ export function detectBoxSource(text: string): BoxSource {
 
 export function parseBoxText(text: string, options?: BoxImportOptions) {
   const trimmed = text.trim()
-  if (!trimmed) return { source: 'mixed' as BoxSource, pokemon: [], skipped: 0 }
-  return parseBoxImport(JSON.parse(trimmed), options)
+  return parseBoxImport(trimmed ? JSON.parse(trimmed) : null, options)
 }
 
 export function exportNative(pokemon: BoxPokemon[]) {
