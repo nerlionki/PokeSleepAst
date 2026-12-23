@@ -534,8 +534,8 @@ export function runScore(request) {
   run(mealPlanSteps(request), progress => worker.postMessage({type:'progress',...progress}));
   return;
  }
- // Keep a single calculation engine. Avoid cloning full checkpoint arrays
- // on every short trial while retaining phase transitions and review slots.
+ // Batch short candidates on the shared Worker. Keep phase transitions
+ // and review checkpoints even when several candidates fit in a slice.
  let phase, last = -Infinity;
  run(scoreSearchSteps(request), state => {
   const now=Date.now();
@@ -543,7 +543,7 @@ export function runScore(request) {
    last=now; phase=state.phase;
    worker.postMessage(scoreSearchProgress(state));
   }
- });
+ }, 12);
 }
 ${schedulerSource}`,
     resolveDir: root

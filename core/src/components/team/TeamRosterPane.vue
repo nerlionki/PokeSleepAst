@@ -10,6 +10,7 @@ import Dialog from '#platform/Dialog.vue'
   import { computed, shallowRef } from 'vue';
   import { storeToRefs } from 'pinia';
   import { boxLabel } from '../../calc/boxFilter';
+  import BoxPickerFilter from '../pokemon/BoxPickerFilter.vue';
   import { pokeById } from '../../calc/data';
   import { defaultTune, type MemberDraft } from '../../calc/member';
   import { memberDraftToBox } from '../../calc/memberDraft';
@@ -459,8 +460,9 @@ import Dialog from '#platform/Dialog.vue'
         <p v-if="roster.error" class="amber" role="alert">
           {{ translateUi(roster.error) }}
         </p>
+      <BoxPickerFilter :pokemon="box.pokemon" v-slot="{ rows }">
         <button
-          v-for="p in box.pokemon"
+          v-for="p in rows"
           :key="p.uid"
           class="data-row"
           type="button"
@@ -479,6 +481,7 @@ import Dialog from '#platform/Dialog.vue'
             }}{{ p.napping ? translateUi('（午睡岛）') : '' }}</span
           >
         </button>
+      </BoxPickerFilter>
         <p v-if="!box.pokemon.length" class="muted">
           {{ translateUi('盒子是空的，可以用自定义。') }}
         </p>

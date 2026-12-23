@@ -1,5 +1,6 @@
 import { selectedIngredientDrops } from './ingredients'
 import { optimizer, percentile10, rankPlans, rosterError, type FastProfile } from './scoreOptimizer'
+import { stableReliefReview, closeFinalists, combineReviews, reviewBlock } from './scoreExtraReview'
 import runtimeParameters from '../data/runtime-parameters.resource'
 import ruleCatalogs from '../data/rule-catalogs.resource'
 import { activityBerrySettings, activityValues, snapshotActivity, activityRecipeCategories } from './activities'
@@ -17,16 +18,17 @@ import { scoreSkillRoles } from './scoreSkills'
 import { sha256, utf8 } from '../resources/sha256'
 import { resourceRevision } from '../resources/runtime'
 import { SCORE_RULE_VERSION, scoreMealMinute, scoreBounds, scoreCandidates, seededRandom, validateScoreOptions,
-  type ScoreTrial, type ScoreCheckpoint, type ScorePolicy, type ScoreRequest, type ScoreResult, type ScoreSolution } from './scorePlan'
+  type ScoreTrial, type ScoreCheckpoint, type ScorePolicy, type ScoreRequest, type ScoreResult, type ScoreTrace, type ScoreSolution } from './scorePlan'
 const scoreSearch_policyPool_runtimeParameters = runtimeParameters.modules.scoreSearch.policyPool.values
 const scoreSearch_config_ruleCatalogs = ruleCatalogs.modules.scoreSearch
 const scoreSearch_scoreSearchSteps_runtimeParameters = runtimeParameters.modules.scoreSearch.scoreSearchSteps.values
 const policyKinds = ['berry', 'targeted', 'ingredients', 'mixed'] as const
 const defaultLookaheadNodes = 1
+const candidateProductionRevision = 3
 
 
 export function scoreFingerprint(request: ScoreRequest, lookaheadNodes = defaultLookaheadNodes): string {
-  return sha256(utf8(JSON.stringify({ timezoneOffsetMinutes: request.options.carryMeals ? request.timezoneOffsetMinutes ?? new Date().getTimezoneOffset() : undefined, version: SCORE_RULE_VERSION, searchRevision:2, resource: resourceRevision(), activityRuleVersion: 3, lookaheadNodes,
+  return sha256(utf8(JSON.stringify({ timezoneOffsetMinutes: request.options.carryMeals ? request.timezoneOffsetMinutes ?? new Date().getTimezoneOffset() : undefined, version: SCORE_RULE_VERSION, searchRevision:9, candidateProductionRevision, resource: resourceRevision(), activityRuleVersion: 3, lookaheadNodes,
     settings: snapshotActivity(request.settings, 'week'), box: request.box, allGoals: request.allGoals, options: request.allGoals ? { ...request.options,goal: undefined } : request.options, baseline: request.baseline })))
 }
 /** Rank candidates using the actual planning interval, including midweek event phases. */
@@ -34,7 +36,7 @@ export function scoreCandidateProduction(request: ScoreRequest, pokemon: ScoreRe
   const settings = snapshotActivity(request.settings, 'week')
   const poke = pokeById(pokemon.pokeId)!
   const { start, end } = scoreBounds(request.options)
-  const total = { berryEnergy: 0, skillEnergy: 0, ingredients: {} as Record<string, number>, naturalIngredients: {} as Record<string, number> }
+  const total = { helps:0, skillProcs:0, berryEnergy: 0, skillEnergy: 0, ingredients: {} as Record<string, number>, naturalIngredients: {} as Record<string, number> }
   const cache = new Map<string, ReturnType<typeof produce>>()
   for (let minute = start; minute < end;) {
     const next = Math.min(end, (Math.floor((minute - 240) / 1440) + 1) * 1440 + 240)
@@ -50,6 +52,8 @@ export function scoreCandidateProduction(request: ScoreRequest, pokemon: ScoreRe
       cache.set(key, result)
     }
     const weight = (next - minute) / (end - start)
+    total.helps += result.helps * weight
+    total.skillProcs += result.skillProcs * weight
     total.berryEnergy += result.berryEnergy * weight
     total.skillEnergy += result.skillEnergy * weight
     for (const [name, amount] of Object.entries(result.ingredients)) addIngredient(total.ingredients, name, amount * weight)
@@ -59,22 +63,33 @@ export function scoreCandidateProduction(request: ScoreRequest, pokemon: ScoreRe
   return total
 }
 // Only derived production is retained. A request's seeds, bag and live actors
-// never cross the task boundary. Keep one environment and at most 512 members.
-let productionContext = ''
+// never cross the task boundary. Bound the combined LRU across environments.
+const productionLimit = 512
+const productionFormat = `production-lru-${SCORE_RULE_VERSION}-${candidateProductionRevision}`
 const productionRows = new Map<string,ReturnType<typeof scoreCandidateProduction>>()
 // Android destroys the JS isolate after every task. Transfer a bounded,
 // process-local table keyed by hashes, without keeping the Box itself.
 export function exportProductionRows() {
-  return JSON.stringify([productionContext,[...productionRows]])
+  return JSON.stringify([productionFormat,[...productionRows]])
 }
 export function importProductionRows(serialized:string) {
-  const [context,rows]=JSON.parse(serialized)
-  if (typeof context!=='string' || !Array.isArray(rows) || rows.length>512) return
-  productionContext=context
+  let input:unknown
+  try { input=JSON.parse(serialized) } catch { return }
+  if (!Array.isArray(input) || input[0]!==productionFormat) return
+  const rows=input[1]
+  const amounts=(v:unknown)=>v && typeof v==='object' && !Array.isArray(v) && Object.values(v).every(Number.isFinite)
+  if (!Array.isArray(rows) || rows.length>productionLimit || !rows.every(entry=>{
+    if (!Array.isArray(entry) || entry.length!==2) return false
+    const [key,row]=entry
+    return typeof key==='string' && /^[a-f0-9]{64}$/i.test(key) && row &&
+      Number.isFinite(row.helps) && Number.isFinite(row.skillProcs) &&
+      Number.isFinite(row.berryEnergy) && Number.isFinite(row.skillEnergy) &&
+      amounts(row.ingredients) && amounts(row.naturalIngredients)
+  })) return
   productionRows.clear()
   for (const [key,row] of rows) productionRows.set(key,row)
 }
-export function resetScoreProduction() { productionContext=''; productionRows.clear() }
+export function resetScoreProduction() { productionRows.clear() }
 export function memberProduction(request:ScoreRequest) {
   const {start,end}=scoreBounds(request.options)
   // scoreCandidateProduction fixes period and disables cooking. Recipe
@@ -82,17 +97,14 @@ export function memberProduction(request:ScoreRequest) {
   const productionSettings={...snapshotActivity(request.settings,'week'),mealCategory:undefined,
     potSize:undefined,recipeLevels:undefined,defaultRecipeLevel:undefined,meals:false,
     period:'day',whistleHelps:0,dailySkillHeal:0}
-  const context=sha256(utf8(JSON.stringify([resourceRevision(),SCORE_RULE_VERSION,start,end,productionSettings])))
-  if (context!==productionContext) { productionRows.clear(); productionContext=context }
+  const context=sha256(utf8(JSON.stringify([resourceRevision(),SCORE_RULE_VERSION,candidateProductionRevision,start,end,productionSettings])))
   return (member:ScoreRequest['box'][number])=>{
-    const key=sha256(utf8(JSON.stringify(member)))
-    const hit=productionContext===context ? productionRows.get(key) : undefined
-    if (hit) return hit
-    const value=scoreCandidateProduction(request,member)
-    if (productionContext===context) {
-      if (productionRows.size>=512) productionRows.delete(productionRows.keys().next().value!)
-      productionRows.set(key,value)
-    }
+    const key=sha256(utf8(context+JSON.stringify(member)))
+    const hit=productionRows.get(key)
+    const value=hit ?? scoreCandidateProduction(request,member)
+    if (hit) productionRows.delete(key)
+    else if (productionRows.size>=productionLimit) productionRows.delete(productionRows.keys().next().value!)
+    productionRows.set(key,value)
     return value
   }
 }
@@ -108,11 +120,11 @@ export function actionKey(p:ScorePolicy, request:ScoreRequest) {
     foodWindow:p.day.length>1 && !p.rotation?p.foodWindow:undefined,
     recipeId:p.mealRecipeIds?undefined:p.recipeId})
 }
-const sharedVariants = 15
+const sharedVariants = 22
 const sharedParents = (precision: ScoreRequest['options']['precision']) => precision === 'high' ? 12 : 6
 const firstVariants = 5
 function secondLimit(options: Pick<ScoreRequest['options'], 'goal' | 'maxSwaps'>) {
-  return options.goal === 'easy' ? 11 : options.maxSwaps === 0 ? 7 : 6
+  return options.goal === 'easy' ? 13 : options.maxSwaps === 0 ? 8 : 7
 }
 function parentCount(precision: ScoreRequest['options']['precision']) {
   return precision === 'high' ? 8 : 4
@@ -123,8 +135,9 @@ function initialLimit(precision: ScoreRequest['options']['precision']) {
 }
 
 export function scoreSearchLimit(precision: ScoreRequest['options']['precision'], options: Pick<ScoreRequest['options'], 'goal' | 'maxSwaps'> = {}, allGoals = false) {
-  if (allGoals) return initialLimit(precision) + sharedParents(precision)*(firstVariants+sharedVariants)
-  return initialLimit(precision) + parentCount(precision) * (firstVariants + secondLimit(options))
+  const replacements=precision==='high'?4:2
+  if (allGoals) return initialLimit(precision) + sharedParents(precision)*(firstVariants+sharedVariants+replacements)
+  return initialLimit(precision) + parentCount(precision) * (firstVariants + secondLimit(options)+replacements)
 }
 
 // Keep parents in the race. After the larger sample, also try a pair of
@@ -140,6 +153,8 @@ function neighbours(request: ScoreRequest, pool: ScorePolicy[], parents: number[
     variants.push(p)
     return true
   }
+  // Reuse first-round seed slots independently of a parent moving up or down.
+  const restarts = second && request.allGoals ? pool.flatMap((p,i) => p.adaptiveDay && !p.planMeals ? [i] : []) : []
   for (const id of parents) {
     const parent = pool[id]!
     if (!second) {
@@ -155,7 +170,7 @@ function neighbours(request: ScoreRequest, pool: ScorePolicy[], parents: number[
     const primary = parent.day[slot]!
     const donors = new Set([...parents.map(i => pool[i]!), ...pool].flatMap(p => p.day[slot] ?? p.day[0]!))
     if (second) {
-      for (const variant of optimize(parent, id)) {
+      for (const variant of optimize(parent, id, !!request.allGoals && parents.indexOf(id)<2, parent.adaptiveDay ? restarts : [])) {
         add(variant)
         if (request.allGoals && variant.responsive && id===parents[0]) {
           const {start,end}=scoreBounds(request.options)
@@ -204,6 +219,12 @@ function neighbours(request: ScoreRequest, pool: ScorePolicy[], parents: number[
       }
     }
   }
+  if(second)for(const policy of optimize.explore(parents.map(id=>pool[id]!)))add(policy)
+  if (second && request.allGoals) {
+    const limit=sharedParents(request.options.precision)
+    for (const policy of optimize.crossSlot(pool,limit)) add(policy)
+    for (const policy of optimize.relief(parents.map(id=>pool[id]!),limit)) add(policy)
+  }
   return variants
 }
 
@@ -224,7 +245,8 @@ function policyPool(request: ScoreRequest, profiles: Map<string, FastProfile>): 
       quantity[drop.id] = (quantity[drop.id] ?? 0) + drop.amount
     }
     for (const id in batch) batch[+id] = batch[+id]! / quantity[+id]!
-    profiles.set(p.uid, { batch, direct: result.berryEnergy + result.skillEnergy, ingredients: result.ingredients, healer: roles.teamHeal })
+    profiles.set(p.uid, { batch, helps:result.helps, procs:result.skillProcs, skillEnergy:result.skillEnergy, direct: result.berryEnergy + result.skillEnergy, ingredients: result.ingredients, natural:result.naturalIngredients, healer: roles.teamHeal,
+      subs:unlockedSubskills(p.level,p.subskills),pot:roles.pot,crit:roles.crit })
     return { pokemon: p, poke, result, roles }
   })
   const snapshot = snapshotActivity(settings, 'week')
@@ -390,8 +412,28 @@ function policyPool(request: ScoreRequest, profiles: Map<string, FastProfile>): 
 }
 // Keep final ranking and all its paired controls disjoint from screening.
 const reviewSeed = (request: ScoreRequest, index: number) => request.options.seed + (1000 + index) * 7919
-function evaluate(request: ScoreRequest, run: ReturnType<typeof createScoreSimulator>, policy: ScorePolicy, iterations: number, rollback = 1, record = false, reuse?: (number | null)[], decay?: ([number,number] | null)[]): ScoreSolution {
-  const traces = Array.from({ length: iterations }, (_, i) => run(policy, reviewSeed(request, i), rollback, record && i === 0))
+function reviewSample(trace:ScoreTrace) {
+  const {total,berry,zone,skill,cooking,cookedByDay,skillReleases,rollbackSensitive,decayApplied}=trace
+  return {total,berry,zone,skill,cooking,cookedByDay,skillReleases,rollbackSensitive,decayApplied,
+    swaps:Math.max(0,trace.segments.length-1)}
+}
+type ReviewSample=ReturnType<typeof reviewSample> & { maximum?:number, reliefUsed?:boolean }
+function swapSummary(trace:ScoreTrace) {
+  let day=-Infinity, daily=0, maximum=0
+  for(let j=1;j<trace.segments.length;j++){
+    const next=Math.floor((trace.segments[j]!.start-240)/1440)
+    if(day!==next){day=next;daily=0}
+    maximum=Math.max(maximum,++daily)
+  }
+  return {maximum,swaps:Math.max(0,trace.segments.length-1)}
+}
+function evaluate(request: ScoreRequest, run: ReturnType<typeof createScoreSimulator>, policy: ScorePolicy, iterations: number, rollback = 1, record = false, reuse?: (number | null)[], decay?: ([number,number] | null)[], supplied?: ReviewSample[], totals?:number[], offset=0): ScoreSolution {
+  // Seed zero owns the detailed trace. Reduce all other samples in seed
+  // order, even if helpers finish out of order or only one shard arrives.
+  const first=run(policy,reviewSeed(request,offset),rollback,record && !offset)
+  const traces=Array.from({length:iterations},(_,i)=>i===0 ? reviewSample(first) :
+    supplied?.[i] ?? reviewSample(run(policy,reviewSeed(request,offset+i),rollback,false)))
+  if(totals)for(const t of traces)totals.push(t.total)
   if (reuse) for (const trace of traces) reuse.push(trace.rollbackSensitive === false ? trace.total : null)
   const mean = traces.reduce((sum, t) => sum + t.total, 0) / iterations
   const average = (key: 'berry' | 'zone' | 'skill' | 'cooking') => traces.reduce((sum, t) => sum + t[key], 0) / iterations
@@ -414,9 +456,9 @@ function evaluate(request: ScoreRequest, run: ReturnType<typeof createScoreSimul
   }
   if (decay) for (const t of traces) decay.push(t.decayApplied ? null : [t.total,t.skillReleases ?? 0])
   return { policy, mean, p10: percentile10(traces.map(t => t.total)),
-    averageSwaps: traces.reduce((n,t) => n + Math.max(0,t.segments.length - 1),0) / iterations, min: Math.min(...traces.map(t => t.total)), max: Math.max(...traces.map(t => t.total)),
+    averageSwaps: traces.reduce((n,t) => n + t.swaps,0) / iterations, min: Math.min(...traces.map(t => t.total)), max: Math.max(...traces.map(t => t.total)),
     deviation: Math.sqrt(traces.reduce((sum, t) => sum + (t.total - mean) ** 2, 0) / iterations),
-    berry: average('berry'), zone: average('zone'), skill: average('skill'), cooking: average('cooking'), simulations: iterations, trace: traces[0]!, sensitivity: [], mealDistribution,
+    berry: average('berry'), zone: average('zone'), skill: average('skill'), cooking: average('cooking'), simulations: iterations, trace: first, sensitivity: [], mealDistribution,
     skillReleases: traces.reduce((sum, trace) => sum + (trace.skillReleases ?? 0), 0) / iterations }
 }
 export function scoreSearchProgress(state: ScoreCheckpoint & { policies?: ScorePolicy[] }) {
@@ -496,17 +538,44 @@ export function pairedBehind(totals:number[],swaps:number,refs:ScoreTrial[],need
   return false
 }
 
-function multiScreen(rows: ScoreTrial[], pool: ScorePolicy[], limit: number, quota: number, diversify = false) {
+// Recheck paired evidence as high-precision samples arrive. Resume validation
+// must use exactly the same stopping rule and only earlier completed trials.
+function stopChallenger(totals:number[],swaps:number,refs:ScoreTrial[],needed:number,count:number,shared:boolean) {
+  const n=totals.length
+  return n===count/2 && trailingCandidate(totals,refs,needed) ||
+    shared && n>=6 && n<count && n%2===0 && pairedBehind(totals,swaps,refs,needed)
+}
+
+function multiScreen(rows: ScoreTrial[], pool: ScorePolicy[], limit: number, quota: number, diversify = false, finalRegular = false) {
   if (!limit) return []
   const lists = objectives.map(goal => screen(rows,pool,limit,diversify,goal))
   const primary = rows.filter(t => pool[t.id]!.switchCap == null && !pool[t.id]!.lowSwitchVariant)
-  const selected = new Set(screen(primary,pool,Math.min(limit,quota),diversify,'maximum'))
+  const leaders = new Set(lists.flatMap(list=>list.slice(0,1)))
+  // A new primary variant must not evict a strong low-switch runner-up.
+  // Reserve distinct outcomes, leaving the rotation lane and budget intact.
+  if (finalRegular && limit >= 4) {
+    const runnerUp = lists[0]![1]
+    if (runnerUp) leaders.add(runnerUp)
+    // screen(easy) prepends the maximum as a reference for the 95% floor.
+    const easy = rankPlans(rows, 'easy', t => ({
+      mean:t.sum/t.count, p10:percentile10(t.totals), swaps:t.swaps/t.count,
+    }))[0]
+    if (easy) leaders.add(easy)
+  }
+  const selected = new Set<ScoreTrial>()
+  // A full primary quota used to crowd out the best low-switch or P10
+  // option. Keep the established order whenever the leaders already fit.
+  for (const row of screen(primary,pool,Math.min(limit,quota),diversify,'maximum')) {
+    if (leaders.has(row) || selected.size + leaders.size < limit) selected.add(row)
+    leaders.delete(row)
+  }
+  for (const list of [lists[1]!,lists[2]!,lists[0]!]) {
+    if (selected.size>=limit) break
+    if (list[0]) selected.add(list[0])
+  }
+  if (finalRegular) for (const row of leaders) if (selected.size < limit) selected.add(row)
   const frontier=paretoTrials(rows)
   if (limit>=4 && frontier.length) {
-    for (const list of [lists[1]!,lists[2]!,lists[0]!]) {
-      if (selected.size>=limit) break
-      if (list[0]) selected.add(list[0])
-    }
     // Reserve a seat for a non-dominated compromise after the goal leaders.
     const compromise=frontier.filter(t=>!selected.has(t)).sort((a,b)=>
       a.swaps/a.count-b.swaps/b.count || b.sum/b.count-a.sum/a.count)[0]
@@ -524,46 +593,162 @@ export function rankedSolutions(solutions: ScoreSolution[], goal: ScoreRequest['
   return rankPlans(solutions, goal, s => ({ mean:s.mean,p10:s.p10!,swaps:s.averageSwaps! }))
 }
 
-// A secondary engine can precompute the last finalists. The main generator
-// remains the sole owner of ordering, progress, checkpoints and controls.
-export type ReviewBatch={ fingerprint:string, first:number, policies:ScorePolicy[] }
-function reviewOne(request:ScoreRequest, run:ReturnType<typeof createScoreSimulator>, policy:ScorePolicy) {
+// Keep enough initial finalists on the primary engine to overlap helper
+// startup. Helpers never own a checkpoint or the detailed seed-zero trace.
+export type ReviewBatch = {
+  fingerprint:string, first:number, policies:ScorePolicy[], iterations:number, from:number, to:number
+  phase?:Exclude<ScoreCheckpoint['phase'],'review'>
+}
+const reviewCount=(precision:ScoreRequest['options']['precision']):number=>precision==='high'?100:50
+function screenCounts(high:boolean) {
+  return {search:3,shortlist:high?12:8,refine:high?30:20}
+}
+function reviewOne(request:ScoreRequest, run:ReturnType<typeof createScoreSimulator>, policy:ScorePolicy, supplied?:ReviewSample[]) {
   const reuse:(number|null)[]=[], decay:([number,number]|null)[]=[]
-  const solution=evaluate(request,run,policy,request.options.precision==='high'?100:50,1,true,reuse,decay)
-  return {reuse,decay,solution}
+  const totals:number[]=[]
+  const solution=evaluate(request,run,policy,reviewCount(request.options.precision),1,true,reuse,decay,supplied,totals)
+  return {reuse,decay,solution,totals}
 }
-export type ReviewRows=ReturnType<typeof reviewOne>[]
-export function reviewBatch(state:ScoreCheckpoint & {policies:ScorePolicy[]}):ReviewBatch|undefined {
-  if (state.phase!=='review' || state.index!==0 || state.trials.length<6) return
-  const first=Math.ceil(state.trials.length*0.6)
-  return {fingerprint:state.fingerprint,first,policies:state.trials.slice(first).map(t=>state.policies[t.id]!)}
+export function reviewBatch(state:ScoreCheckpoint & {policies:ScorePolicy[]},
+  precision:ScoreRequest['options']['precision']='medium', lane=0, lanes=1):ReviewBatch|undefined {
+  if (state.index!==0) return
+  return remainingReviewBatch(state,precision,lane,lanes)
 }
-export function runReviewBatch(input:ScoreRequest,batch:ReviewBatch) {
+function remainingReviewBatch(state:ScoreCheckpoint & {policies:ScorePolicy[]},
+  precision:ScoreRequest['options']['precision'],lane:number,lanes:number):ReviewBatch|undefined {
+  if (state.phase!=='review' || state.trials.length-state.index<4) return
+  if ((lanes!==1 && lanes!==2) || !Number.isInteger(lane) || lane<0 || lane>=lanes) return
+  // Leave the first fifth of each split policy local, including seed zero.
+  const localShare=0.2
+  const first=state.index+Math.ceil((state.trials.length-state.index)/(1+lanes*(1-localShare)))
+  const iterations=reviewCount(precision)
+  const boundary=(i:number)=>Math.round(iterations*(localShare+(1-localShare)*i/lanes))
+  return {fingerprint:state.fingerprint,first,iterations,from:boundary(lane),to:boundary(lane+1),
+    policies:state.trials.slice(first).map(t=>state.policies[t.id]!)}
+}
+// Dispatch once per immutable candidate pool. The primary engine takes
+// the front of the list. Helpers evaluate disjoint contiguous tails.
+export class ScoreWorkQueue {
+  private pool=''
+  plan(state:ScoreCheckpoint & {policies:ScorePolicy[]}, request:ScoreRequest, lanes:number):ReviewBatch[] {
+    if(lanes<1 || lanes>2)return []
+    const pool=state.phase+'/'+state.policyCount
+    if(pool===this.pool)return []
+    this.pool=pool
+    const precision=request.options.precision
+    if(state.phase==='review'){
+      const jobs:ReviewBatch[]=[]
+      for(let lane=0;lane<lanes;lane++){
+        const job=remainingReviewBatch(state,precision,lane,lanes)
+        if(job)jobs.push(job)
+      }
+      return jobs
+    }
+    const phase=state.phase
+    const iterations=screenCounts(precision==='high')[phase]
+    const end=state.trials.length
+    const from=state.trials[end-1]?.count
+    if(from==null || from>=iterations)return []
+    let start=end
+    while(start>state.index && state.trials[start-1]!.count===from)start--
+    // Challengers can stop at half the seed budget. Do not speculate
+    // beyond that point or let helpers decide which ones are promoted.
+    const to=phase==='shortlist' && from===0 ? iterations/2 : iterations
+    const width=Math.floor((end-start)/(lanes+1))
+    if(width<2)return []
+    return Array.from({length:lanes},(_,lane)=>{
+      const first=end-(lanes-lane)*width
+      return {phase,first,from,to,iterations,fingerprint:state.fingerprint,
+        policies:state.trials.slice(first,first+width).map(t=>state.policies[t.id]!)}
+    })
+  }
+}
+export function createScoreHelper(input:ScoreRequest) {
   const request={...input,settings:snapshotActivity(input.settings,'week')}
-  if (scoreFingerprint(request)!==batch.fingerprint) throw Error('Resource revision mismatch')
+  const fingerprint=scoreFingerprint(request)
   const blocked=new Set(request.options.excluded)
   request.box=request.box.filter(p=>!blocked.has(p.uid))
-  const run=createScoreSimulator(request)
-  return batch.policies.map(policy=>reviewOne(request,run,policy))
+  const run=createScoreSimulator(request,false,undefined,true)
+  return (batch:ReviewBatch)=>{
+    const count=batch.phase ? screenCounts(request.options.precision==='high')[batch.phase] : reviewCount(request.options.precision)
+    if (fingerprint!==batch.fingerprint || count!==batch.iterations ||
+        !Number.isInteger(batch.from) || !Number.isInteger(batch.to) || batch.from<(batch.phase?0:1) ||
+        batch.from>=batch.to || batch.to>count) throw Error('Resource revision mismatch')
+    return {...batch, samples:batch.policies.map(policy=>Array.from({length:batch.to-batch.from},(_,i):ReviewSample=>{
+      const index=batch.from+i
+      const seed=batch.phase ? request.options.seed+index*7919 : reviewSeed(request,index)
+      const trace=run(policy,seed,1,false)
+      const sample:ReviewSample=reviewSample(trace)
+      if(batch.phase){
+        sample.maximum=swapSummary(trace).maximum
+        if(policy.relief) sample.reliefUsed=trace.reliefUsed
+        sample.cookedByDay={}
+      }
+      return sample
+    }))}
+  }
+}
+export function runReviewBatch(input:ScoreRequest,batch:ReviewBatch) {
+  return createScoreHelper(input)(batch)
+}
+export type ReviewRows=ReturnType<typeof runReviewBatch>
+function validSample(x:ReviewSample) {
+  return x && [x.total,x.berry,x.zone,x.skill,x.cooking].every(Number.isFinite) &&
+    x.total===x.berry+x.zone+x.skill+x.cooking &&
+    Number.isSafeInteger(x.swaps) && x.swaps>=0 && Number.isSafeInteger(x.skillReleases) &&
+    typeof x.rollbackSensitive==='boolean' && typeof x.decayApplied==='boolean' &&
+    x.cookedByDay && typeof x.cookedByDay==='object' && !Array.isArray(x.cookedByDay) &&
+    Object.values(x.cookedByDay).every(day=>day && typeof day==='object' && !Array.isArray(day) &&
+      Object.values(day).every(n=>Number.isSafeInteger(n) && n>=0))
 }
 export class ReviewBuffer {
-  private readonly results=new Map<number,{fingerprint:string,row:ReviewRows[number]}>()
+  private readonly screening=new Map<number,{job:ReviewBatch,samples:ReviewSample[]}>()
+  takeTrial(state:ScoreCheckpoint, policy:ScorePolicy) {
+    const row=this.screening.get(state.index)
+    if(!row)return
+    this.screening.delete(state.index)
+    const {job}=row
+    if(job.phase===state.phase && job.fingerprint===state.fingerprint && job.from===state.trials[state.index]!.count &&
+       JSON.stringify(job.policies[state.index-job.first])===JSON.stringify(policy))return row
+  }
+  clearScreening(){this.screening.clear()}
+  private readonly results=new Map<number,{fingerprint:string,policy:string,samples:ReviewSample[]}>()
+  private consumed=0
   accept(job:ReviewBatch,rows:ReviewRows) {
-    if (!Array.isArray(rows) || job.policies.length!==rows.length) return
-    rows.forEach((row,i)=>{
-      const n=row?.solution?.simulations
-      if ((n!==50 && n!==100) || !row.solution.trace || !Number.isFinite(row.solution.mean) ||
-          !Array.isArray(row.reuse) || row.reuse.length!==n || !Array.isArray(row.decay) || row.decay.length!==n) return
-      if (JSON.stringify(row.solution.policy)===JSON.stringify(job.policies[i]))
-        this.results.set(job.first+i,{fingerprint:job.fingerprint,row})
+    if (!rows || rows.phase!==job.phase || rows.fingerprint!==job.fingerprint || rows.first!==job.first ||
+        rows.iterations!==job.iterations || rows.from!==job.from || rows.to!==job.to ||
+        !Array.isArray(rows.samples) || rows.samples.length!==job.policies.length ||
+        !Array.isArray(rows.policies) || rows.policies.length!==job.policies.length) return
+    rows.samples.forEach((samples,i)=>{
+      const slot=job.first+i
+      if(slot<this.consumed || !Array.isArray(samples) || samples.length!==job.to-job.from ||
+         !samples.every(validSample))return
+      const policy=JSON.stringify(job.policies[i])
+      if(JSON.stringify(rows.policies[i])!==policy)return
+      if(job.phase){
+        if(samples.every(x=>Number.isSafeInteger(x.maximum) && x.maximum!>=0 && x.maximum!<=x.swaps))
+          this.screening.set(slot,{job,samples})
+        return
+      }
+      const entry=this.results.get(slot)??{fingerprint:job.fingerprint,policy,samples:new Array<ReviewSample>(job.iterations)}
+      if(entry.fingerprint!==job.fingerprint || entry.policy!==policy || entry.samples.length!==job.iterations)return
+      samples.forEach((sample,j)=>{entry.samples[job.from+j]??=sample})
+      this.results.set(slot,entry)
     })
   }
   take(index:number,policy:ScorePolicy,fingerprint:string,iterations:number) {
     const entry=this.results.get(index)
-    if (!entry || entry.fingerprint!==fingerprint || entry.row.solution.simulations!==iterations) return
-    const row=entry.row
+    if (!entry) {
+      // Missing shards are immediately recomputed. Ignore any late reply
+      // for this slot rather than retaining it through the control runs.
+      this.consumed=Math.max(this.consumed,index+1)
+      return
+    }
+    if (entry.fingerprint!==fingerprint || entry.samples.length!==iterations ||
+        entry.policy!==JSON.stringify(policy)) return
     this.results.delete(index)
-    if (row && JSON.stringify(row.solution.policy)===JSON.stringify(policy)) return row
+    this.consumed=index+1
+    return entry.samples
   }
 }
 
@@ -586,7 +771,7 @@ export function* scoreSearchSteps(request: ScoreRequest, measuredLookahead = def
   const initialCount = policies.length
   const shared = !!request.allGoals
   const parentLimit = shared ? sharedParents(request.options.precision) : parentCount(request.options.precision)
-  const secondVariants = shared ? sharedVariants : secondLimit(request.options)
+  const secondVariants = (shared ? sharedVariants : secondLimit(request.options)) + (request.options.precision==='high'?4:2)
   const seedGoal = request.options.goal === 'easy' ? 'maximum' : request.options.goal
   if (saved && (saved.version !== SCORE_RULE_VERSION || saved.fingerprint !== fingerprint ||
     !Array.isArray(saved.parents) || saved.parents.length > parentLimit ||
@@ -604,16 +789,30 @@ export function* scoreSearchSteps(request: ScoreRequest, measuredLookahead = def
   // Keep the incumbent search independent of the new schedule lane. A lucky
   // rotation on eight seeds must not displace an existing finalist.
   const extraLane = Math.min(shortlist-regularRefine, shared ? 3 : 1)
-  const refine = regularRefine + extraLane
-  const finalists = Math.min(regularRefine,resultLimit + (shared ? 2 : 0)) + extraLane
-  const reviewIterations = high ? 100 : 50
+  const baseRefine = regularRefine + extraLane
+  const baseFinalists = Math.min(regularRefine,resultLimit + (shared ? 2 : 0)) + extraLane
+  const maxRelief = shared ? 2 : 1
+  const reserved = saved?.reliefRefined ?? 0
+  if (!Number.isInteger(reserved) || reserved < 0 || reserved > maxRelief ||
+      (reserved && saved?.phase !== 'refine' && saved?.phase !== 'review')) throw new Error('规划参数或规则已变化，请重新规划')
+  let refine = baseRefine + reserved
+  const menuCount=Number(saved?.menuReviewed===true)
+  let finalists = baseFinalists + Math.min(1,reserved) + menuCount
+  if (saved && ((saved.menuSource!=null && (!Number.isInteger(saved.menuSource) ||
+      !policies[saved.menuSource]?.relief || !shared || !['refine','review'].includes(saved.phase))) ||
+      (saved.menuReviewed!=null && (!menuCount || saved.phase!=='review' || saved.index<finalists ||
+        saved.menuSource==null || saved.solutions?.[finalists-1]?.policy?.switchCap!==0)))) {
+    throw new Error('规划参数或规则已变化，请重新规划')
+  }
+  const reviewIterations = reviewCount(request.options.precision)
   const rollbacks = scoreSearch_config_ruleCatalogs.scoreSearchStepsList0.values
-  const reviewWork = finalists + resultLimit * rollbacks.length
+  let reviewWork = finalists + resultLimit * rollbacks.length
+  const counts=screenCounts(high)
   const rounds = {
-    search: { size: initialCount, samples: 3 },
-    shortlist: { size: shortlist + policyCount - initialCount, samples: high ? 12 : 8 },
-    refine: { size: refine, samples: high ? 30 : 20 },
-    review: { size: finalists, samples: reviewIterations },
+    search: { size: initialCount, samples: counts.search },
+    shortlist: { size: shortlist + policyCount - initialCount, samples: counts.shortlist },
+    refine: { size: refine, samples: counts.refine },
+    review: { size: finalists-menuCount, samples: reviewIterations },
   }
   // One progress unit per scheduled sample. Optional paired no-decay runs
   // are reported in simulations but don't change the progress denominator.
@@ -628,9 +827,19 @@ export function* scoreSearchSteps(request: ScoreRequest, measuredLookahead = def
     return second + refine * increment + index * reviewIterations
   }
   const remaining = (saved?.parents.length ? 0 : firstVariants) + (saved?.secondParents.length ? 0 : secondVariants)
-  const total = work('review', reviewWork, policyCount - initialCount + remaining * parentLimit)
+  if(saved && (!Array.isArray(saved.solutions) || (saved.reviewTotals??[]).length!==saved.solutions.length ||
+    !Array.isArray(saved.reviewTotals??[]) || saved.reviewTotals?.some((row,i)=>{
+      const n=saved.solutions[i]?.simulations
+      return !Array.isArray(row) || row.length!==n || n<reviewIterations || n>2*reviewIterations ||
+        (saved.index<finalists && n!==reviewIterations) || (n-reviewIterations)%reviewBlock!==0 ||
+        !row.every(Number.isFinite) || row.reduce((a,b)=>a+b,0)/n!==saved.solutions[i]!.mean
+    })))throw Error('规划参数或规则已变化，请重新规划')
+  const extraWork=saved?.solutions.reduce((n,s)=>n+s.simulations-reviewIterations,0)??0
+  const total = work('review', reviewWork, policyCount - initialCount + remaining * parentLimit)+extraWork
   if (saved && (saved.policyCount !== policyCount || !Object.hasOwn(rounds, saved.phase) || saved.total !== total ||
-    saved.completed !== work(saved.phase, saved.index, policyCount - initialCount) ||
+    (saved.reliefScreening!=null && (!Number.isSafeInteger(saved.reliefScreening) || saved.reliefScreening<0 ||
+      saved.reliefScreening>parentLimit*rounds.shortlist.samples)) ||
+    saved.completed !== work(saved.phase, saved.index, policyCount - initialCount)+extraWork ||
     !Number.isInteger(saved.index) || saved.index < 0 ||
     (saved.phase === 'review' ? saved.index > reviewWork : saved.index >= rounds[saved.phase].size) ||
     Boolean(saved.secondParents.length) !== (saved.phase === 'review' || saved.phase === 'refine' ||
@@ -638,16 +847,19 @@ export function* scoreSearchSteps(request: ScoreRequest, measuredLookahead = def
     saved.parents.length !== (saved.phase === 'search' ? 0 : Math.min(shortlist, parentLimit)) ||
     (saved.phase === 'review' && saved.index > 0 && !saved.reviewReuse) ||
     !Array.isArray(saved.trials) || saved.trials.length !== rounds[saved.phase].size ||
+    ((saved.phase==='refine'||saved.phase==='review') && saved.trials.some((t,i)=>
+      Boolean(policies[t.id]?.relief) !== (i >= (saved.phase==='review'?baseFinalists:baseRefine)) ||
+      (policies[t.id]?.relief && !t.reliefUsed))) ||
     new Set(saved.trials.map(t => t.id)).size !== saved.trials.length ||
     saved.trials.some((t, i) => {
+      if(t.reliefUsed!=null && (t.reliefUsed!==true || !policies[t.id]?.relief || !t.count)) return true
       if(t.changes && (!Array.isArray(t.changes) || t.changes.length!==t.count ||
         t.changes.some(row=>!Array.isArray(row)||row.length!==2||!row.every(n=>Number.isSafeInteger(n)&&n>=0)||row[0]>row[1]) ||
         t.changes.reduce((n,row)=>n+row[1],0)!==t.swaps))return true
       const previous = saved.phase === 'refine' ? rounds.shortlist.samples :
         saved.phase === 'shortlist' && i < shortlist ? rounds.search.samples : 0
       if (t.stopped && (saved.phase !== 'shortlist' || i < shortlist || i >= saved.index ||
-        !Array.isArray(t.totals) || !(t.count===rounds.shortlist.samples/2 && trailingCandidate(t.totals,saved.trials.slice(0,i),refine) ||
-          shared && t.count===rounds.shortlist.samples-2 && pairedBehind(t.totals,t.swaps,saved.trials.slice(0,i),refine)))) return true
+        !Array.isArray(t.totals) || !stopChallenger(t.totals,t.swaps,saved.trials.slice(0,i),refine,rounds.shortlist.samples,shared))) return true
       const expected = t.stopped ? t.totals.length : saved.phase === 'review' ? rounds.refine.samples :
         i < saved.index ? rounds[saved.phase].samples : previous
       return !Number.isInteger(t.id) || !policies[t.id] || !Number.isFinite(t.sum) || !Number.isSafeInteger(t.swaps) || t.swaps < 0 || t.count !== expected ||
@@ -655,10 +867,10 @@ export function* scoreSearchSteps(request: ScoreRequest, measuredLookahead = def
     }) ||
     (saved.phase === 'review' && saved.index > 0 && (!Array.isArray(saved.decayReuse) ||
       saved.decayReuse.length !== Math.min(saved.index,finalists) ||
-      saved.decayReuse.some(row => !Array.isArray(row) || row.length !== reviewIterations ||
+      saved.decayReuse.some((row,i) => !Array.isArray(row) || row.length !== saved.solutions[i]?.simulations ||
         row.some(x => x !== null && (!Array.isArray(x) || x.length !== 2 || !x.every(Number.isFinite)))))) ||
     (saved.reviewReuse != null && (!Array.isArray(saved.reviewReuse) || saved.reviewReuse.length !== Math.min(saved.index,finalists) ||
-      saved.reviewReuse.some(row => !Array.isArray(row) || row.length !== reviewIterations ||
+      saved.reviewReuse.some((row,i) => !Array.isArray(row) || row.length !== saved.solutions[i]?.simulations ||
         row.some(x => x !== null && !Number.isFinite(x))))) ||
     !Array.isArray(saved.solutions) || saved.solutions.length !== (saved.phase === 'review' ? Math.min(saved.index,finalists) : 0))) {
     throw new Error('规划参数或规则已变化，请重新规划')
@@ -667,7 +879,7 @@ export function* scoreSearchSteps(request: ScoreRequest, measuredLookahead = def
   const state: ScoreCheckpoint = saved ? { ...saved, trials: [...saved.trials], solutions: [...saved.solutions] } : {
     version: SCORE_RULE_VERSION, fingerprint, phase: 'search', index: 0, policyCount, completed: 0, total,
     parents: [], secondParents: [], trials: policies.map((_, id) => newTrial(id)), solutions: [], elapsedMs: 0, simulations: 0 }
-  const run = createScoreSimulator(request,true)
+  const run = createScoreSimulator(request,true,undefined,true)
   run.track(state.parents.map(id=>policies[id]!))
   const solutions: ScoreSolution[] = state.solutions.map(solution => ({ ...solution,
     trace: run(solution.policy, reviewSeed(request, 0), 1, true) }))
@@ -684,7 +896,12 @@ export function* scoreSearchSteps(request: ScoreRequest, measuredLookahead = def
     state.policyCount = policies.length
     state.total = work('review', reviewWork, policies.length - initialCount + (second ? 0 : secondVariants * parentLimit))
   }
-  const snapshot = () => ({ ...state, policies: [...policies], trials: [...state.trials], solutions: [...state.solutions] })
+  // Policies are append-only at the two expansion boundaries.
+  let pool=policies.slice()
+  const snapshot = () => {
+    if(pool.length!==policies.length)pool=policies.slice()
+    return { ...state, policies: pool, trials: [...state.trials], solutions: [...state.solutions] }
+  }
   while (state.phase !== 'review') {
     const began = Date.now()
     const trial = state.trials[state.index]!
@@ -692,6 +909,7 @@ export function* scoreSearchSteps(request: ScoreRequest, measuredLookahead = def
     let sum = trial.sum, swaps = trial.swaps
     const totals = [...trial.totals]
     const policy=policies[trial.id]!
+    const supplied=reviews?.takeTrial(state,policy)
     const changes:[number,number][]=[...(trial.changes??[])]
     let reference:ScoreTrial|undefined
     // Introducing the first finite limit also changes the settlement
@@ -702,7 +920,7 @@ export function* scoreSearchSteps(request: ScoreRequest, measuredLookahead = def
         actionKey(policies[t.id]!,request)===key)
     }
     const challenger = state.phase === 'shortlist' && state.index >= shortlist && (shared || !!policies[trial.id]!.rotation)
-    let stopped = false
+    let stopped = false, reliefUsed = trial.reliefUsed
     for (let i = trial.count; i < count; i++) {
       // The tighter limit cannot affect an execution that never exceeded
       // it. Keep this proof per seed, including sleep, wakes and night swaps.
@@ -713,44 +931,61 @@ export function* scoreSearchSteps(request: ScoreRequest, measuredLookahead = def
         changes.push(prior)
         swaps+=prior[1]
       } else {
-        const trace=run(policy,request.options.seed+i*7919,1,false)
+        const cached=supplied?.samples[i-supplied.job.from]
+        const trace=cached ? undefined : run(policy,request.options.seed+i*7919,1,false)
         state.simulations++
-        score=trace.total
-        let day=-Infinity, daily=0, maximum=0
-        for(let j=1;j<trace.segments.length;j++){
-          const next=Math.floor((trace.segments[j]!.start-240)/1440)
-          if(day!==next){day=next;daily=0}
-          maximum=Math.max(maximum,++daily)
-        }
-        const total=Math.max(0,trace.segments.length-1)
-        swaps+=total
-        changes.push([maximum,total])
+        score=cached?.total??trace!.total
+        if (policy.relief && (cached??trace!).reliefUsed) reliefUsed=true
+        const summary=cached??swapSummary(trace!)
+        swaps+=summary.swaps
+        changes.push([summary.maximum!,summary.swaps])
       }
       totals.push(score)
       sum += score
-      if (challenger && (totals.length === count / 2 && trailingCandidate(totals,state.trials,refine) ||
-        shared && totals.length===count-2 && pairedBehind(totals,swaps,state.trials,refine))) {
+      if (challenger && stopChallenger(totals,swaps,state.trials,refine,count,shared)) {
         stopped = true
         break
       }
     }
-    state.trials[state.index] = { id: trial.id, count: totals.length, sum, totals, swaps, stopped, changes }
+    state.trials[state.index] = { id: trial.id, count: totals.length, sum, totals, swaps, stopped, changes, ...(reliefUsed ? {reliefUsed} : {}) }
     // Progress measures resolved budget, simulations counts actual executions.
     state.completed += count - trial.count
     state.index++
     if (state.phase === 'shortlist' && !state.secondParents.length && state.index === state.trials.length) expand(true)
     if (state.index === state.trials.length) {
+      reviews?.clearScreening()
       const next: 'shortlist' | 'refine' | 'review' = state.phase === 'search' ? 'shortlist' : state.phase === 'shortlist' ? 'refine' : 'review'
       if (next === 'shortlist') {
         state.trials = shared ? multiScreen(state.trials,policies,shortlist,high ? 48 : 24,true) : screen(state.trials, policies, shortlist, true, seedGoal)
       } else {
-        const regular = state.trials.filter(t => !policies[t.id]!.rotation)
+        // A menu-only variation cannot take a finalist seat in the name
+        // of relief. Count only switches actually executed by the simulator.
+        if (next==='refine') state.reliefScreening=state.trials.reduce((n,t)=>n+(policies[t.id]!.relief?t.count:0),0)
+        const regular = state.trials.filter(t => !policies[t.id]!.rotation && !policies[t.id]!.relief)
+        const relief = state.trials.filter(t => policies[t.id]!.relief && t.reliefUsed && !t.stopped)
+        if (shared && next==='refine') {
+          // A menu which never needed its alternate is evidence for a fixed
+          // team, not for relief. Keep one fully sampled zero-switch option.
+          const menu=state.trials.filter(t=>policies[t.id]!.relief && !t.reliefUsed && !t.stopped &&
+            !t.swaps && t.count===counts.shortlist).sort((a,b)=>b.sum-a.sum || a.id-b.id)[0]
+          if (menu) state.menuSource=menu.id
+        }
         const rotations = state.trials.filter(t => policies[t.id]!.rotation)
-        const limit = rounds[next].size
-        const select = (rows: ScoreTrial[], n: number) => shared ? multiScreen(rows,policies,n,rows === rotations ? 1 : next === 'review' ? 5 : high ? 16 : 8) :
+        const limit = next === 'refine' ? baseRefine : baseFinalists
+        const select = (rows: ScoreTrial[], n: number) => shared ? multiScreen(rows,policies,n,rows === rotations ? 1 : next === 'review' ? 5 : high ? 16 : 8, false, next === 'review' && rows === regular) :
           screen(rows,policies,n,false,request.options.goal)
         const promoted = select(rotations,extraLane)
-        state.trials = [...select(regular,limit-promoted.length),...promoted]
+        // Additional seats only. Preserve both the normal and rotation brackets.
+        const bonus = next==='refine' ? select(relief,Math.min(maxRelief,relief.length)) :
+          (shared || request.options.goal==='stable' ? screen(relief,policies,Math.min(1,relief.length),false,'stable') : select(relief,Math.min(1,relief.length)))
+        if (next==='refine' && bonus.length) {
+          state.reliefRefined=bonus.length
+          rounds.refine.size=refine=baseRefine+bonus.length
+          rounds.review.size=finalists=baseFinalists+1
+          reviewWork=finalists+resultLimit*rollbacks.length
+          state.total=work('review',reviewWork,policies.length-initialCount)
+        }
+        state.trials = [...select(regular,limit-promoted.length),...promoted,...bonus]
       }
       if (next === 'shortlist') expand(false)
       else if (next==='refine') run.branches(state.trials.map(t=>policies[t.id]!))
@@ -775,16 +1010,85 @@ export function* scoreSearchSteps(request: ScoreRequest, measuredLookahead = def
   while (state.index < reviewWork) {
     const began = Date.now()
     const control = state.index - finalists
+    if(control===0 && !state.menuReviewed){
+      const totals=state.reviewTotals!
+      const spent=totals.reduce((n,row)=>n+row.length-reviewIterations,0)
+      // Price optional controls using the observed per-seed reuse flags.
+      // The final set may change, so charge extra samples even for a plan
+      // that may subsequently fall out of the display set.
+      const controls=(i:number,from:number,to:number)=>{
+        let count=0
+        for(let k=from;k<to;k++){
+          if(state.decayReuse![i]![k]===null)count++
+          for(const rollback of rollbacks)if(rollback<1||state.reviewReuse![i]![k]===null)count++
+        }
+        return count
+      }
+      // Extra screening alone must not change the paired review budget.
+      const initial=state.simulations-(state.reliefScreening??0)-spent+order().reduce((n,i)=>n+controls(i,0,reviewIterations),0)
+      const used=spent+totals.reduce((n,row,i)=>n+controls(i,reviewIterations,row.length),0)
+      const available=Math.floor(initial/10)-used
+      const ordinary=closeFinalists(solutions.slice(0,baseFinalists),totals.slice(0,baseFinalists),shared?objectives:[request.options.goal],
+        reviewIterations,available,s=>actionKey(s.policy,request),
+        i=>reviewBlock+Math.ceil(reviewBlock*controls(i,0,totals[i]!.length)/totals[i]!.length))
+      const paired=shared || request.options.goal==='stable' ? stableReliefReview(solutions,totals,reviewIterations) : []
+      const slots=[...new Set([...ordinary,...paired])]
+      if(slots.length){
+        state.reviewTotals=totals.slice()
+        state.reviewReuse=state.reviewReuse!.slice()
+        state.decayReuse=state.decayReuse!.slice()
+        for(const i of slots){
+          const previous=solutions[i]!
+          const values=state.reviewTotals[i]=totals[i]!.slice()
+          const reuse=state.reviewReuse[i]=state.reviewReuse[i]!.slice()
+          const decay=state.decayReuse[i]=state.decayReuse[i]!.slice()
+          const block=evaluate(request,run,previous.policy,reviewBlock,1,true,reuse,decay,undefined,values,previous.simulations)
+          solutions[i]=combineReviews(previous,block,values)
+          const {trace:_,...summary}=solutions[i]!
+          state.solutions[i]=summary
+        }
+        const added=slots.length*reviewBlock
+        state.total+=added
+        state.completed+=added
+        state.simulations+=added
+        state.elapsedMs+=Date.now()-began
+        yield snapshot()
+        continue
+      }
+      if (state.menuSource!=null && rankedSolutions(solutions,'easy')[0]!.averageSwaps!>0) {
+        const source=policies[state.menuSource]!
+        const fixed:ScorePolicy={...source,day:[source.day[0]!],relief:undefined,switchCap:0}
+        const {reuse,decay,solution,totals:values}=reviewOne(request,run,fixed)
+        state.reviewTotals=[...totals,values]
+        state.decayReuse=[...state.decayReuse!,decay]
+        state.reviewReuse=[...state.reviewReuse!,reuse]
+        solutions.push(solution)
+        const {trace:_,...summary}=solution
+        state.solutions.push(summary)
+        state.menuReviewed=true
+        finalists++
+        reviewWork++
+        state.index++
+        state.completed+=reviewIterations
+        state.total+=reviewIterations
+        state.simulations+=reviewIterations
+        state.elapsedMs+=Date.now()-began
+        yield snapshot()
+        continue
+      }
+    }
     const slot = control < 0 ? state.index : order()[Math.floor(control / rollbacks.length)]!
     let executed = reviewIterations
     if (control < 0) {
       const policy = policies[state.trials[slot]!.id]!
-      const {reuse,decay,solution}=reviews?.take(slot,policy,fingerprint,reviewIterations) ?? reviewOne(request,run,policy)
+      const {reuse,decay,solution,totals}=reviewOne(request,run,policy,reviews?.take(slot,policy,fingerprint,reviewIterations))
+      state.reviewTotals=[...(state.reviewTotals??[]),totals]
       state.decayReuse = [...(state.decayReuse ?? []),decay]
       state.reviewReuse = [...(state.reviewReuse ?? []),reuse]
       solutions.push(solution)
     } else {
       const solution = solutions[slot]!
+      const reviewIterations = solution.simulations
       if (control % rollbacks.length === 0) {
         let energy = 0, releases = 0, additionalSimulations = 0
         for (let i=0; i<reviewIterations; i++) {
@@ -828,7 +1132,7 @@ export function* scoreSearchSteps(request: ScoreRequest, measuredLookahead = def
     options: { ...request.options, fixed: [], excluded: [], maxSwaps: null, minStay: 0 } }
   const baseline = request.baseline && baselineRequest ? {
     name: request.baseline.name,
-    solution: evaluate(baselineRequest, createScoreSimulator(baselineRequest), {
+    solution: evaluate(baselineRequest, createScoreSimulator(baselineRequest,false,undefined,true), {
       day: [baselineMembers!], sleep: [baselineMembers!, baselineMembers!],
       settle: [baselineMembers!, baselineMembers!], recipeId: null, reserveMeals: 0,
       rotateMinutes: request.options.collectMinutes, fill: true, juiceAt: 80,

@@ -1,4 +1,5 @@
-import {menuSupply,supplyFactor,type Outcome} from './scoreSupply'
+import { selectionDraw, selectionSupply, consecutiveCoverage, coverageValue } from './scoreSelection'
+import {menuSupply,supplyFactor,SupplyProjectionCache,type Outcome} from './scoreSupply'
 import { gameParameter } from '../resources/gameParameters'
 import { adjustedSkill, rewardModifiers, resetSkillModelState, takeSkillActivationBonus } from './skillModel'
 import { itemById, itemHealEnergy, ITEM_ROLES } from './itemCatalog'
@@ -109,7 +110,13 @@ function simulationSetup(request: ScoreRequest, scheduled: boolean) {
   const mealMinutes = o.meals.map(scoreMealMinute)
   return { source,settings,bounds,sessions,sessionsStarting,sessionsWaking,sessionsSettling,mealMinutes }
 }
+interface BranchPoint { minute: number, group: number }
+
 interface ScoreCache {
+  compact?: boolean
+  projections?: SupplyProjectionCache
+  roster?: WeakMap<ScorePolicy, Actor[]>
+  branchStats?: { attempts:number, hits:number, savedMinutes:number, copies:number, copyMs:number, now:()=>number }
   setup?: ReturnType<typeof simulationSetup>
   schedule?: number[]
   // Retain only the most recent immutable menu across successive seeds.
@@ -117,9 +124,9 @@ interface ScoreCache {
     reserves: Map<number,Map<string,number>> }
   prefixes?: Map<string,unknown>
   prefixSources?: Set<ScorePolicy>
-  supplyFactors?:Map<string,Outcome[]>
+  supplyFactors?:Map<string,{rows:Outcome[],peak:Record<string,number>,mean:Record<string,number>}>
   prefixHits?: number
-  branchPoints?: WeakMap<ScorePolicy,{minute:number,source:boolean,group:number}>
+  branchPoints?: WeakMap<ScorePolicy,BranchPoint[]>
   branchHits?: number
   recipeOrder: WeakMap<ActivityValues, {recipe: typeof RECIPES[number], energy: number}[]>
   supported: Set<string>
@@ -135,14 +142,19 @@ interface ScoreCache {
 
 // Scope derived data to a single immutable search input. No actor inventory,
 // counters, recovery or random state is shared between seeds.
-export function createScoreSimulator(request: ScoreRequest, shareMorning=false) {
+export function createScoreSimulator(request: ScoreRequest, shareMorning=false, now?:()=>number, compact=false) {
   const cache: ScoreCache = { recipeOrder: new WeakMap(), supported: new Set(), berries: new Map(), boosted: new Map(), activities: new Map(), roles: new Map(), days: new Map() }
+  if (now) cache.branchStats={attempts:0,hits:0,savedMinutes:0,copies:0,copyMs:0,now}
   if (shareMorning) cache.prefixes=new Map()
+  if (compact) {
+    cache.compact=true
+    cache.roster=new WeakMap()
+  }
   const simulate = (policy: ScorePolicy, seed: number, rollback = 1, record = true, decay?: number) =>
     simulateScore(request, policy, seed, rollback, record, decay, undefined, cache)
   return Object.assign(simulate,{
     track:(sources:ScorePolicy[])=>{ cache.prefixSources=new Set(sources) },
-    // Only pair policies with identical future-dependent reserves, actors
+    // Only group policies with identical future-dependent reserves, actors
     // and controller settings. Rotations may diverge after a common prefix.
     branches:(pool:ScorePolicy[])=>{
       if (!shareMorning) return
@@ -158,22 +170,39 @@ export function createScoreSimulator(request: ScoreRequest, shareMorning=false) 
       }
       const {start,end}=scoreBounds(request.options)
       let id=0
-      for (const group of groups.values()) for(const [i,left] of group.entries()){
-        if(cache.branchPoints.has(left))continue
-        for(const right of group.slice(i+1)){
-          if(cache.branchPoints.has(right))continue
-          const at=(p:ScorePolicy)=>p.responsive?p.responsiveFrom??start:end
-          let split=at(left)===at(right)?end:Math.min(at(left),at(right))
-          const times=new Set([...Object.keys(left.rotation!),...Object.keys(right.rotation!)])
-          for(const t of times) if(+t<split && JSON.stringify(left.rotation![+t])!==JSON.stringify(right.rotation![+t]))split=+t
-          // Capture before the 04:00 refresh on the first different day.
-          const minute=Math.floor((split-240)/1440)*1440+240
-          if(split>=end || minute<=start)continue
-          cache.branchPoints.set(left,{minute,source:true,group:id})
-          cache.branchPoints.set(right,{minute,source:false,group:id++})
-          break
+      // Partition by each day's decisions. At a split all children share
+      // the state immediately before 04:00, including the pending night.
+      let active=[...groups.values()].filter(group=>group.length>1)
+      for(let day=Math.floor((start-240)/1440)*1440+240; day<end && active.length; day+=1440){
+        const next:ScorePolicy[][]=[]
+        for(const group of active){
+          const children=new Map<string,ScorePolicy[]>()
+          for(const p of group){
+            const changes=Object.entries(p.rotation!).filter(([t])=>+t>=day && +t<day+1440)
+            const from=p.responsive ? p.responsiveFrom??start : end
+            const key=JSON.stringify([changes,from<day+1440 ? Math.max(day,from) : null])
+            const child=children.get(key)??[]
+            child.push(p)
+            children.set(key,child)
+          }
+          if(children.size>1 && day>start){
+            const point={minute:day,group:id++}
+            for(const p of group){
+              const path=cache.branchPoints.get(p)??[]
+              path.push(point)
+              cache.branchPoints.set(p,path)
+            }
+          }
+          for(const child of children.values()) if(child.length>1) next.push(child)
         }
+        active=next
       }
+    },
+    branchStats:()=>{
+      const stats=cache.branchStats
+      if(!stats)return
+      const {attempts,hits,savedMinutes,copies,copyMs}=stats
+      return {attempts,hits,savedMinutes,copies,copyMs}
     },
     branchHits:()=>cache.branchHits??0,
     prefixHits:()=>cache.prefixHits??0,
@@ -184,6 +213,9 @@ export function createScoreSimulator(request: ScoreRequest, shareMorning=false) 
 export function simulateScore(request: ScoreRequest, policy: ScorePolicy, seed: number, rollback = 1, record = true,
   skillDecayMultiplier: number = SCORE_SKILL_DECAY.probabilityMultiplier, meal?: MealSupplyOptions, cache?: ScoreCache): ScoreTrace & { mealSupply?: MealSupplyResult } {
   const { options: o } = request
+  // Only internal search samples use compact traces. Recorded seed zero
+  // and all public/default simulations retain the full accounting.
+  const compact=cache?.compact && !record && !meal
   const setup = cache?.setup ?? simulationSetup(request,!meal)
   if (cache) cache.setup = setup
   // rotate() replaces the activity context. Keep those references seed-local.
@@ -237,19 +269,25 @@ export function simulateScore(request: ScoreRequest, policy: ScorePolicy, seed: 
     cache.templates = templates
     // Only capped-crit substitution and the five-self-healers fallback can
     // draw outside a policy's rosters. Preserve full Box order for those cases.
-    const needed = new Set([...policy.day,...policy.sleep,...policy.settle,...policy.dayAlternates ?? [],
-      ...policy.foodTeamByMeal ?? [],...policy.sleepAfterCollect ?? [],...Object.values(policy.rotation ?? {})].flat())
-    let healers = 0, external = false
-    if (policy.dayAlternates) for (const uid of needed) {
-      const m = templates.get(uid)
-      if (!m) continue
-      const role = cache.roles.get(uid) ?? scoreSkillRoles(m.skill,m.pokeId)
-      cache.roles.set(uid,role)
-      if (role.selfHeal) healers++
-      if (role.crit || healers >= 5) { external = true; break }
+    let roster=cache.roster?.get(policy)
+    if (!roster) {
+      const needed = new Set([...policy.day,...policy.sleep,...policy.settle,...policy.dayAlternates ?? [],
+        ...policy.foodTeamByMeal ?? [],...policy.sleepAfterCollect ?? [],...Object.values(policy.rotation ?? {})].flat())
+      let healers = 0, external = false
+      if (policy.dayAlternates) for (const uid of needed) {
+        const m = templates.get(uid)
+        if (!m) continue
+        const role = cache.roles.get(uid) ?? scoreSkillRoles(m.skill,m.pokeId)
+        cache.roles.set(uid,role)
+        if (role.selfHeal) healers++
+        if (role.crit || healers >= 5) { external = true; break }
+      }
+      roster=[]
+      for (const [uid,m] of templates) if (external || needed.has(uid)) roster.push(m)
+      cache.roster?.set(policy,roster)
     }
-    for (const [uid,m] of templates) if (external || needed.has(uid)) {
-      actors.set(uid, { ...m, intervals: new Map(), heldFood: {}, dailyHours: [...m.dailyHours] })
+    for (const m of roster) {
+      actors.set(m.uid, { ...m, heldFood: {}, dailyHours: compact ? m.dailyHours : [...m.dailyHours] })
     }
   }
   const bases = cache?.bases ?? new Map([...templates].map(([uid, m]) => [uid, {
@@ -296,7 +334,11 @@ export function simulateScore(request: ScoreRequest, policy: ScorePolicy, seed: 
   const carry = o.carryMeals && !supply
   const offset = request.timezoneOffsetMinutes ?? (carry ? new Date().getTimezoneOffset() : 0)
   const pending: { slot: number, start: number, end: number }[] = []
-  const nextMealIndex = (minute: number) => Math.max(0, mealMinutes.findIndex(time => time >= mealClock(minute)))
+  function nextMealIndex(minute:number) {
+    const clock=mealClock(minute)
+    for(let i=0;i<mealMinutes.length;i++)if(mealMinutes[i]!>=clock)return i
+    return 0
+  }
   const settled = new Set<SleepSession>()
   const dayScores = new Map<number, number>()
   const configuredRecipe = (minute: number) => {
@@ -498,13 +540,15 @@ export function simulateScore(request: ScoreRequest, policy: ScorePolicy, seed: 
       const part = Math.min(scoreSimulation_creditFood_ruleParameters.bagCapacity, left)
       if (bagCount + part > scoreSimulation_sellFor_ruleParameters.bagCapacity) {
         const sales = sellFor(bag, part, bagCount)
-        for (const [food, count] of Object.entries(sales)) add(sold, food, count)
+        if (!compact) for (const [food, count] of Object.entries(sales)) add(sold, food, count)
         const soldCount = sumBag(sales)
         bagCount -= soldCount
         if (record && soldCount) note({ minute: currentMinute, kind: 'sell', text: `卖出 ${soldCount} 个食材腾出空间`, foods: sales })
       }
       bagCount += part
-      add(bag, name, part); add(received, name, part); left -= part
+      add(bag, name, part)
+      if (!compact) add(received, name, part)
+      left -= part
     }
   }
   function skillRollMultiplier() {
@@ -597,19 +641,25 @@ export function simulateScore(request: ScoreRequest, policy: ScorePolicy, seed: 
   function collect(members: readonly Actor[], beforeRotation = false) {
     if (!members.length) return
     if (beforeRotation) releaseStock(members)
-    const food: Record<string, number> = {}
+    const food: Record<string, number> | undefined = record ? {} : undefined
     let fruits = 0
     for (const m of members) {
       fruits += m.heldBerries; creditBerries(m, m.heldBerries); m.heldBerries = 0
-      for (const [name, count] of Object.entries(m.heldFood)) { if (record) add(food, name, count); creditFood(name, count, m.uid) }
-      m.heldCount = 0
-      m.heldFood = {}
+      if (m.heldCount) {
+        for (const name in m.heldFood) {
+          const count=m.heldFood[name]!
+          if (food) add(food,name,count)
+          creditFood(name,count,m.uid)
+        }
+        m.heldCount = 0
+        m.heldFood = {}
+      }
       m.fullSkillHelps = 0
       if (!beforeRotation) {
         m.failures = Math.min(m.pity - 1, m.failures + m.syncHelps); m.syncHelps = 0
       }
     }
-    if (record) note({ minute: currentMinute, kind: 'collect', text: `收取树果 ${fruits} 颗、食材 ${sumBag(food)} 个`, members: members.map(m => m.uid), foods: food })
+    if (food) note({ minute: currentMinute, kind: 'collect', text: `收取树果 ${fruits} 颗、食材 ${sumBag(food)} 个`, members: members.map(m => m.uid), foods: food })
     if (!beforeRotation) releaseStock(members)
   }
   const teamKey = (team: readonly Actor[]) => {
@@ -622,6 +672,7 @@ export function simulateScore(request: ScoreRequest, policy: ScorePolicy, seed: 
   const dailySwaps = new Map<number, number>()
   const switchLimit = Math.min(o.maxSwaps ?? Infinity, policy.switchCap ?? Infinity)
   const fixed = new Set(o.fixed)
+  let reliefUsed=false
   function rotate(team: Actor[], purpose: string) {
     if (fixed.size && [...fixed].some(uid => !team.some(m => m.uid === uid))) {
       // Healer rest and capped-crit substitutions are optional. Fall back
@@ -657,10 +708,11 @@ export function simulateScore(request: ScoreRequest, policy: ScorePolicy, seed: 
     settings.activity = sourceSettings.activity
     if (teamDependent) activityTeam = team.map(m => m.pokeId).join(',')
     for (const m of team) if (!active.includes(m)) { m.next = currentMinute; m.decay = currentMinute }
+    if (policy.relief && !sleep && team === select(policy.day[1]!)) reliefUsed=true
     active = team; currentKey = key
     activeHelping = helpingOf(active)
     for (const m of active) if (m.next <= currentMinute) m.next = currentMinute + interval(m)
-    segments.push({ start: currentMinute, end, members: team.map(m => m.uid), purpose })
+    segments.push({ start: currentMinute, end, members: compact ? [] : team.map(m => m.uid), purpose })
     if (record) note({ minute: currentMinute, kind: 'team', text: `上场：${purpose}`, members: team.map(m => m.uid), reason, energyBefore })
     return true
   }
@@ -716,8 +768,13 @@ export function simulateScore(request: ScoreRequest, policy: ScorePolicy, seed: 
     }
     const value = (m: Actor) => {
       const helps = minutes / interval(m, team)
-      const food = m.drops.reduce((n, drop) => n + Math.min(deficits.get(drop.id) ?? 0,
-        helps * m.ingredientRate * drop.amount / m.drops.length) * foodEnergy(String(drop.id)), 0)
+      // Repeated slots compete for one deficit, even on an AAA producer.
+      const income = new Map<number,number>()
+      for (const drop of m.drops) if (deficits.has(drop.id)) {
+        income.set(drop.id,(income.get(drop.id) ?? 0) + helps * m.ingredientRate * drop.amount / m.drops.length)
+      }
+      let food = 0
+      for (const [id,n] of income) food += Math.min(deficits.get(id)!,n) * foodEnergy(String(id))
       return helps * m.berryCount * m.unit * (1 - m.ingredientRate) + food
     }
     const activity = effectsAt(currentMinute)
@@ -727,7 +784,7 @@ export function simulateScore(request: ScoreRequest, policy: ScorePolicy, seed: 
       const role = roles.get(m)!
       return !role.teamHeal && (!role.pot || !!(policy.planMeals && targetRecipe && pot >= targetRecipe.pot)) && !role.crit
     }
-    const outgoing = team.filter(flexible).sort((a, b) => value(a) - value(b))[0]
+    const outgoing = team.filter(m => !fixed.has(m.uid) && flexible(m)).sort((a, b) => value(a) - value(b))[0]
     if (!outgoing) return team
     let best = value(outgoing)
     let chosen = team
@@ -763,9 +820,22 @@ export function simulateScore(request: ScoreRequest, policy: ScorePolicy, seed: 
       // A filled pot/crit bonus has no marginal value until cooking.
       for (const m of team) {
         const role=roles.get(m)!
-        const chance=Math.min(1,m.rate*minutes/interval(m,team))
-        if (dish && role.pot && pot<dish.pot) gain+=chance*value*(dish.pot-pot)/dish.pot
-        if (role.crit) gain+=chance*value*Math.max(0,scoreSimulation_release_ruleParameters.skillCritCap-crit)
+        if (!dish || !(role.pot && pot<dish.pot || role.crit && crit<scoreSimulation_release_ruleParameters.skillCritCap)) continue
+        // Marginal support for ranking rosters only. Never roll the live RNG
+        // or credit a hypothetical skill to the inventory or meal planner.
+        const chance=1-Math.pow(1-Math.min(1,m.rate*skillRollMultiplier()),minutes/interval(m,team))
+        const sample=team.map(actor=>({...actor}))
+        scoreSkill(sample[team.indexOf(m)]!,sample,{
+          random:()=>0.5, heal(){}, charge(){}, berries(){}, ingredient(){}, helps(){}, zone(){}, giveItem(){}, warning(){},
+          pot(amount){
+            const expanded=cookingPotCapacity(settings.potSize+a.potCapacityBonus,Math.floor((currentMinute-240)/1440)===6,
+              settings.goodCamp,Math.min(scoreSimulation_release_ruleParameters.extraPotCap,extraPot+amount),a.potSizeMultiplier)
+            gain+=chance*value*Math.max(0,Math.min(expanded,dish.pot)-pot)/dish.pot
+          },
+          crit(amount){
+            gain+=chance*value*Math.max(0,Math.min(amount,scoreSimulation_release_ruleParameters.skillCritCap-crit))
+          },
+        })
       }
       return gain
     }
@@ -776,7 +846,92 @@ export function simulateScore(request: ScoreRequest, policy: ScorePolicy, seed: 
     }
     return best
   }
+  // This comparison only chooses the roster. It never modifies the bag,
+  // forecasts a future menu or advances the simulation's random stream.
+  function reliefTeam(relief:NonNullable<ScorePolicy['relief']>) {
+    const main=select(policy.day[0]!)
+    const dish=targetRecipe
+    if (!dish || canCookRecipe(dish,bag,Infinity)) return main
+    const clock=mealClock(currentMinute)
+    const meal=mealMinutes.find(t=>t>=clock)
+    if (meal==null || meal===clock || currentMinute+meal-clock>=end) return main
+    const nextCollect=o.collectMinutes-(currentMinute-start)%o.collectMinutes
+    const horizon=meal-clock
+    const stay=nextCollect+Math.max(0,Math.ceil(((o.minStay??0)-nextCollect)/o.collectMinutes))*o.collectMinutes
+    const sleepIn=(sessions.find(s=>s.start>currentMinute)?.start??end)-currentMinute
+    if (nextCollect>horizon || stay>=sleepIn || currentMinute+stay>=end) return main
+    const alternate=select(policy.day[1]!)
+    const switching=active.length>0 && currentKey!==teamKey(alternate)
+    const day=Math.floor((currentMinute-240)/1440)
+    const remaining=switchLimit-(dailySwaps.get(day)??0)
+    // Keep a legal way back. Starting the week on relief costs no switch.
+    if (remaining < (switching ? 2 : 1) || (switching && currentMinute-lastRotation<(o.minStay??0))) return main
+    const a=effectsAt(currentMinute)
+    const pot=cookingPotCapacity(settings.potSize+a.potCapacityBonus,Math.floor((currentMinute-240)/1440)===6,
+      settings.goodCamp,extraPot,a.potSizeMultiplier)
+    if (dish.pot>pot) return main
+    // Limit to consecutive, feasible target meals before the next sleep.
+    // A collected pot bonus is spendable once. Re-evaluate after any change.
+    const windows:number[]=[]
+    for (const time of mealMinutes) {
+      const ahead=time-clock
+      if (ahead<horizon) continue
+      if (ahead>=sleepIn || currentMinute+ahead>=end || configuredRecipe(currentMinute+ahead)?.id!==dish.id) break
+      if (windows.length && dish.pot>cookingPotCapacity(settings.potSize+a.potCapacityBonus,day===6,
+        settings.goodCamp,0,a.potSizeMultiplier)) break
+      windows.push(nextCollect+Math.floor((ahead-nextCollect)/o.collectMinutes)*o.collectMinutes)
+    }
+    if (!windows.length) return main
+    const producer=alternate.find(m=>m.uid===relief.uid)!
+    const draw=selectionDraw(producer.pokeId,producer.skill,producer.skillId,producer.skillLevel,
+      rewardModifiers(effectsAt(currentMinute,producer.poke,producer.skill)).ingredient)
+    if (!draw.some(row=>dish.ingredients.some(x=>row.food[x.id] && (bag[x.id]??0)<x.count*windows.length))) return main
+    function projected(team:Actor[],duration:number,food:Record<string,number>) {
+      for (const m of team) {
+        if (!m.drops.length) continue
+        const hits=duration/interval(m,team)*m.ingredientRate
+        const bonus=m.extraIngredient>1 ? 1+scoreSimulation_help_ruleParameters.fractionalExExtraChance : Number(!!m.extraIngredient)
+        for(const drop of m.drops) add(food,String(drop.id),hits/m.drops.length*(drop.amount+bonus+m.activity.ingredientCountBonus))
+        for(const [id,count] of m.fixedDrops) add(food,id,hits*count)
+      }
+      return food
+    }
+    const plain=[{food:{},p:1}]
+    const normal=consecutiveCoverage(dish.ingredients,bag,windows.map(t=>projected(main,t,{})),plain)
+    if (normal.complete>=windows.length) return main
+    const expected=windows.map(minutes=>{
+      const food=projected(alternate,Math.min(minutes,stay),{})
+      return minutes>stay ? projected(main,minutes-stay,food) : food
+    })
+    const batch=selectionSupply(draw,nextCollect/interval(producer,alternate),
+      producer.rate*skillRollMultiplier(),producer.storageLimit)
+    const improved=consecutiveCoverage(dish.ingredients,bag,expected,batch)
+    const fallback=rankedRecipes(a).find(r=>r.recipe.id!==dish.id && canCookRecipe(r.recipe,bag,pot))?.energy??0
+    const value=Math.max(0,recipeEnergy(dish,settings,a.recipeEnergyModifiers)-fallback)*
+      (1+settings.areaBonus)*a.cookingEnergyMultiplier
+    const cookingGain=coverageValue(improved,value)-coverageValue(normal,value)
+    if (cookingGain<=0) return main
+    // Charge the work abandoned by outgoing members, plus the direct skill
+    // production displaced during this stay. Hard caps are enforced by rotate.
+    function cost(team:Actor[]) {
+      let lost=0
+      for (const m of active) if (!team.includes(m)) {
+        const progress=Math.max(0,interval(m)-(m.next-currentMinute))
+        lost+=estimatedProduction(m,progress,active)
+      }
+      const berry=team.reduce((total,m)=>total+stay/interval(m,team)*m.berryCount*m.unit*(1-m.ingredientRate),0)
+      return lost-berry
+    }
+    // An incoming helper starts a fresh cycle. Charge the unfinished
+    // fraction on return, including the actual favourite-berry multiplier.
+    const cycle=interval(producer,alternate)
+    const progress=active.includes(producer) ? Math.max(0,cycle-(producer.next-currentMinute)) : 0
+    const returnLoss=estimatedProduction(producer,(progress+stay)%cycle,alternate)
+    const extraCost=cost(alternate)-cost(main)+returnLoss+relief.lostSkillPerDay*stay/1440
+    return cookingGain>extraCost ? alternate : main
+  }
   function daytime() {
+    if (policy.relief) return reliefTeam(policy.relief)
     const stockedForMeals = (inventory: Record<string, number>) => mealMinutes.every(time =>
       configuredRecipe(Math.floor((currentMinute - 240) / 1440) * 1440 + time)?.ingredients
         .every(ingredient => (inventory[ingredient.id] ?? 0) >= reserve(String(ingredient.id))) ?? true)
@@ -905,7 +1060,7 @@ export function simulateScore(request: ScoreRequest, policy: ScorePolicy, seed: 
     for (const m of team) {
       m.energy = sleepRecoveredEnergy(m.energy, score, m.input, settings.incense, bonuses)
       m.decay = currentMinute
-      m.exp += score * expBonus * natureStatFactor(m.pokemon.nature, 'exp') * effectsAt(session.start, m.poke).sleepExpMultiplier
+      if (!compact) m.exp += score * expBonus * natureStatFactor(m.pokemon.nature, 'exp') * effectsAt(session.start, m.poke).sleepExpMultiplier
     }
     const sleepTeam = [...(sleepProducers.get(session) ?? select(policy.sleep[session.slot]!))]
     for (const m of actors.values()) resetSkillModelState(m, 'sleepResearch')
@@ -971,39 +1126,85 @@ export function simulateScore(request: ScoreRequest, policy: ScorePolicy, seed: 
       }
     }
     const rules = scoreSimulation_cook_ruleParameters
-    // Conditional joint distribution, not independent ingredient marginals.
-    // The next collection times and current help rates are fixed for this
-    // lookahead. No simulated random number or future skill outcome is read.
+    // Forecast natural deliveries to the next meal. Skills already collected
+    // are in bag. Neither future skill rolls nor responsive choices are known.
     const factors:Outcome[][]=[]
     const highSupply:Record<string,number>={}, expected:Record<string,number>={}
     const future=times[1]
-    if (policy.responsive && currentMinute>=(policy.responsiveFrom??start) && future && !sleep) {
-      const cutoff=Math.min(future,(sessions.find(x=>x.start>currentMinute)?.start??end)-1)
-      const first=start+(Math.floor((currentMinute-start)/o.collectMinutes)+1)*o.collectMinutes
-      const table=cache ? cache.supplyFactors??=new Map():new Map<string,Outcome[]>()
-      for (const m of active) {
-        let next=m.next
-        const delta=interval(m)
-        for(let at=first;at<=cutoff;at+=o.collectMinutes) {
-          let rolls=0
-          while(next<=at){rolls++;next+=delta}
-          if(!rolls)continue
-          const room=at===first?Math.max(0,m.carry-m.heldBerries-m.heldCount):m.carry
-          const key=JSON.stringify([m.uid,rolls,room,m.carry,m.berryCount,m.extraIngredient,m.activity.ingredientCountBonus,m.fixedDrops])
-          let factor=table.get(key)
-          if(!factor){
-            factor=supplyFactor(m,rolls,scoreSimulation_help_ruleParameters.fractionalExExtraChance,room)
-            if(table.size>=256)table.clear()
-            table.set(key,factor)
+    // Preserve the inventory-only baseline for fixed menus. Extend it
+    // only across an actual scheduled change before the next meal.
+    const responsiveNow=policy.responsive && currentMinute>=(policy.responsiveFrom??start)
+    const day=Math.floor((currentMinute-240)/1440)
+    const until=Math.min(future??currentMinute,(day+1)*1440+239)
+    const upcoming=policy.rotation && Object.keys(policy.rotation).some(t=>+t>currentMinute && +t<=until)
+    if (future && (policy.jointMeals || responsiveNow || upcoming) && (policy.collectMode??'all')==='all') {
+      const table:NonNullable<ScoreCache['supplyFactors']>=cache ? cache.supplyFactors??=new Map():new Map()
+      const known:Record<string,number>={}
+      const pendingRolls=new Map<Actor,{next:number,rolls:number,initial:boolean}>()
+      for(const m of active)pendingRolls.set(m,{next:m.next,rolls:0,initial:true})
+      function deliver(m:Actor) {
+        const state=pendingRolls.get(m)!
+        const room=state.initial?Math.max(0,m.carry-m.heldBerries-m.heldCount):m.carry
+        if(state.initial)for(const id in m.heldFood)add(known,id,m.heldFood[id]!)
+        state.initial=false
+        const rolls=state.rolls
+        state.rolls=0
+        if(!rolls || !room || !m.drops.length || !m.ingredientRate)return
+        const key=JSON.stringify([m.uid,rolls,room,m.berryCount,m.extraIngredient,m.activity.ingredientCountBonus,m.fixedDrops])
+        let factor=table.get(key)
+        if(!factor){
+          const rows=supplyFactor(m,rolls,scoreSimulation_help_ruleParameters.fractionalExExtraChance,room)
+          const peak:Record<string,number>={},mean:Record<string,number>={}
+          for(const row of rows)for(const id in row.food){
+            peak[id]=Math.max(peak[id]??0,row.food[id]!)
+            add(mean,id,row.p*row.food[id]!)
           }
-          factors.push(factor)
-          const max:Record<string,number>={}
-          for(const row of factor)for(const id in row.food) {
-            max[id]=Math.max(max[id]??0,row.food[id]!)
-            add(expected,id,row.p*row.food[id]!)
-          }
-          for(const id in max)add(highSupply,id,max[id]!)
+          factor={rows,peak,mean}
+          if(table.size>=256)table.clear()
+          table.set(key,factor)
         }
+        factors.push(factor.rows)
+        for(const id in factor.peak){
+          add(highSupply,id,factor.peak[id]!)
+          add(expected,id,factor.mean[id]!)
+        }
+      }
+      // Keep fixed current energy tiers and today's activity modifiers.
+      // Re-plan after the 04:00 refresh instead of crossing a cache fork.
+      let team=active,night=sleep,last=lastRotation,swaps=dailySwaps.get(day)??0
+      for(let i=cursor;i<schedule.length && schedule[i]!<=until;i++){
+        const at=schedule[i]!
+        if(at<=currentMinute)continue
+        const enter=sessionsStarting.get(at),wake=sessionsWaking.get(at)
+        if(enter || wake)night=enter
+        const collectNow=!!wake || !enter && (night ? night.collect && (at-night.start)%o.sleeps[night.slot]!.collectMinutes===0 :
+          (at-start)%o.collectMinutes===0)
+        const planned=policy.rotation?.[at]
+        if(!planned && !collectNow)continue
+        const responsive=policy.responsive && at>=(policy.responsiveFrom??start) && collectNow && !wake && !night
+        let next=team
+        if(planned && !responsive && swaps<switchLimit && at-last>=(o.minStay??0) && (!o.fixed || o.fixed.every(uid=>planned.includes(uid)))){
+          const candidate=select(planned)
+          if(teamKey(candidate)!==teamKey(team))next=candidate
+        }
+        // Tick and collect before changing the roster, exactly as in the
+        // simulator. Leaving members deliver even outside a collection.
+        for(const m of team){
+          const state=pendingRolls.get(m)!
+          const delta=interval(m,team)
+          while(state.next<=at){state.rolls++;state.next+=delta}
+          if(collectNow || !next.includes(m))deliver(m)
+        }
+        if(next!==team){
+          for(const m of next)if(!team.includes(m))pendingRolls.set(m,{next:at+interval(m,next),rolls:0,initial:false})
+          team=next;last=at;swaps++
+        }
+      }
+      if(!policy.jointMeals && !responsiveNow && last===lastRotation){
+        factors.length=0
+      }else if(Object.keys(known).length){
+        factors.push([{food:known,p:1}])
+        for(const id in known){add(highSupply,id,known[id]!);add(expected,id,known[id]!)}
       }
     }
     const uncertain=factors.length>0
@@ -1027,6 +1228,12 @@ export function simulateScore(request: ScoreRequest, policy: ScorePolicy, seed: 
       const base = capacity(0)
       const regular = extraPot && feasible.find(x=>x.recipe.pot<=base)
       if (regular && !options.includes(regular)) options.push(regular)
+      // Keep one fallback that survives a missed delivery. The joint
+      // distribution determines when a richer menu can actually be cooked.
+      if (uncertain && t!==currentMinute) {
+        const fallback=feasible.find(x=>canCookRecipe(x.recipe,bag,base))
+        if (fallback && !options.includes(fallback)) options.push(fallback)
+      }
       const desired = configuredRecipe(t)
       const target = feasible.find(x=>x.recipe===desired)
       if (target && !options.includes(target)) options.push(target)
@@ -1035,7 +1242,8 @@ export function simulateScore(request: ScoreRequest, policy: ScorePolicy, seed: 
         hit:(sun?rules.sundayCritMultiplier:rules.normalCritMultiplier)*a.cookingCritMultiplier}
     })
     if(!steps[0]!.options.length)return {chosen:undefined,keep:undefined,defer:false}
-    const distribution=uncertain ? menuSupply(steps,bag,highSupply,factors) : undefined
+    const distribution=uncertain ? menuSupply(steps,bag,highSupply,factors,undefined,
+      cache ? cache.projections??=new SupplyProjectionCache() : undefined) : undefined
     const ids = [...new Set(steps.flatMap(s=>s.options.flatMap(x=>x.recipe.ingredients.map(n=>n.id))))]
     type Decision = { score:number, chosen?:typeof RECIPES[number], keep?:typeof RECIPES[number] }
     const memo = new Map<string,Decision>()
@@ -1152,7 +1360,7 @@ export function simulateScore(request: ScoreRequest, policy: ScorePolicy, seed: 
       const counts = cookedByDay[day] ??= {}
       counts[chosen.id] = (counts[chosen.id] ?? 0) + 1
     }
-    for (const [name, amount] of Object.entries(foods)) add(consumed, name, amount)
+    if (!compact) for (const [name, amount] of Object.entries(foods)) add(consumed, name, amount)
     for (const m of active) { m.energy = Math.min(scoreSimulation_cook_ruleParameters.energyCap, m.energy + mealRecover(m.energy, activity.mealRecoveryBonus, activity.mealRecoveryMultiplier)); m.decay = currentMinute }
     if (record) note({ ...(carriedSlot != null ? { carriedSlot } : {}), minute: currentMinute, kind: 'cook', text: `${chosen?.name ?? '拌拌料理'}${chosen ? ` Lv.${recipeLevelOf(settings, chosen.id)}` : ''} · ${used}/${pot} 个食材 · 暴击率 ${(chance * 100).toFixed(0)}%${hit ? ' · 暴击' : ''}`, foods, energy, recipeId: chosen?.id, reason })
     return true
@@ -1201,19 +1409,19 @@ export function simulateScore(request: ScoreRequest, policy: ScorePolicy, seed: 
     if (supply || !active.length) return t + 1
     while (schedule[cursor]! <= t) cursor++
     const boundary=schedule[cursor]!
-    for (;;) {
-      let minute=boundary
-      for (let i=0;i<active.length;i++) {
-        const at=Math.ceil(active[i]!.next)
-        if (at<minute) minute=at
-      }
-      if (minute>=boundary) break
+    let earliest=boundary
+    for (const m of active) if(m.next<earliest)earliest=m.next
+    while (earliest<=boundary-1) {
+      const minute=Math.ceil(earliest)
+      earliest=boundary
       currentMinute=minute
       for (let i=0;i<active.length;i++) {
         const m=active[i]!
-        if (m.next>minute) continue
-        decayTo(m,minute)
-        do {help(m);m.next+=interval(m)} while(m.next<=minute)
+        if (m.next<=minute) {
+          decayTo(m,minute)
+          do {help(m);m.next+=interval(m)} while(m.next<=minute)
+        }
+        if(m.next<earliest)earliest=m.next
       }
     }
     // Refresh at the boundary precedes that minute's energy tick.
@@ -1225,10 +1433,19 @@ export function simulateScore(request: ScoreRequest, policy: ScorePolicy, seed: 
   // Fork before the first scheduled meal tick, never after a skipped meal.
   // Sessions and static templates belong to the same immutable simulator.
   const branch=!record && !supply ? cache?.branchPoints?.get(policy):undefined
-  const morning = cache?.prefixes && !record && !supply && (policy.planMeals || !cache.prefixSources || cache.prefixSources.has(policy)) && !policy.adaptiveDay && !policy.responsive &&
+  const morning = !policy.relief && cache?.prefixes && !record && !supply && (policy.planMeals || !cache.prefixSources || cache.prefixSources.has(policy)) && !policy.adaptiveDay && !policy.responsive &&
     start%1440===240 && mealMinutes[0]!>240 ? start-240+mealMinutes[0]! : -1
-  const fork=branch?.minute??morning
-  const prefixKey = branch ? JSON.stringify([branch.group,seed,rollback,skillDecayMultiplier]) : fork>0 ? JSON.stringify([seed,rollback,skillDecayMultiplier,{...policy,planMeals:undefined}]) : ''
+  const stats=branch && cache?.branchStats
+  if(stats) stats.attempts++
+  const branchKey=(point:BranchPoint)=>JSON.stringify([point.group,seed,rollback,skillDecayMultiplier])
+  // Prefer the longest available prefix. An evicted snapshot or an
+  // interrupted earlier trial can still leave a valid shorter prefix.
+  let index=branch?.length??0
+  while(branch && index>0 && !cache!.prefixes!.has(branchKey(branch[index-1]!))) index--
+  const match=branch?.[index-1]
+  const fork=match?.minute??morning
+  const prefixKey = match ? branchKey(match) : !branch && fork>0 ? JSON.stringify([seed,rollback,skillDecayMultiplier,{...policy,planMeals:undefined}]) : ''
+  let captureAt=branch ? branch[index]?.minute : !policy.planMeals ? morning : undefined
   const cloneActor = (a:Actor):Actor=>({...a,heldFood:{...a.heldFood},dailyHours:[...a.dailyHours]})
   function capture() {
     return { pending:pending.map(x=>({...x})),consumed:{...consumed},
@@ -1245,8 +1462,9 @@ export function simulateScore(request: ScoreRequest, policy: ScorePolicy, seed: 
       dailySwaps:[...dailySwaps], warnings:[...warnings], self:[...selfHealProcs].map(a=>a.uid),
       activityTeam, activity:sourceSettings.activity, settings:{...settings}, targetRecipe, recipeCategories }
   }
-  const prefix = prefixKey && (branch?!branch.source:policy.planMeals) ? cache?.prefixes?.get(prefixKey) as ReturnType<typeof capture>|undefined : undefined
+  const prefix = prefixKey && (match || policy.planMeals) ? cache?.prefixes?.get(prefixKey) as ReturnType<typeof capture>|undefined : undefined
   if (prefix) {
+    const copyStart=stats?.now()
     cache!.prefixHits=(cache!.prefixHits??0)+1
     if(branch)cache!.branchHits=(cache!.branchHits??0)+1
     pending.push(...prefix.pending.map(x=>({...x})))
@@ -1278,11 +1496,22 @@ export function simulateScore(request: ScoreRequest, policy: ScorePolicy, seed: 
     Object.assign(received,prefix.received)
     Object.assign(sold,prefix.sold)
     skillReleases.restore(prefix.history)
+    if(stats){
+      stats.hits++
+      stats.savedMinutes+=fork-start
+      stats.copyMs+=stats.now()-copyStart!
+    }
   }
   for (let t = prefix ? fork : start; t < end + Number(Boolean(supply)) && !supply?.complete; t = nextMinute(t)) {
-    if (t===fork && cache?.prefixes && (branch?branch.source:!policy.planMeals)) {
+    if (t===captureAt && cache?.prefixes) {
+      const copyStart=stats?.now()
       if (cache.prefixes.size>=(branch?24:96)) cache.prefixes.delete(cache.prefixes.keys().next().value!)
-      cache.prefixes.set(prefixKey,capture())
+      cache.prefixes.set(branch ? branchKey(branch[index++]!) : prefixKey,capture())
+      captureAt=branch?.[index]?.minute
+      if(stats){
+        stats.copies++
+        stats.copyMs+=stats.now()-copyStart!
+      }
     }
     currentMinute = t
     if (t !== start && t % 1440 === (scoreSimulation_simulateScore_runtimeParameters.p006 as 240)) refreshActivities(t)
@@ -1374,7 +1603,7 @@ export function simulateScore(request: ScoreRequest, policy: ScorePolicy, seed: 
   if (!supply) for (const s of sessions) if (s.settle >= end && s.start >= start && s.start < end) { currentMinute = s.settle; settle(s, true) }
   if (segments.length) segments[segments.length - 1]!.end = end
   // At a rotation minute the outgoing roster has already produced for that tick.
-  for (const segment of segments) {
+  if (!compact) for (const segment of segments) {
     const from = segment.start === start ? start : segment.start + 1
     const to = segment.end === end ? end : segment.end + 1
     for (const uid of segment.members) {
@@ -1388,10 +1617,10 @@ export function simulateScore(request: ScoreRequest, policy: ScorePolicy, seed: 
       }
     }
   }
-  const members = [...actors.values()].filter(m => m.hours || m.exp).map(m => ({ uid: m.uid, hours: m.hours, dailyHours: m.dailyHours,
+  const members = compact ? [] : [...actors.values()].filter(m => m.hours || m.exp).map(m => ({ uid: m.uid, hours: m.hours, dailyHours: m.dailyHours,
     energy: m.energy, exp: m.exp, heldBerries: m.heldBerries, heldFood: m.heldFood, stock: m.stock }))
   const total = berry + zoneEnergy + skill + cooking
-  return { berry, zone: zoneEnergy, skill, cooking, total, bag, received, consumed, sold, items, juice, members, actions, segments,
+  return { ...(policy.relief ? {reliefUsed} : {}), berry, zone: zoneEnergy, skill, cooking, total, bag, received, consumed, sold, items, juice, members, actions, segments,
     cookedByDay, rollbackSensitive, skillReleases: skillReleases.total, suppressedSkillRolls, decayApplied, warnings: [...warnings],
     ...(supply ? { mealSupply: supply.result() } : {}) }
 }

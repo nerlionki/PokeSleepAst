@@ -62,7 +62,7 @@ export function supplyFactor(m:SupplyMember, rolls:number, fractionalChance:numb
 // Retain the product of complete factors until the menu is known. After
 // the last factor containing a food, counts between adjacent thresholds
 // have exactly the same feasible suffixes. No mass is sampled or pruned.
-export function jointSupply(factors:Outcome[][], thresholds?:Map<string,number[]>):Outcome[] {
+export function jointSupply(factors:Outcome[][], thresholds?:Map<string,number[]>,shared?:Set<string>):Outcome[] {
   const last=new Map<string,number>()
   factors.forEach((factor,i)=>{for(const x of factor)for(const id in x.food)last.set(id,i)})
   let rows:Outcome[]=[{food:{},p:1}]
@@ -75,7 +75,7 @@ export function jointSupply(factors:Outcome[][], thresholds?:Map<string,number[]
         const cuts=thresholds.get(id)!
         const limit=cuts[cuts.length-1]!
         if(food[id]!>=limit)food[id]=limit
-        else if(last.get(id)===i){
+        else if(last.get(id)===i && !shared?.has(id)){
           let value=0
           for(const cut of cuts){if(cut>food[id]!)break;value=cut}
           if(value)food[id]=value
@@ -114,45 +114,99 @@ export function mealThresholds(steps:readonly {options:readonly {recipe:{ingredi
 
 type Menu = readonly {options:readonly {recipe:{ingredients:readonly {id:number,count:number}[]}}[]}[]
 
+// Scope to a simulator. Each immutable collection factor gets a weak ID,
+// so eviction of the original factor does not keep its support alive.
+export class SupplyProjectionCache {
+  private readonly ids=new WeakMap<Outcome[],number>()
+  private readonly results=new Map<string,Outcome[]>()
+  private serial=0
+  private size=0
+  project(factors:Outcome[][],cuts:Map<string,number[]>,shared:Set<string>){
+    if(factors.length===1)return projectFactors(factors,cuts,shared)
+    let key=''
+    for(const factor of factors){
+      let id=this.ids.get(factor)
+      if(!id)this.ids.set(factor,id=++this.serial)
+      key+=id+','
+    }
+    for(const [id,levels] of cuts)key+='|'+id+(shared.has(id)?'='+levels[levels.length-1]:':'+levels.join(','))
+    const cached=this.results.get(key)
+    if(cached)return cached
+    const rows=projectFactors(factors,cuts,shared)
+    if(rows.length<=256){
+      if(this.results.size>=256 || this.size+rows.length>2048){
+        this.results.clear()
+        this.size=0
+      }
+      this.results.set(key,rows)
+      this.size+=rows.length
+    }
+    return rows
+  }
+}
+
 // Enumerate only reachable purchase totals. Project the product measure onto
 // their feasible/infeasible indicators. A row retains one witness inventory;
 // any witness for the same indicators gives identical rolling DP decisions.
-export function menuSupply(steps:Menu,stock:Food,max:Food,factors:Outcome[][]):Outcome[]{
-  let totals=new Map<string,Food>([['{}',{}]])
-  for(const {options} of steps){
-    const next=new Map(totals)
-    for(const used of totals.values()) for(const {recipe} of options){
-      if(recipe.ingredients.some(x=>(used[x.id]??0)+x.count>(stock[x.id]??0)+(max[x.id]??0)))continue
-      const sum={...used}
-      for(const x of recipe.ingredients)add(sum,x.id,x.count)
-      next.set(signature(sum),sum)
-    }
-    totals=next
+export function menuSupply(steps:Menu,stock:Food,max:Food,factors:Outcome[][], observe?:(states:number, pairs:number)=>void, cache?:SupplyProjectionCache):Outcome[]{
+  // The rolling horizon has three or four meals. Walk feasible choices
+  // with one mutable demand vector, retaining only distinct shortages.
+  const used:Food={}, limit:Food={}
+  for(const step of steps)for(const {recipe} of step.options)for(const x of recipe.ingredients){
+    used[x.id]=0
+    limit[x.id]=(stock[x.id]??0)+(max[x.id]??0)
   }
+  const variable=Object.keys(used).filter(id=>max[id])
+  if(!variable.length)return [{food:{},p:1}]
   const needs=new Map<string,Food>()
-  for(const used of totals.values()){
-    const gap:Food={}
-    for(const id in used) if(used[id]!>(stock[id]??0))gap[id]=used[id]!-(stock[id]??0)
-    if(Object.keys(gap).length)needs.set(signature(gap),gap)
+  function visit(start:number){
+    for(let i=start;i<steps.length;i++)for(const {recipe} of steps[i]!.options){
+      let fits=true
+      for(const x of recipe.ingredients)if(used[x.id]!+x.count>limit[x.id]!){fits=false;break}
+      if(!fits)continue
+      for(const x of recipe.ingredients)used[x.id]!+=x.count
+      let key=''
+      for(const id of variable){
+        const missing=used[id]!-(stock[id]??0)
+        if(missing>0)key+=id+'='+missing+','
+      }
+      if(key && !needs.has(key)){
+        const gap:Food={}
+        for(const id of variable)if(used[id]!>(stock[id]??0))gap[id]=used[id]!-(stock[id]??0)
+        needs.set(key,gap)
+      }
+      if(i+1<steps.length)visit(i+1)
+      for(const x of recipe.ingredients)used[x.id]!-=x.count
+    }
   }
+  visit(0)
   if(!needs.size)return [{food:{},p:1}]
   const plans=[...needs.values()]
-  const ids=[...new Set(plans.flatMap(row=>Object.keys(row)))]
+  const ids=new Set(plans.flatMap(row=>Object.keys(row)))
   // Convolve one member's support before combining different supports.
   // Once an ingredient cannot change again, its effect on every plan is
-  // captured by a bit in the feasibility mask. Shared counts remain exact.
-  const groups=new Map<string,{ids:string[],factors:Outcome[][]}>()
+  // captured by a bit in the feasibility mask.
+  const groups=new Map<string,{ids:string[],factors:Outcome[][],peak:Food}>()
+  const remainingMax:Food={}
   for(const factor of factors){
-    const touched=new Set<string>()
-    for(const x of factor)for(const id in x.food)if(ids.includes(id))touched.add(id)
-    if(!touched.size)continue
-    const key=[...touched].sort().join(',')
-    const group=groups.get(key)??{ids:[...touched],factors:[]}
+    const peak:Food={}
+    for(const x of factor)for(const id in x.food)if(ids.has(id))peak[id]=Math.max(peak[id]??0,x.food[id]!)
+    const touched=Object.keys(peak)
+    if(!touched.length)continue
+    const key=touched.join(',')
+    const group=groups.get(key)??{ids:touched,factors:[],peak:{}}
+    for(const id of touched){
+      add(group.peak,id,peak[id]!)
+      add(remainingMax,id,peak[id]!)
+    }
     group.factors.push(factor)
     groups.set(key,group)
   }
   const counts=new Map<string,number>()
   for(const g of groups.values())for(const id of g.ids)counts.set(id,(counts.get(id)??0)+1)
+  const thresholds=new Map<string,number[]>()
+  for(const id of ids)thresholds.set(id,[...new Set(plans.map(x=>x[id]!).filter(Boolean))].sort((a,b)=>a-b))
+  const sharedIds=new Set([...counts].filter(([,n])=>n>1).map(([id])=>id))
   const done=new Set<string>()
   let rows:Outcome[]=[{food:{},p:1}]
   for(const group of groups.values()){
@@ -160,44 +214,188 @@ export function menuSupply(steps:Menu,stock:Food,max:Food,factors:Outcome[][]):O
     for(const id of group.ids){
       const remaining=counts.get(id)!-1
       counts.set(id,remaining)
-      const thresholds=[...new Set(plans.map(x=>x[id]!).filter(Boolean))].sort((a,b)=>a-b)
-      // Do not round a component in isolation if another contributes.
-      const upper=thresholds[thresholds.length-1]!
-      cuts.set(id,remaining||done.has(id)?Array.from({length:upper},(_,i)=>i+1):thresholds)
+      add(remainingMax,id,-group.peak[id]!)
+      cuts.set(id,thresholds.get(id)!)
       done.add(id)
     }
-    const local=projectFactors(group.factors,cuts)
+    const local=cache ? cache.project(group.factors,cuts,sharedIds) : projectFactors(group.factors,cuts,sharedIds)
     const merged=new Map<string,Outcome>()
-    const shared=[...done].filter(id=>counts.get(id))
-    const tests=plans.map(plan=>Object.keys(plan).filter(id=>!counts.get(id)).map(id=>({id,n:plan[id]!})))
+    // Between two menu thresholds, counts can merge if even the largest
+    // remaining supply cannot reach the next one. Keep one real witness.
+    const pending=[...done].filter(id=>counts.get(id))
+    const shared=pending.map(id=>{
+      const levels=thresholds.get(id)!, extra=remainingMax[id]!
+      const cache=new Map<number,number>()
+      return (a:Food,b:Food)=>{
+        const n=(a[id]??0)+(b[id]??0)
+        const known=cache.get(n)
+        if(known!==undefined)return known
+        let value=0
+        for(const cut of levels){
+          if(cut>n){if(n+extra>=cut)value=n;break}
+          value=cut
+        }
+        cache.set(n,value)
+        return value
+      }
+    })
+    // Several menus can have the same completed requirements while their
+    // remaining ingredients still vary. One bit suffices for each such test.
+    const completed=new Map<string,{id:string,n:number}[]>()
+    for(const plan of plans){
+      const test=Object.keys(plan).filter(id=>!counts.get(id)).map(id=>({id,n:plan[id]!}))
+      if(test.length)completed.set(test.map(x=>x.id+'='+x.n).join(','),test)
+    }
+    const tests=[...completed.values()]
+    if(rows.length*local.length>=100000 && tests.length<=30){
+      const compact=mergeMenuRows(rows,local,group.ids,pending,shared,tests,thresholds)
+      if(compact){
+        observe?.(compact.length,rows.length*local.length)
+        rows=compact
+        continue
+      }
+    }
     for(const a of rows)for(const b of local){
-      const food={...a.food}
-      for(const id in b.food)add(food,id,b.food[id]!)
       let key=''
-      for(const id of shared)key+=(food[id]??0)+','
+      for(const project of shared)key+=project(a.food,b.food)+','
       for(const test of tests){
         let possible=true
-        for(const x of test)if((food[x.id]??0)<x.n){possible=false;break}
+        for(const x of test)if((a.food[x.id]??0)+(b.food[x.id]??0)<x.n){possible=false;break}
         key+=possible?'1':'0'
       }
       const prev=merged.get(key)
       if(prev)prev.p+=a.p*b.p
-      else merged.set(key,{food,p:a.p*b.p})
+      else {
+        const food={...a.food}
+        for(const id in b.food)add(food,id,b.food[id]!)
+        merged.set(key,{food,p:a.p*b.p})
+      }
     }
+    observe?.(merged.size,rows.length*local.length)
     rows=[...merged.values()]
   }
   return rows
 }
 
+// Encode the same equivalence classes as the string key above. Each failed
+// requirement sets a bit. Each still variable ingredient occupies a separate
+// radix digit. Iterate in the original order, including probability additions
+// and the choice of the first witness. Fall back for non-integral digits.
+function mergeMenuRows(rows:Outcome[], local:Outcome[], touched:string[], pending:string[],
+  projections:((a:Food,b:Food)=>number)[], tests:{id:string,n:number}[][], thresholds:Map<string,number[]>) {
+  const radix=2**tests.length
+  let range=radix
+  const strides=pending.map(id=>{
+    const stride=range, limit=thresholds.get(id)!.at(-1)!
+    range=Number.isSafeInteger(limit) ? range*(limit+1) : Infinity
+    return stride
+  })
+  if(!Number.isSafeInteger(range))return
+  const required=new Map<string,{n:number,bit:number}[]>()
+  tests.forEach((test,i)=>{
+    for(const {id,n} of test){
+      if(!required.has(id))required.set(id,[])
+      required.get(id)!.push({n,bit:1<<i})
+    }
+  })
+  const fixed=[...required].filter(([id])=>!touched.includes(id))
+  // Bound scratch storage even when a high-capacity helper has many
+  // distinct outcomes. Cache eviction only repeats a lookup calculation.
+  const maxEntries=Math.max(1,Math.floor(1048576/((pending.length+required.size+1)*local.length)))
+  const variable=[...required].filter(([id])=>touched.includes(id)).map(([id,checks])=>{
+    const cache=new Map<number,Uint32Array>()
+    return (value:Food)=>{
+      const n=value[id]??0
+      let masks=cache.get(n)
+      if(!masks){
+        masks=new Uint32Array(local.length)
+        for(let j=0;j<local.length;j++){
+          const amount=n+(local[j]!.food[id]??0)
+          for(const check of checks)if(amount<check.n)masks[j]!|=check.bit
+        }
+        if(cache.size>=maxEntries)cache.clear()
+        cache.set(n,masks)
+      }
+      return masks
+    }
+  })
+  const digits=projections.map((project,i)=>{
+    const cache=new Map<number,Float64Array>()
+    return (food:Food)=>{
+      const n=food[pending[i]!]??0
+      let values=cache.get(n)
+      if(!values){
+        values=new Float64Array(local.length)
+        for(let j=0;j<local.length;j++){
+          const value=project(food,local[j]!.food)
+          if(!Number.isSafeInteger(value)||value<0)return
+          values[j]=value*strides[i]!
+        }
+        if(cache.size>=maxEntries)cache.clear()
+        cache.set(n,values)
+      }
+      return values
+    }
+  })
+  const merged=new Map<number,Outcome>()
+  const direct=range<=131072 ? new Array<Outcome|undefined>(range) : undefined
+  const keys=new Float64Array(local.length), bits=new Uint32Array(local.length)
+  for(const a of rows){
+    let failed=0
+    for(const [id,checks] of fixed)for(const check of checks)if((a.food[id]??0)<check.n)failed|=check.bit
+    bits.fill(failed)
+    for(const mask of variable){
+      const values=mask(a.food)
+      for(let j=0;j<bits.length;j++)bits[j]!|=values[j]!
+    }
+    keys.fill(0)
+    for(const digit of digits){
+      const values=digit(a.food)
+      if(!values)return
+      for(let j=0;j<keys.length;j++)keys[j]!+=values[j]!
+    }
+    for(let j=0;j<local.length;j++){
+      const b=local[j]!, key=keys[j]!+bits[j]!
+      const prev=direct ? direct[key] : merged.get(key)
+      if(prev)prev.p+=a.p*b.p
+      else {
+        const food={...a.food}
+        for(const id in b.food)add(food,id,b.food[id]!)
+        const row={food,p:a.p*b.p}
+        if(direct)direct[key]=row
+        merged.set(key,row)
+      }
+    }
+  }
+  return [...merged.values()]
+}
+
 // Mixed radix sparse convolution. Unrelated ingredients integrate to one.
 // Quantize only at the last occurrence, except the largest useful threshold.
-function projectFactors(factors:Outcome[][],cuts:Map<string,number[]>):Outcome[]{
+function projectFactors(factors:Outcome[][],cuts:Map<string,number[]>,shared:Set<string>):Outcome[]{
   const ids=[...cuts.keys()], levels=ids.map(id=>cuts.get(id)!)
   const limits=levels.map(x=>x[x.length-1]!)
   let range=1
   const stride=limits.map(n=>{const k=range;range*=n+1;return k})
-  if(!Number.isSafeInteger(range))return jointSupply(factors,cuts)
-  const last=ids.map(id=>factors.reduce((n,f,i)=>f.some(x=>x.food[id])?i:n,-1))
+  if(!Number.isSafeInteger(range))return jointSupply(factors,cuts,shared)
+  if(factors.length===1){
+    const merged=new Map<number,Outcome>()
+    for(const x of factors[0]!){
+      let key=0
+      for(let j=0;j<ids.length;j++){
+        const id=ids[j]!, amount=x.food[id]??0
+        let n=0
+        if(shared.has(id))n=Math.min(amount,limits[j]!)
+        else for(const cut of levels[j]!){if(cut>amount)break;n=cut}
+        key+=n*stride[j]!
+      }
+      const prior=merged.get(key)
+      if(prior)prior.p+=x.p
+      else merged.set(key,{food:x.food,p:x.p})
+    }
+    return [...merged.values()]
+  }
+  const last=ids.map(id=>shared.has(id)?-1:factors.reduce((n,f,i)=>f.some(x=>x.food[id])?i:n,-1))
   let rows=new Map<number,number>([[0,1]])
   const values=ids.map(()=>0)
   for(const [i,factor] of factors.entries()){

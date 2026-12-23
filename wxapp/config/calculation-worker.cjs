@@ -1,12 +1,17 @@
 // Keep the scheduler as a named function declaration: some WeChat Worker
 // runtimes fail while wrapping an assigned arrow callback's readonly toString.
 const schedulerSource = `
-function run(steps, checkpoint) {
+function run(steps, checkpoint, sliceMs) {
  function tick() {
   try {
-   const next = steps.next();
-   if (next.done) worker.postMessage({type:'result',result:next.value});
-   else { checkpoint(next.value); setTimeout(tick,0); }
+   const until = sliceMs ? Date.now() + sliceMs : 0;
+   let remaining = 8;
+   do {
+    const next = steps.next();
+    if (next.done) { worker.postMessage({type:'result',result:next.value}); return; }
+    checkpoint(next.value);
+   } while (sliceMs && --remaining && Date.now() < until);
+   setTimeout(tick,0);
   } catch(error) {
    const message = {type:'error',message:error && error.message ? String(error.message) : '计算失败'};
    if (error && error.name === 'SleepDrawUnresolvedError') message.unresolved = error.detail;

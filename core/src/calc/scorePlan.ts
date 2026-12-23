@@ -22,7 +22,7 @@ const scorePlan_scoreTime_runtimeParameters = runtimeParameters.modules.scorePla
 
 
 // Checkpoint layout includes the ID-based policy and inventories.
-export const SCORE_RULE_VERSION = 21
+export const SCORE_RULE_VERSION = 26
 export interface ScoreSleep {
   start: string
   end: string
@@ -194,6 +194,8 @@ export function scoreCandidates(box: BoxPokemon[]) {
   return { candidates, excluded }
 }
 export interface ScorePolicy {
+  // day[1] replaces one producer in day[0] until the next collection.
+  relief?: { uid:string, lostSkillPerDay:number }
   lowSwitchVariant?: boolean
   switchCap?: number
   weeklyRecipes?: Record<number, number>
@@ -204,6 +206,7 @@ export interface ScorePolicy {
   responsive?: boolean
   responsiveFrom?: number
   rollingPlan?: boolean
+  jointMeals?: boolean
   rollingReserve?: boolean
   lookaheadNodes?: number
   kind?: 'berry' | 'targeted' | 'ingredients' | 'mixed'
@@ -231,6 +234,7 @@ export interface ScoreAction {
 export interface ScoreSegment { start: number, end: number, members: string[], purpose: string }
 export interface ScoreMemberResult { uid: string, hours: number, dailyHours: number[], energy: number, exp: number, heldBerries: number, heldFood: Record<string, number>, stock: number }
 export interface ScoreTrace {
+  reliefUsed?: boolean
   berry: number, zone: number, skill: number, cooking: number, total: number
   bag: Record<string, number>
   unresolvedBag?: Record<string, number>, received: Record<string, number>, consumed: Record<string, number>, sold: Record<string, number>
@@ -254,8 +258,12 @@ export interface ScoreSolution {
 }
 export interface ScoreRequest { allGoals?: boolean, timezoneOffsetMinutes?: number, settings: Settings, box: BoxPokemon[], options: ScoreOptions, baseline?: { name: string, members: BoxPokemon[] }, checkpoint?: ScoreCheckpoint }
 export interface ScoreResult { version: number, options: ScoreOptions, solutions: ScoreSolution[], baseline?: { name: string, solution: ScoreSolution }, excluded: ReturnType<typeof scoreCandidates>['excluded'], compared: number, simulations: number, elapsedMs: number, warnings: string[] }
-export interface ScoreTrial { changes?: [maximumDaily:number,total:number][], stopped?: boolean, swaps: number, id: number, sum: number, count: number, totals: number[] }
+export interface ScoreTrial { reliefUsed?: boolean, changes?: [maximumDaily:number,total:number][], stopped?: boolean, swaps: number, id: number, sum: number, count: number, totals: number[] }
 export interface ScoreCheckpoint {
+  reliefRefined?: number
+  menuSource?: number
+  menuReviewed?: boolean
+  reliefScreening?: number
   version: number
   fingerprint: string
   phase: 'search' | 'shortlist' | 'refine' | 'review'
@@ -265,6 +273,7 @@ export interface ScoreCheckpoint {
   secondParents: number[]
   decayReuse?: ([number,number] | null)[][]
   reviewReuse?: (number | null)[][]
+  reviewTotals?: number[][]
   trials: ScoreTrial[]
   solutions: Omit<ScoreSolution, 'trace'>[]
   elapsedMs: number

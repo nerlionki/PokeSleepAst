@@ -86,7 +86,8 @@ function forecastChanges(request: ScoreRequest, clock: ReturnType<typeof rotatio
   function gather(uid: string, t: number) {
     const minutes = t-since.get(uid)!
     if (minutes <= 0) return
-    const rates = profiles.get(uid)!.ingredients
+    const member = profiles.get(uid)!
+    const rates = member.natural ?? member.ingredients
     for (const id in rates) add(available,+id,rates[+id]! * (minutes/1440))
     since.set(uid,t)
   }

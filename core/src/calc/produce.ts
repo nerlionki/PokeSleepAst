@@ -90,7 +90,13 @@ export function produce(settings: Settings, input: ProduceInput, helpingBonus = 
   if (!poke) return emptyProduceResult()
   // 纯能量/回复技能在固定活力比较中可使用等价快速公式，其余统一技能结算。
   if (!comparison?.naturalOnly && input.carryMode !== 'full' && (ownedSelectionSkill(input.pokeId) || !skillByPokedexName(poke.mainSkill)?.model.comparisonFastPath)) {
-    const sim = simulateTeam(settings, [input], helpingBonus, { expectedProcs: true, fixedEnergy: input.wakeEnergy ?? produce_produce_ruleParameters.fixedComparisonEnergy, skipCooking: comparison?.skipCooking, training: comparison?.training })
+    const sim = simulateTeam(settings, [input], helpingBonus, {
+      expectedProcs: true,
+      fixedEnergy: input.wakeEnergy ?? produce_produce_ruleParameters.fixedComparisonEnergy,
+      skipCooking: comparison?.skipCooking,
+      training: comparison?.training,
+      expectedNaturalYield: true,
+    })
     const result = sim.members[0]!
     return { ...result, cooking: { energy: sim.meals.reduce((sum, meal) => sum + meal.energy, 0), remain: sim.remain } }
   }

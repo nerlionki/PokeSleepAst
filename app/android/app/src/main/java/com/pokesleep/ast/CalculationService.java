@@ -36,6 +36,14 @@ public class CalculationService extends Service {
     private static final ConcurrentHashMap<String, JSObject> snapshots = new ConcurrentHashMap<>();
     private static volatile CalculationService running;
     private static volatile String productionRows;
+    private volatile boolean trimReviews;
+    @Override public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (level != TRIM_MEMORY_UI_HIDDEN) {
+            trimReviews = true;
+            productionRows = null;
+        }
+    }
     private boolean allowReviewWorker() {
         android.app.ActivityManager manager = getSystemService(android.app.ActivityManager.class);
         if (manager == null || manager.isLowRamDevice() || Runtime.getRuntime().availableProcessors() < 4) return false;
@@ -102,6 +110,7 @@ public class CalculationService extends Service {
             }
         };
         main.postDelayed(timeout, LIMIT_MS);
+        trimReviews = false;
         executor.execute(() -> calculate(id, kind, request, startId));
         return START_NOT_STICKY;
     }
@@ -146,25 +155,42 @@ public class CalculationService extends Service {
                     } catch (Exception ignored) { productionRows = null; }
                 }
                 JavaScriptIsolate helper = null;
+                boolean finalBatch = false;
                 java.util.concurrent.Future<String> pending = null;
                 try {
                     while (id.equals(activeId)) {
+                        // A helper never owns the checkpoint. Discard it at
+                        // the next candidate boundary under memory pressure.
+                        if (pending != null && trimReviews) pending = null;
                         if (pending != null && pending.isDone()) {
                             try {
                                 String rows = pending.get();
                                 isolate.evaluateJavaScriptAsync("Calculation.acceptReviews(JSON.parse(" + JSONObject.quote(rows) + ")); 'ok'").get(5, TimeUnit.SECONDS);
-                            } catch (Exception ignored) { /* Missing slots are evaluated by the primary isolate. */ }
+                            } catch (Exception ignored) { trimReviews = true; }
                             pending = null;
+                        }
+                        if (pending == null && helper != null && (trimReviews || finalBatch)) {
+                            try { helper.close(); } catch (Exception ignored) {}
+                            helper = null;
                         }
                         JSObject message = new JSObject(isolate.evaluateJavaScriptAsync("Calculation.nextTask()").get(2, TimeUnit.HOURS));
                         String batch = message.optString("__reviewBatch", "");
                         message.remove("__reviewBatch");
-                        if (!batch.isEmpty() && id.equals(activeId) && allowReviewWorker()) {
-                            try (AssetFileDescriptor second = getAssets().openFd("calculation.js")) {
-                                helper = engine.createIsolate(parameters);
-                                helper.evaluateJavaScriptAsync(second).get(5, TimeUnit.SECONDS);
-                                pending = helper.evaluateJavaScriptAsync(setup + "; Calculation.computeReviews(JSON.parse(" + JSONObject.quote(batch) + "))");
-                            } catch (Exception ignored) { pending = null; }
+                        if (!batch.isEmpty() && id.equals(activeId) && !trimReviews && allowReviewWorker()) {
+                            try {
+                                // One helper per task. Only the first batch installs
+                                // the input and snapshot. Later batches carry policies.
+                                String init = "";
+                                if (helper == null) {
+                                    try (AssetFileDescriptor second = getAssets().openFd("calculation.js")) {
+                                        helper = engine.createIsolate(parameters);
+                                        helper.evaluateJavaScriptAsync(second).get(5, TimeUnit.SECONDS);
+                                        init = setup + "; ";
+                                    }
+                                }
+                                finalBatch = "review".equals(message.getJSONObject("checkpoint").optString("phase"));
+                                pending = helper.evaluateJavaScriptAsync(init + "Calculation.computeReviews(JSON.parse(" + JSONObject.quote(batch) + "))");
+                            } catch (Exception ignored) { pending = null; trimReviews = true; }
                         }
                         if (!id.equals(activeId)) return;
                         if (!"progress".equals(message.getString("type"))) { terminal = message; break; }
@@ -175,7 +201,7 @@ public class CalculationService extends Service {
                             main.post(() -> { if (id.equals(activeId)) getSystemService(NotificationManager.class).notify(NOTIFICATION_ID, notification(id, text)); });
                         }
                     }
-                    if ("score".equals(kind) && id.equals(activeId) && terminal != null && "result".equals(terminal.optString("type"))) {
+                    if (!trimReviews && "score".equals(kind) && id.equals(activeId) && terminal != null && "result".equals(terminal.optString("type"))) {
                         try {
                             String rows = isolate.evaluateJavaScriptAsync("Calculation.exportProductionRows()").get(5, TimeUnit.SECONDS);
                             if (rows.length() < 524288 && rows.length() > 10) productionRows = rows;

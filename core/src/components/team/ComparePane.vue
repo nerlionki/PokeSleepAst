@@ -35,6 +35,7 @@ import MemberEditor from './MemberEditor.vue'
 import PokeSprite from '../shared/PokeSprite.vue'
 import IngredientIcon from '../shared/IngredientIcon.vue'
 import SpeciesSheet from '../shared/SpeciesSheet.vue'
+import BoxPickerFilter from '../pokemon/BoxPickerFilter.vue'
 const components_team_ComparePane_config_clientDefaults = clientDefaults.modules.components_team_ComparePane
 
 
@@ -309,10 +310,12 @@ function saveCustomToBox() {
     </div>
 
     <Dialog v-if="picking" :title="translateUi('加入比较')" @close="picking = false">
-        <button v-for="p in box.pokemon" :key="p.uid" class="data-row" type="button" @click="take(p.uid)">
+      <BoxPickerFilter :pokemon="box.pokemon" v-slot="{ rows }">
+        <button v-for="p in rows" :key="p.uid" class="data-row" type="button" @click="take(p.uid)">
           <PokeSprite :id="p.pokeId" :name="boxLabel(p)" :shiny="p.shiny" :ribbon-hours="p.tune?.ribbonHours" />
           <span>{{ boxLabel(p) }} Lv.{{ p.level }} · {{ p.nature }}</span>
         </button>
+      </BoxPickerFilter>
         <p v-if="!box.pokemon.length" class="muted">{{ translateUi("盒子是空的，可以用自定义面板。") }}</p>
     </Dialog>
 

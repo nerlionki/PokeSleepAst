@@ -83,6 +83,8 @@ export interface SkillEvent {
 export interface SimOpts {
   /** 培养预演按连续帮忙期望分配自然产物，复用时间线结算技能与料理。 */
   training?: boolean
+  /** 产量估算按期望分配自然产物，避免帮速改变抽样结果。 */
+  expectedNaturalYield?: boolean
   /** Fixed-energy yield rankings do not need the independent cooking optimizer. */
   skipCooking?: boolean
   alwaysProc?: boolean
@@ -107,6 +109,8 @@ interface Member {
   lastDecay: number
   next: number
   held: number
+  naturalHelpCount: number
+  bonusHelpCount: number
   stock: number
   fullSkillHelps: number
   accelUntil: number
@@ -143,6 +147,7 @@ export function simulateTeam(
   const days = settings.period === 'week' ? timeline_simulateTeam_ruleParameters.weeklyDays : 1
   const sleepStart = parseHm(settings.sleepStart)
   const sleepEnd = parseHm(settings.sleepEnd)
+  const expectedNaturalYield = opts.training || opts.expectedNaturalYield
   // 跨午夜的睡眠从起床算到次日起床，避免把同一晚分成两个空背包。
   const startMin = opts.training ? trainingWindow(sleepStart, sleepEnd).firstMinute : 0
   const endMin = startMin + days * 1440
@@ -184,6 +189,8 @@ export function simulateTeam(
       lastDecay: 0,
       next: startMin,
       held: 0,
+      naturalHelpCount: 0,
+      bonusHelpCount: 0,
       stock: 0,
       // “全时满包”是持续偷吃的对比口径，不模拟刚进入满包的过渡窗口。
       fullSkillHelps: input.carryMode === 'full' ? FULL_INVENTORY_SKILL_HELPS : 0,
@@ -366,14 +373,18 @@ export function simulateTeam(
     while (m.stock > 0) triggerSkill(m, minute)
   }
 
-  function trainingHelp(m: Member, minute: number, helps: number) {
+  function applyExpectedNaturalHelp(m: Member, minute: number, helps: number, fromSupport = false) {
     const asleep = asleepAt(minute)
     const ex = exEffects(settings, m.poke.berry, m.poke.specialty)
     const drops = selectedIngredientDrops(m.poke.ingredients, m.input.ingredientSlots, m.input.level)
-      .map(drop => ({ id: drop.id, amount: drop.amount + ex.ingredientExtra + m.activity.ingredientCountBonus }))
-    const rate = drops.length ? Math.min(1, m.ingRate) : 0
-    const load = expectedLoad(m.perHelp, rate, drops, m.activity.fixedIngredientDrops)
-    const { normal, sneaky, rolls } = trainingInventory(helps, load, asleep ? m.carry - m.held : Infinity, m.fullSkillHelps)
+      .map(drop => ({ id: drop.id, amount: drop.amount + (fromSupport ? 0 : ex.ingredientExtra + m.activity.ingredientCountBonus) }))
+    // 未填写的解锁槽位在普通产量估算中仍按树果帮忙处理。
+    const slotCount = opts.training ? drops.length : unlockedIngredientSlots(m.input.level)
+    const rate = slotCount ? Math.min(1, m.ingRate) * drops.length / slotCount : 0
+    const fixedDrops = fromSupport ? {} : m.activity.fixedIngredientDrops
+    const load = expectedLoad(m.perHelp, rate, drops, fixedDrops)
+    const space = asleep || m.held >= m.carry ? m.carry - m.held : Infinity
+    const { normal, sneaky, rolls } = trainingInventory(helps, load, space, m.fullSkillHelps)
     const foodHelps = normal * rate
     const berries = (helps - foodHelps) * m.perHelp
     m.result.helps += helps
@@ -388,15 +399,23 @@ export function simulateTeam(
     }
     if (foodHelps > 0) {
       for (const drop of drops) food(String(drop.id), drop.amount * foodHelps / drops.length)
-      for (const [name, extra] of Object.entries(m.activity.fixedIngredientDrops)) food(name, extra * foodHelps)
+      for (const [name, extra] of Object.entries(fixedDrops)) food(name, extra * foodHelps)
     }
     m.held += normal * load
+    if (fromSupport) return
     m.fullSkillHelps += sneaky
     m.stock = Math.min(skillStorageLimit(m.poke.specialty), m.stock + rolls * m.skillRate)
     if (!asleep) collect(m, minute)
   }
 
-  function applyHelp(m: Member, minute: number, seed: number, fromSupport = false) {
+  function applyHelp(m: Member, minute: number, index: number, fromSupport = false) {
+    if (fromSupport && expectedNaturalYield) {
+      applyExpectedNaturalHelp(m, minute, 1, true)
+      return
+    }
+    // 每位队员的同序自然帮忙使用同一组抽样。额外帮忙使用独立序列。
+    const ordinal = fromSupport ? -(++m.bonusHelpCount) : ++m.naturalHelpCount
+    const seed = (ordinal * timeline_teamHelpingBonus_ruleParameters.teamSize + index) * (timeline_completeHelps_runtimeParameters.p001 as 31)
     m.result.helps += 1
     const full = m.held >= m.carry
     const canRollSkill = !full || m.fullSkillHelps < FULL_INVENTORY_SKILL_HELPS
@@ -460,17 +479,17 @@ export function simulateTeam(
       if (index < 0) break
       const member = members[index]!
       const minute = member.next
-      if (opts.training) {
+      if (expectedNaturalYield) {
         // 在入睡、起床、活动切换处拆分一次帮忙，保留跨边界的小数部分。
         const interval = intervalOf(member, minute) / 60
         const boundary = (clock: number) => (Math.floor((minute - clock) / 1440) + 1) * 1440 + clock
         const next = Math.min(minute + interval, endMin, boundary(sleepStart), boundary(sleepEnd),
           boundary(timeline_simulateTeam_runtimeParameters.p001 as 240))
-        trainingHelp(member, minute, (next - minute) / interval)
+        applyExpectedNaturalHelp(member, minute, (next - minute) / interval)
         member.next = next
         continue
       }
-      applyHelp(member, minute, minute + index * (timeline_completeHelps_runtimeParameters.p001 as 31))
+      applyHelp(member, minute, index)
       member.next = minute + intervalOf(member, minute) / 60
     }
   }
@@ -520,7 +539,7 @@ export function simulateTeam(
     const due = extraQueue.filter((q) => q.minute <= t)
     for (const q of due) {
       const target = members[q.index]
-      if (target) applyHelp(target, t, t + q.index * (timeline_simulateTeam_runtimeParameters.p002 as 17), true)
+      if (target) applyHelp(target, t, q.index, true)
     }
     extraQueue.splice(0, extraQueue.length, ...extraQueue.filter((q) => q.minute > t))
 
@@ -565,7 +584,7 @@ export function simulateTeam(
   }
   for (const q of extraQueue) {
     const target = members[q.index]
-    if (target) applyHelp(target, Math.min(endMin - 1, q.minute), q.minute + q.index * (timeline_simulateTeam_runtimeParameters.p003 as 17), true)
+    if (target) applyHelp(target, Math.min(endMin - 1, q.minute), q.index, true)
   }
   for (const m of members) m.result.curve = m.curve
   return { members: members.map((m) => m.result), events, meals, bag: produced, remain: bag }

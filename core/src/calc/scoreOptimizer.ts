@@ -1,7 +1,10 @@
+import { reliefRosters } from './scoreSelection'
 import { solveMeals } from './scoreMeals'
+import { crossSlotRosters, exploreRosters, rosterMoves } from './scoreRoster'
+import { jointRotation } from './scoreJointRotation'
 export { solveMeals } from './scoreMeals'
 import ruleParameters from '../data/rule-parameters.resource'
-import { timeRotation, planDailyRotation, rotationSearch, type MealSlot } from './scoreRotation'
+import { forecastRotation, rotationClock, timeRotation, planDailyRotation, rotationSearch, type MealSlot } from './scoreRotation'
 import { activityRecipeCategories, activityValues, snapshotActivity } from './activities'
 import { RECIPES } from './data'
 import { recipeEnergy } from './cook'
@@ -11,6 +14,13 @@ import { scoreBounds, scoreCandidates, scoreMealMinute, scoreSleeps, seededRando
   type ScoreGoal, type ScorePolicy, type ScoreRequest } from './scorePlan'
 
 export interface FastProfile {
+  helps?: number
+  procs?: number
+  skillEnergy?: number
+  natural?: Record<number,number>
+  subs?: string[]
+  pot?: boolean
+  crit?: boolean
   batch?: Record<number,number>
   direct: number
   ingredients: Record<number, number>
@@ -37,9 +47,10 @@ export function rankPlans<T>(rows: T[], goal: ScoreGoal | undefined,
   const scored = rows.map(row => ({ row, ...stats(row) }))
   const floor = Math.max(...scored.map(s => s.mean)) * 0.95
   return scored.sort((a, b) => {
-    if (goal === 'stable' && a.p10 !== b.p10) return b.p10 - a.p10
-    if (goal === 'easy' && a.mean >= floor && b.mean >= floor && a.swaps !== b.swaps) return a.swaps - b.swaps
-    return b.mean - a.mean
+    if (goal === 'stable') return b.p10 - a.p10 || b.mean - a.mean || a.swaps - b.swaps
+    if (goal === 'easy' && a.mean >= floor && b.mean >= floor)
+      return a.swaps - b.swaps || b.mean - a.mean || b.p10 - a.p10
+    return b.mean - a.mean || b.p10 - a.p10 || a.swaps - b.swaps
   }).map(s => s.row)
 }
 
@@ -117,9 +128,8 @@ export function optimizer(request: ScoreRequest, profiles: Map<string, FastProfi
     return result
   }
   const search = rotationSearch({ ...request, settings }, slots, profiles)
-  return (parent: ScorePolicy, id: number) => {
-    const random = seededRandom(o.seed + 104729 * (id + 1))
-    const pick = <T>(list: T[]) => list[Math.floor(random() * list.length)]!
+  const moves = rosterMoves(request,profiles)
+  const optimize = (parent: ScorePolicy, id: number, joint=false, restarts: number[] = []) => {
     const original = parent.day[0]!
     const food = parent.day.at(-1)!
     const foodRate = production(food)
@@ -163,24 +173,30 @@ export function optimizer(request: ScoreRequest, profiles: Map<string, FastProfi
       values.set(key,score)
       return score
     }
-    let team = original, window = windows[0] ?? [240, 240] as [number, number]
-    let current = estimate(team, window), best = { team, window, score: current }
-    const steps = o.precision === 'high' ? 768 : 256
-    for (let i = 0; i < steps && movable.length && pool.length; i++) {
-      const trial = [...team]
-      const pos = pick(movable)
-      const uid = pick(pool)
-      if (trial.includes(uid)) continue
-      trial[pos] = uid
-      if (teamRestrictionError(trial.map(uid => roster.get(uid)!))) continue
-      const w = windows.length ? pick(windows) : window
-      const score = estimate(trial, w,team)
-      const temperature = Math.max(1, current) * 0.08 * (1 - i / steps) ** 2
-      if (score > current || random() < Math.exp((score-current) / temperature)) {
-        current = score; team = trial; window = w
+    function anneal(seedSlot: number) {
+      const random = seededRandom(o.seed + 104729 * (seedSlot + 1))
+      const pick = <T>(list: T[]) => list[Math.floor(random() * list.length)]!
+      let team = original, window = windows[0] ?? [240, 240] as [number, number]
+      let current = estimate(team, window), best = { team, window, score: current }
+      const steps = o.precision === 'high' ? 768 : 256
+      for (let i = 0; i < steps && movable.length && pool.length; i++) {
+        const trial = [...team]
+        const pos = pick(movable)
+        const uid = pick(pool)
+        if (trial.includes(uid)) continue
+        trial[pos] = uid
+        if (teamRestrictionError(trial.map(uid => roster.get(uid)!))) continue
+        const w = windows.length ? pick(windows) : window
+        const score = estimate(trial, w,team)
+        const temperature = Math.max(1, current) * 0.08 * (1 - i / steps) ** 2
+        if (score > current || random() < Math.exp((score-current) / temperature)) {
+          current = score; team = trial; window = w
+        }
+        if (score > best.score) best = { team: trial, window: w, score }
       }
-      if (score > best.score) best = { team: trial, window: w, score }
+      return best
     }
+    const best = anneal(id)
     const proposals: ScorePolicy[] = [{ ...parent, day: [best.team, ...parent.day.slice(1)] }]
     const unique = new Map(search(parent,id,best.team).map(row => [JSON.stringify(row.forecast.changes),row] as const))
     const schedules = [...unique.values()].map(({ layout,forecast }) => {
@@ -201,6 +217,16 @@ export function optimizer(request: ScoreRequest, profiles: Map<string, FastProfi
       const meals = solve(forecast.income,true)
       rolling = { layout, forecast, meals, score:forecast.direct+meals.score*(1+settings.areaBonus) }
       selected.push(rolling)
+      if(joint){
+        const route=jointRotation(request,expectedSlots,profiles,parent,layout)
+        if(route)proposals.push({...parent,day:layout.teams.slice(0,5),rotation:route.changes,
+          sleep:parent.sleep.map((_,i)=>layout.teams[5+2*i]!),
+          sleepWithHealer:parent.sleep.map((_,i)=>production(layout.teams[5+2*i]!).healer),
+          sleepAfterCollect:undefined,foodTeamByMeal:undefined,dayAlternates:undefined,
+          weeklyRecipes:route.plan,mealRecipeIds:mealTimes.map(()=>parent.recipeId),collectMode:'all',rotateMinutes:o.collectMinutes,
+          rollingPlan:true,jointMeals:true,rollingReserve:true,reserveMeals:o.meals.length,
+          planMeals:false,mealFallback:'surplus'})
+      }
     }
     const seen = new Set<string>()
     for (const { layout,forecast,meals } of selected) {
@@ -217,13 +243,69 @@ export function optimizer(request: ScoreRequest, profiles: Map<string, FastProfi
       if (rollingPlan && day.length>1) proposals.push({...proposals[proposals.length-1]!,responsive:true})
 
     }
+    // Keep a simple day/night option when a reordering changes the annealing
+    // start. Rebuild the food plan from natural income under current rules.
+    if (rolling && restarts.length && movable.length && pool.length) {
+      const clock = rotationClock(request, expectedSlots)
+      const cap = Math.min(o.maxSwaps ?? Infinity, parent.switchCap ?? Infinity)
+      const seenTeams = new Set<string>()
+      for (const slot of [id, ...restarts]) {
+        const team = slot === id ? best.team : anneal(slot).team
+        const key = JSON.stringify([...team].sort())
+        if (seenTeams.has(key)) continue
+        seenTeams.add(key)
+        const teams = [team,team,team,team,team,...parent.sleep.flatMap(t => [t,t])]
+        const forecast = forecastRotation(request,clock,{teams,lengths:[0,0,0,0]},profiles,cap)
+        proposals.push({ ...parent, day:[team], rotation:forecast.changes, weeklyRecipes:solve(forecast.income,true).plan,
+          dayAlternates:undefined, sleepAfterCollect:undefined, foodTeamByMeal:undefined,
+          collectMode:'all', rotateMinutes:o.collectMinutes, mealRecipeIds:mealTimes.map(() => parent.recipeId),
+          rollingPlan:true, rollingReserve:true, reserveMeals:3, planMeals:false, mealFallback:'surplus' })
+        if (seenTeams.size === 2) break
+      }
+    }
     if (parent.day.length > 1 && windows.length) {
       let bestWindow = windows[0]!
       for (const w of windows) if (estimate(original,w) > estimate(original,bestWindow)) bestWindow = w
       proposals.push({ ...parent, foodWindow: bestWindow, rotateMinutes: o.collectMinutes })
     }
-    if (request.allGoals || o.goal === 'easy' || o.maxSwaps === 0) proposals.push({ ...parent, lowSwitchVariant: true, day: [original], sleep: [original,original], settle: [original,original],
-      dayAlternates: undefined, sleepAfterCollect: undefined, foodTeamByMeal: undefined, adaptiveDay: false })
+    if (request.allGoals || o.goal === 'easy' || o.maxSwaps === 0) {
+      const steady = (roster: string[]): ScorePolicy => ({ ...parent, lowSwitchVariant: true,
+        day: [roster], sleep: [roster,roster], settle: [roster,roster],
+        dayAlternates: undefined, sleepAfterCollect: undefined, foodTeamByMeal: undefined, adaptiveDay: false })
+      proposals.push(steady(original))
+      // Screen every eligible substitute, including members absent from the
+      // initial policies. Only spend simulations on an improving legal swap.
+      const base = production(original)
+      const portions = (removed?: FastProfile, added?: FastProfile) => target ?
+        Math.min(mealTimes.length, ...target.ingredients.map(({id,count}) =>
+          ((base.ingredients[id] ?? 0) - (removed?.ingredients[id] ?? 0) + (added?.ingredients[id] ?? 0)) / count)) : 0
+      const currentPortions = portions()
+      const energy = target ? recipeEnergy(target,settings) * (1+settings.areaBonus) : 0
+      let gain = 0, replacement: string[] | undefined
+      for (const pos of movable) {
+        const removed = profiles.get(original[pos]!)!
+        const needsHealer = removed.healer && !original.some((uid,i) => i!==pos && profiles.get(uid)!.healer)
+        for (const uid of pool) {
+          const added = profiles.get(uid)!
+          if (original.includes(uid) || needsHealer && !added.healer) continue
+          const delta = added.direct - removed.direct + energy * (portions(removed,added) - currentPortions)
+          if (delta <= gain) continue
+          const candidate = [...original]
+          candidate[pos] = uid
+          if (teamRestrictionError(candidate.map(id => roster.get(id)!))) continue
+          gain = delta
+          replacement = candidate
+        }
+      }
+      if (replacement) proposals.push(steady(replacement))
+    }
     return proposals
   }
+  const high=o.precision==='high'
+  const crossSlot = (pool:ScorePolicy[],limit:number) => crossSlotRosters(request,profiles,pool,limit)
+  const relief = (pool:ScorePolicy[],limit:number) => reliefRosters(request,profiles,pool,expectedSlots,limit)
+  return Object.assign(optimize,{crossSlot,relief,explore:(parents:ScorePolicy[])=>exploreRosters(parents,high,(parent,team)=>{
+    const dish=RECIPES.find(r=>r.id===parent.recipeId)
+    return moves(team,dish,dish?recipeEnergy(dish,settings)*(1+settings.areaBonus):0,high?4:2)
+  })})
 }

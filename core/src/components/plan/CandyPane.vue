@@ -20,6 +20,7 @@ import { usePlanStore } from '../../stores/plans'
 import type { BoxPokemon } from '../../types'
 import PokePicker from '#platform/PokePicker.vue'
 import PokeSprite from '../shared/PokeSprite.vue'
+import BoxPickerFilter from '../pokemon/BoxPickerFilter.vue'
 const components_plan_CandyPane_config_clientDefaults = clientDefaults.modules.components_plan_CandyPane
 
 
@@ -183,11 +184,13 @@ function missingOf(index: number) {
     </Dialog>
     <Dialog v-if="importing" :title="translateUi('从 Box 导入')" @close="importing = false">
         <p class="muted">{{ translateUi("带入等级、经验性格和升级还需 EXP，目标等级默认下一档。可连续点选多只。") }}</p>
-        <button v-for="p in boxList" :key="p.uid" class="data-row" type="button" @click="importFromBox(p)">
+      <BoxPickerFilter :pokemon="boxList" v-slot="{ rows }">
+        <button v-for="p in rows" :key="p.uid" class="data-row" type="button" @click="importFromBox(p)">
           <PokeSprite :id="p.pokeId" :name="boxLabel(p)" :shiny="p.shiny" :ribbon-hours="p.tune?.ribbonHours" />
           <span>{{ boxLabel(p) }} Lv.{{ p.level }} · {{ gameText(p.nature) }}</span>
           <span v-if="imported.has(p.uid)" class="chip">{{ translateUi("已加入") }}</span>
         </button>
+      </BoxPickerFilter>
       <template #footer>
         <button class="btn ghost" type="button" @click="importing = false">{{ translateUi("完成") }}</button>
       </template>
