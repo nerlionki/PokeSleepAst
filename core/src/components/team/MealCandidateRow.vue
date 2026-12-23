@@ -53,7 +53,7 @@ const duration = (time: number | null | undefined) => time == null ? t('7 天内
       <strong>{{ duration(food.minutes) }}</strong>
     </div>
     <p v-if="foods.length > 1" class="muted">{{ t('所供食材全部达标 · {time}', { time: duration(estimate.minutes) }) }}</p>
-    <p v-if="estimate.dayChance < 1" class="amber">{{ t('当天可能未达标') }}</p>
+    <p class="muted">{{ t('所供食材 24 小时达标率 · {percent}%', { percent: (estimate.dayChance * 100).toFixed(1) }) }}</p>
   </div>
 </template>
 

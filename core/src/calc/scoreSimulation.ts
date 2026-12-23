@@ -1502,7 +1502,7 @@ export function simulateScore(request: ScoreRequest, policy: ScorePolicy, seed: 
       stats.copyMs+=stats.now()-copyStart!
     }
   }
-  for (let t = prefix ? fork : start; t < end + Number(Boolean(supply)) && !supply?.complete; t = nextMinute(t)) {
+  for (let t = prefix ? fork : start; t < end + Number(Boolean(supply)) && !supply?.finished; t = nextMinute(t)) {
     if (t===captureAt && cache?.prefixes) {
       const copyStart=stats?.now()
       if (cache.prefixes.size>=(branch?24:96)) cache.prefixes.delete(cache.prefixes.keys().next().value!)
@@ -1528,11 +1528,14 @@ export function simulateScore(request: ScoreRequest, policy: ScorePolicy, seed: 
       }
     }
     // 同刻顺序：衰减、研究、完成帮忙、收菜/技能、换队、道具、料理。
-    for (const m of active) {
-      if (t - m.decay >= (scoreSimulation_simulateScore_runtimeParameters.p007 as 10)) { m.energy = Math.max(0, m.energy - ruleParameters.modules.scoreSimulation.energyDecay.perTick); m.decay = t }
+    // 料理规划预留一位回复活力的队员，模拟按活力不衰减计算。
+    if (!supply) {
+      for (const m of active) {
+        if (t - m.decay >= (scoreSimulation_simulateScore_runtimeParameters.p007 as 10)) { m.energy = Math.max(0, m.energy - ruleParameters.modules.scoreSimulation.energyDecay.perTick); m.decay = t }
+      }
     }
     if (t > start) for (const s of sessionsSettling.get(t) ?? []) settle(s)
-    for (const m of active) while (m.next <= t && (supply || m.next < end) && !supply?.complete) {
+    for (const m of active) while (m.next <= t && (supply || m.next < end) && !supply?.finished) {
       help(m); m.next += interval(m)
       if (supply) collect([m])
     }

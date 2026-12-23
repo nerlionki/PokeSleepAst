@@ -31,6 +31,8 @@ export function createMealSupply(bag: Record<string, number>, capacity: number, 
   let overflow = 0
   let completion: number | undefined
   let firstDayNatural: Record<string, number> | undefined
+  // 个体达标后仍须采集到首日结束，才能计算完整的 24 小时覆盖率。
+  const finished = () => completion != null && (!options.individualKeys || firstDayNatural != null)
   const remainingNeed = (key: string) => (quantities.get(key) ?? 0) * (MEAL_TARGET - meals.length)
 
   function removeLot(key: string, amount: number, fromNewest: boolean) {
@@ -67,7 +69,7 @@ export function createMealSupply(bag: Record<string, number>, capacity: number, 
   }
 
   function credit(key: string, amount: number, uid: string, minute: number, natural = true) {
-    if (completion != null) return
+    if (finished()) return
     if (options.autoSpace && stocked + amount > capacity) {
       // Sell excess only to make room for food that can still contribute to a meal.
       const needed = Math.max(0, remainingNeed(key) - (bag[key] ?? 0))
@@ -106,6 +108,7 @@ export function createMealSupply(bag: Record<string, number>, capacity: number, 
   return {
     credit, prepare, captureFirstDay,
     get complete() { return completion != null },
+    get finished() { return finished() },
     result() {
       captureFirstDay()
       return { meals, completion, ingredientTimes, received, sold, overflow, lastContribution, firstDayNatural: firstDayNatural!,

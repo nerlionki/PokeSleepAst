@@ -5,7 +5,7 @@ import { storeToRefs } from 'pinia'
 import { useMealPlan } from '#platform/scorePlan'
 import { boxLabel } from '../../calc/boxFilter'
 import { ingredientImageId, ingredientLabel, recipeById } from '../../calc/catalogIds'
-import { isMealHealer, MEAL_PLAN_NO_CANDIDATES, type MealPlanRequest } from '../../calc/mealPlan'
+import { isMealHealer, MEAL_PLAN_NO_CANDIDATES, MEAL_TEAM_LIMIT, type MealPlanRequest } from '../../calc/mealPlan'
 import { MEAL_TARGET } from '../../calc/mealSupply'
 import { normalizeScoreOptions, scoreCandidates, type ScoreOptions } from '../../calc/scorePlan'
 import { teamRestrictionError } from '../../calc/teamRestrictions'
@@ -53,7 +53,8 @@ const team = computed(() => plan.value.team.flatMap(uid => {
   return member ? [member] : []
 }))
 const teamIds = computed(() => new Set(team.value.map(member => member.uid)))
-const full = computed(() => team.value.length >= 5)
+const full = computed(() => team.value.length >= MEAL_TEAM_LIMIT)
+const teamCount = computed(() => `${team.value.length}/${MEAL_TEAM_LIMIT}`)
 const pickerMembers = computed(() => eligible.value
   .filter(pokemon => !teamIds.value.has(pokemon.uid))
   .map(pokemon => ({ pokemon, name: gameText(boxLabel(pokemon)), healer: isMealHealer(pokemon) }))
@@ -69,7 +70,7 @@ onMounted(async () => {
     plan.value = {
       bag: inventory.bag, unresolvedBag: inventory.unresolvedBag,
       recipeId: recipeById(saved?.recipeId)?.id ?? 0, autoSpace: saved?.autoSpace !== false,
-      team: Array.isArray(saved?.team) ? [...new Set(saved.team.filter(uid => typeof uid === 'string'))].slice(0, 5) : [],
+      team: Array.isArray(saved?.team) ? [...new Set(saved.team.filter(uid => typeof uid === 'string'))].slice(0, MEAL_TEAM_LIMIT) : [],
     }
   } catch { loadError.value = true }
   finally { ready.value = true }
@@ -160,6 +161,7 @@ function pick(id: number) {
       <p v-if="activityError" role="alert" class="amber">{{ t(activityError) }}</p>
       <p v-if="loadError" role="alert" class="amber">{{ t('料理规划设置未能读取或保存') }}</p>
       <p class="muted">{{ t('全天产出即收 · 最多模拟 7 天 · 耗时取模拟中位数') }}</p>
+      <p class="muted">{{ t('预留一位队员回复活力，模拟忽略活力衰减。') }}</p>
     </section>
 
     <section class="card stack">
@@ -188,7 +190,7 @@ function pick(id: number) {
 
     <section v-if="hasEligible && (resultList || team.length)" class="card stack">
       <div class="row meal-plan-between">
-        <h3 :aria-label="t('队伍') + ' ' + team.length + '/5'">{{ team.length }}/5</h3>
+        <h3 :aria-label="t('队伍') + ' ' + teamCount">{{ teamCount }}</h3>
         <button v-if="!full" type="button" class="btn ghost" :disabled="busy || !ready" :aria-expanded="pickerOpen && candidatePicker === 'box'" @click="openCandidates('box')">{{ t('从 Box 选择队员') }}</button>
       </div>
       <div v-for="member in team" :key="member.uid" class="row meal-plan-between">
@@ -236,7 +238,7 @@ function pick(id: number) {
     <button type="button" class="btn" :disabled="!ready || busy || !hasEligible || !recipe || !team.length" @click="teamTask.calculate()">{{ t('计算耗时') }}</button>
 
     <Dialog v-if="pickerOpen" variant="picker"
-      :title="t(pickerTitle) + (choosingRecipe ? '' : ' · ' + team.length + '/5')" @close="closePicker">
+      :title="t(pickerTitle) + (choosingRecipe ? '' : ' · ' + teamCount)" @close="closePicker">
       <div class="meal-recipe-picker-viewport">
         <div class="meal-recipe-picker-scroll">
           <RecipePane v-if="choosingRecipe" selectable :selected-id="plan.recipeId" @pick="pick" />
@@ -251,7 +253,7 @@ function pick(id: number) {
               <button v-if="visible < rows.length" type="button" class="btn ghost" @click="visible += 20">{{ t('加载更多') }}</button>
             </BoxPickerFilter>
             <template v-else>
-              <p class="muted">{{ t(resultList?.length ? '按所选料理的食谱覆盖率排序，分食材显示三顿用量的达标时间。' : 'Box 中暂无能提供目标食材的可用个体') }}</p>
+              <p class="muted">{{ t(resultList?.length ? '按首日自然食材覆盖率排序，分食材显示备齐三顿用量的时间。' : 'Box 中暂无能提供目标食材的可用个体') }}</p>
               <MealCandidateRow v-for="{ pokemon, estimate: candidate } in resultList" :key="pokemon.uid"
                 :pokemon="pokemon" :estimate="candidate" @add="addMember(pokemon)" />
             </template>

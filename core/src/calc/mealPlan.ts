@@ -14,6 +14,7 @@ const TEAM_TRIALS = 128
 const STEPS_PER_UPDATE = 4
 
 export const MEAL_PLAN_NO_CANDIDATES = 'Box 中没有可参与规划的个体，请先添加并确认生产资料'
+export const MEAL_TEAM_LIMIT = 4
 
 export interface MealPlanRequest {
   mode: 'meal'
@@ -111,7 +112,9 @@ export function* mealPlanSteps(input: MealPlanRequest): Generator<MealProgress, 
       const times = trials.map(trial => trial.completion)
       candidates.push({ uid: pokemon.uid, minutes: median(times), dayChance: dayChance(times),
         ingredientTimes: Object.fromEntries(keys.map(key => [key, median(trials.map(trial => trial.ingredientTimes[key]))])),
-        coverage: Object.fromEntries(suitable.map(({ id, count }) => [id, (estimated.naturalIngredients[id] ?? 0) / (count * MEAL_TARGET)])) })
+        coverage: Object.fromEntries(suitable.map(({ id, count }) => [
+          id, trials.reduce((sum, trial) => sum + (trial.firstDayNatural[id] ?? 0), 0) / (trials.length * count * MEAL_TARGET),
+        ])) })
     }
     const bestCoverage = (candidate: MealCandidate) => Math.max(...Object.values(candidate.coverage))
     candidates.sort((a, b) => bestCoverage(b) - bestCoverage(a)
@@ -123,8 +126,8 @@ export function* mealPlanSteps(input: MealPlanRequest): Generator<MealProgress, 
     const member = byUid.get(uid)
     return member ? [member] : []
   })
-  if (!team.length || team.length > 5 || new Set(input.team).size !== team.length || team.length !== input.team.length) {
-    throw new Error('请选择 1–5 只可上场且不重复的宝可梦')
+  if (!team.length || team.length > MEAL_TEAM_LIMIT || new Set(input.team).size !== team.length || team.length !== input.team.length) {
+    throw new Error('请选择 1–4 只可上场且不重复的宝可梦')
   }
   const restricted = teamRestrictionError(team)
   if (restricted) throw new Error(restricted)
