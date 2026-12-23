@@ -1,6 +1,6 @@
 import { checkoutCalculation, type CalculationLease } from './calculationWorker'
-import { createPlanningTask, createScorePlanTask, type PlanningWorker, type ScoreWorker } from '../../../core/src/composables/scorePlanTask'
-import type { MealPlanMessage, MealPlanRequest, MealPlanResult } from '../../../core/src/calc/mealPlan'
+import { createMealPlanTask, createScorePlanTask, type PlanningWorker, type ScoreWorker } from '../../../core/src/composables/scorePlanTask'
+import type { MealPlanMessage, MealPlanRequest } from '../../../core/src/calc/mealPlan'
 import type { ScoreCheckpoint, ScoreMessage, ScoreRequest } from '../../../core/src/calc/scorePlan'
 import { requireWorkerSupport } from './compatibility'
 import { workerErrorMessage } from './workerError'
@@ -51,7 +51,7 @@ export function useScorePlan(currentInput: () => ScoreRequest) {
 }
 
 export function useMealPlan(currentInput: () => MealPlanRequest) {
-  return createPlanningTask<MealPlanRequest, MealPlanResult, MealPlanMessage>(async () => {
+  return createMealPlanTask(async () => {
     requireWorkerSupport()
     await new Promise<void>((resolve, reject) => wx.preDownloadSubpackage({
       packageType: 'workers', success: () => resolve(), fail: () => reject(new Error('规划资源下载失败，请检查网络')),

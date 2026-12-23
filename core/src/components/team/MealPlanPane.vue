@@ -103,6 +103,7 @@ const resultList = computed(() => {
     return pokemon && !teamIds.value.has(pokemon.uid) ? [{ pokemon, estimate }] : []
   })
 })
+const estimatesByUid = computed(() => new Map(resultList.value?.map(({ estimate }) => [estimate.uid, estimate])))
 const pickerOpen = computed(() => choosingRecipe.value || hasEligible.value && !full.value && !busy.value &&
   (candidatePicker.value === 'box' || candidatePicker.value === 'recommended' && resultList.value !== null))
 const pickerTitle = computed(() => choosingRecipe.value ? '选择食谱'
@@ -246,10 +247,8 @@ function pick(id: number) {
             <p v-if="selectionError" role="alert" class="amber">{{ t(selectionError) }}</p>
             <BoxPickerFilter v-if="candidatePicker === 'box'" :pokemon="pickerMembers" @change="visible = 20" v-slot="{ rows }">
               <p v-if="!pickerMembers.length" class="muted">{{ t('暂无可上场的个体') }}</p>
-              <div v-for="pokemon in rows.slice(0, visible)" :key="pokemon.uid" class="row meal-plan-between">
-                <span>{{ gameText(boxLabel(pokemon)) }} · Lv.{{ pokemon.level }}<template v-if="isMealHealer(pokemon)"> · {{ t('回复活力') }}</template></span>
-                <button type="button" class="btn ghost" @click="addMember(pokemon)">{{ t('加入队伍') }}</button>
-              </div>
+              <MealCandidateRow v-for="pokemon in rows.slice(0, visible)" :key="pokemon.uid"
+                :pokemon="pokemon" :estimate="estimatesByUid.get(pokemon.uid)" @add="addMember(pokemon)" />
               <button v-if="visible < rows.length" type="button" class="btn ghost" @click="visible += 20">{{ t('加载更多') }}</button>
             </BoxPickerFilter>
             <template v-else>

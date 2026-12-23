@@ -140,10 +140,20 @@ interface ScoreCache {
   days: Map<string, Map<string, DayStats>>
 }
 
-// Scope derived data to a single immutable search input. No actor inventory,
+// Scope derived data to a single immutable input. No actor inventory,
 // counters, recovery or random state is shared between seeds.
+function simulationCache(): ScoreCache {
+  return { recipeOrder: new WeakMap(), supported: new Set(), berries: new Map(), boosted: new Map(), activities: new Map(), roles: new Map(), days: new Map() }
+}
+
+export function createMealSimulator(request: ScoreRequest, policy: ScorePolicy, meal: MealSupplyOptions) {
+  const cache = simulationCache()
+  cache.roster = new WeakMap()
+  return (seed: number) => simulateScore(request, policy, seed, 1, false, undefined, meal, cache).mealSupply!
+}
+
 export function createScoreSimulator(request: ScoreRequest, shareMorning=false, now?:()=>number, compact=false) {
-  const cache: ScoreCache = { recipeOrder: new WeakMap(), supported: new Set(), berries: new Map(), boosted: new Map(), activities: new Map(), roles: new Map(), days: new Map() }
+  const cache = simulationCache()
   if (now) cache.branchStats={attempts:0,hits:0,savedMinutes:0,copies:0,copyMs:0,now}
   if (shareMorning) cache.prefixes=new Map()
   if (compact) {
@@ -1379,20 +1389,28 @@ export function simulateScore(request: ScoreRequest, policy: ScorePolicy, seed: 
       if (!(step > 0)) return
       for (let t = from; t < until; t += step) if (t > start && t < end) times.add(t)
     }
-    addSeries(start + o.collectMinutes, o.collectMinutes)
     const day = Math.floor((start - 240) / 1440) * 1440
-    for (const minute of [240, scoreSimulation_simulateScore_runtimeParameters.p006, ...mealMinutes]) {
-      addSeries(day + minute, 1440)
+    addSeries(day + scoreSimulation_simulateScore_runtimeParameters.p006, DAY_MINUTES)
+    if (supply) {
+      // Supply is collected at each help. Only the first-day snapshot,
+      // activity resets and sleep transitions interrupt that event stream.
+      times.add(Math.min(start + DAY_MINUTES, end))
+    } else {
+      addSeries(start + o.collectMinutes, o.collectMinutes)
+      addSeries(day + 240, DAY_MINUTES)
+      for (const minute of mealMinutes) {
+        addSeries(day + minute, DAY_MINUTES)
+        // The target recipe advances one minute after each scheduled meal.
+        addSeries(day + minute + 1, DAY_MINUTES)
+      }
     }
-    // The target recipe advances one minute after each scheduled meal.
-    for (const minute of mealMinutes) addSeries(day + minute + 1, 1440)
     for (const session of sessions) {
       for (const t of [session.start, session.end, session.settle]) if (t > start && t < end) times.add(t)
-      if (session.collect) addSeries(session.start, o.sleeps[session.slot]!.collectMinutes, session.end)
+      if (!supply && session.collect) addSeries(session.start, o.sleeps[session.slot]!.collectMinutes, session.end)
     }
     return [...times].sort((a, b) => a - b)
   }
-  const schedule = supply ? [] : cache?.schedule ?? scheduledMinutes()
+  const schedule = cache?.schedule ?? scheduledMinutes()
   if (cache) cache.schedule = schedule
   let cursor = 0
   // In between scheduled boundaries the only effects are natural helps
@@ -1406,11 +1424,16 @@ export function simulateScore(request: ScoreRequest, policy: ScorePolicy, seed: 
     }
   }
   function nextMinute(t: number) {
-    if (supply || !active.length) return t + 1
+    if (!active.length || (supply && (supply.finished || t >= end || policy.rotation || policy.mealRecipeIds))) return t + 1
     while (schedule[cursor]! <= t) cursor++
     const boundary=schedule[cursor]!
     let earliest=boundary
     for (const m of active) if(m.next<earliest)earliest=m.next
+    if (supply) {
+      // Supply reserves a healer slot and skips energy decay. Collect each
+      // help in the main loop before advancing the rest of the roster.
+      return Math.max(t + 1, Math.ceil(earliest))
+    }
     while (earliest<=boundary-1) {
       const minute=Math.ceil(earliest)
       earliest=boundary

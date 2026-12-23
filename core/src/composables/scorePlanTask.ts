@@ -6,6 +6,8 @@ import { clearKey, loadJson, saveJson } from '../storage'
 import { SCORE_RULE_VERSION, type ScoreCheckpoint } from '../calc/scorePlan'
 import { scoreFingerprint, scoreSearchProgress } from '../calc/scoreSearch'
 import type { ScoreMessage, ScoreRequest, ScoreResult } from '../calc/scorePlan'
+import type { MealPlanMessage, MealPlanRequest, MealPlanResult } from '../calc/mealPlan'
+import { resourceRevision } from '../resources/runtime'
 const composables_scorePlanTask_config_clientDefaults = clientDefaults.modules.composables_scorePlanTask
 
 export interface PlanningWorker<Request, Message> {
@@ -15,6 +17,7 @@ export interface PlanningWorker<Request, Message> {
   terminate(): void
 }
 export type ScoreWorker = PlanningWorker<ScoreRequest, ScoreMessage>
+type MealWorker = PlanningWorker<MealPlanRequest, MealPlanMessage>
 type PlanningMessage<Result> = { type: 'progress'; completed: number; total: number }
   | { type: 'result'; result: Result } | { type: 'error'; message: string } | { type: 'checkpoint' }
 
@@ -119,6 +122,32 @@ export function createScorePlanTask(createWorker: (notice: (message: string) => 
   return { ...task, result, calculate, cancel, pause, resume, restore, canResume }
 }
 
+// Selecting team members does not invalidate the Box recommendation. Keep
+// one completed result per scope, in memory only, keyed by the worker input.
+const lastMeals: Partial<Record<MealPlanRequest['scope'], { fingerprint: string, result: MealPlanResult }>> = {}
+const mealFingerprint = (request: MealPlanRequest) => JSON.stringify([resourceRevision(), request])
+
+export function createMealPlanTask(createWorker: (notice: (message: string) => void) => MealWorker | Promise<MealWorker>,
+  currentInput: () => MealPlanRequest) {
+  const task = createPlanningTask<MealPlanRequest, MealPlanResult, MealPlanMessage>(createWorker, currentInput, mealFingerprint,
+    message => {
+      if (message.type === 'result') {
+        lastMeals[message.result.scope] = { fingerprint: task.startedWith(), result: message.result }
+      }
+    })
+  function restore() {
+    const cached = lastMeals[currentInput().scope]
+    if (!cached || !task.restoreResult(cached)) return false
+    task.error.value = ''
+    task.notice.value = ''
+    return true
+  }
+  async function calculate() {
+    if (!task.busy.value && !restore()) await task.calculate()
+  }
+  return { ...task, restore, calculate }
+}
+
 export function createPlanningTask<Request, Result, Message extends PlanningMessage<Result>>(
   createWorker: (notice: (message: string) => void) => PlanningWorker<Request, Message> | Promise<PlanningWorker<Request, Message>>,
   currentInput: () => Request, fingerprint: (request: Request) => string = JSON.stringify,
@@ -129,9 +158,10 @@ export function createPlanningTask<Request, Result, Message extends PlanningMess
   let worker: PlanningWorker<Request, Message> | null = null, generation = composables_scorePlanTask_config_clientDefaults["generation"], lastFingerprint = composables_scorePlanTask_config_clientDefaults["lastFingerprint"]
   const dirty = computed(() => Boolean(result.value && lastFingerprint !== fingerprint(currentInput())))
   function restoreResult(cached: { fingerprint: string, result: Result }) {
-    if (busy.value || result.value || cached.fingerprint !== fingerprint(currentInput())) return
+    if (busy.value || cached.fingerprint !== fingerprint(currentInput())) return false
     lastFingerprint = cached.fingerprint
     result.value = cached.result
+    return true
   }
   function stop() {
     generation++

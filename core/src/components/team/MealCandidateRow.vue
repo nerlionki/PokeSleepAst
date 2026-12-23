@@ -4,14 +4,14 @@ import { boxLabel } from '../../calc/boxFilter'
 import { ingredientImageId, ingredientLabel } from '../../calc/catalogIds'
 import { pokeById } from '../../calc/data'
 import { INGREDIENT_GATES, slotDrop } from '../../calc/ingredients'
-import type { MealCandidate } from '../../calc/mealPlan'
+import { isMealHealer, type MealCandidate } from '../../calc/mealPlan'
 import { resolveMemberSkill } from '../../calc/mew'
 import type { BoxPokemon } from '../../types'
 import { formatSleepLength, gameText, t } from '../../ui/i18n'
 import IngredientIcon from '../shared/IngredientIcon.vue'
 import PokeSprite from '../shared/PokeSprite.vue'
 
-const props = defineProps<{ pokemon: BoxPokemon; estimate: MealCandidate }>()
+const props = defineProps<{ pokemon: BoxPokemon; estimate?: MealCandidate }>()
 const emit = defineEmits<{ add: [] }>()
 const species = computed(() => pokeById(props.pokemon.pokeId))
 const skill = computed(() => species.value ? resolveMemberSkill(species.value, props.pokemon).name : '')
@@ -21,10 +21,14 @@ const slots = computed(() => INGREDIENT_GATES.map((level, index) => {
     food: choice == null ? null : slotDrop(species.value?.ingredients ?? [], index, choice) }
 }))
 const combo = computed(() => slots.value.map(slot => slot.food?.letter ?? '—').join(''))
-const foods = computed(() => Object.entries(props.estimate.coverage).map(([key, value]) => ({
-  key, name: ingredientLabel(key), image: ingredientImageId(key), percent: (value * 100).toFixed(1),
-  minutes: props.estimate.ingredientTimes[key],
-})))
+const foods = computed(() => {
+  const { estimate } = props
+  if (!estimate) return []
+  return Object.entries(estimate.coverage).map(([key, value]) => ({
+    key, name: ingredientLabel(key), image: ingredientImageId(key), percent: (value * 100).toFixed(1),
+    minutes: estimate.ingredientTimes[key],
+  }))
+})
 const duration = (time: number | null | undefined) => time == null ? t('7 天内多数未达标') : formatSleepLength(time)
 </script>
 
@@ -34,7 +38,7 @@ const duration = (time: number | null | undefined) => time == null ? t('7 天内
       <PokeSprite :id="pokemon.pokeId" :name="boxLabel(pokemon)" :shiny="pokemon.shiny" />
       <div class="meal-identity">
         <strong>{{ gameText(boxLabel(pokemon)) }}</strong>
-        <span class="muted">Lv.{{ pokemon.level }} · {{ combo }}</span>
+        <span class="muted">Lv.{{ pokemon.level }} · {{ combo }}<template v-if="isMealHealer(pokemon)"> · {{ t('回复活力') }}</template></span>
       </div>
       <button type="button" class="btn ghost" @click="emit('add')">
         {{ t('加入队伍') }}
@@ -52,8 +56,8 @@ const duration = (time: number | null | undefined) => time == null ? t('7 天内
       <span class="muted">{{ food.percent }}%</span>
       <strong>{{ duration(food.minutes) }}</strong>
     </div>
-    <p v-if="foods.length > 1" class="muted">{{ t('所供食材全部达标 · {time}', { time: duration(estimate.minutes) }) }}</p>
-    <p class="muted">{{ t('所供食材 24 小时达标率 · {percent}%', { percent: (estimate.dayChance * 100).toFixed(1) }) }}</p>
+    <p v-if="estimate && foods.length > 1" class="muted">{{ t('所供食材全部达标 · {time}', { time: duration(estimate.minutes) }) }}</p>
+    <p v-if="estimate" class="muted">{{ t('所供食材 24 小时达标率 · {percent}%', { percent: (estimate.dayChance * 100).toFixed(1) }) }}</p>
   </div>
 </template>
 

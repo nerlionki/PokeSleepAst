@@ -1,24 +1,27 @@
 import { recipeById } from './catalogIds'
 import { pokeById } from './data'
+import { createTeamSelector, foodTeamCandidate, type TeamCandidate } from './ingredientTeam'
 import { DAY_MINUTES, MEAL_PLAN_DAYS, MEAL_TARGET, type MealSupplyResult } from './mealSupply'
 import { resolveMemberSkill } from './mew'
 import { defaultScoreOptions, scoreCandidates, validateScoreOptions, type ScorePolicy, type ScoreRequest } from './scorePlan'
-import { scoreCandidateProduction } from './scoreSearch'
-import { simulateScore } from './scoreSimulation'
+import { memberProduction } from './scoreSearch'
+import { createMealSimulator } from './scoreSimulation'
 import { scoreSkillRoles } from './scoreSkills'
 import { teamRestrictionError } from './teamRestrictions'
 import type { BoxPokemon, Settings } from '../types'
 
 const INDIVIDUAL_TRIALS = 24
 const TEAM_TRIALS = 128
-const STEPS_PER_UPDATE = 4
+const PROGRESS_SLICE_MS = 12
 
 export const MEAL_PLAN_NO_CANDIDATES = 'Box 中没有可参与规划的个体，请先添加并确认生产资料'
 export const MEAL_TEAM_LIMIT = 4
 
 export interface MealPlanRequest {
   mode: 'meal'
-  scope: 'individuals' | 'team'
+  // foodTeam selects from the full Box with team as fixed members. The
+  // existing team scope always simulates exactly the members supplied.
+  scope: 'individuals' | 'team' | 'foodTeam'
   recipeId: number
   settings: Settings
   box: BoxPokemon[]
@@ -46,7 +49,9 @@ export interface MealTeamEstimate {
   sold: number
 }
 
-export type MealPlanResult = { scope: 'individuals'; candidates: MealCandidate[] } | { scope: 'team'; estimate: MealTeamEstimate }
+export type MealPlanResult = { scope: 'individuals'; candidates: MealCandidate[] }
+  | { scope: 'team'; estimate: MealTeamEstimate }
+  | { scope: 'foodTeam'; team: string[] }
 export interface MealProgress { completed: number; total: number }
 export type MealPlanMessage =
   | { type: 'progress'; completed: number; total: number }
@@ -82,32 +87,39 @@ export function* mealPlanSteps(input: MealPlanRequest): Generator<MealProgress, 
   if (error) throw new Error(error)
   const list = scoreCandidates(input.box).candidates
   if (!list.length) throw new Error(MEAL_PLAN_NO_CANDIDATES)
-  const byUid = new Map(list.map(pokemon => [pokemon.uid, pokemon]))
   const request: ScoreRequest = { settings: input.settings, options, box: [] }
-  function runTrial(team: BoxPokemon[], policy: ScorePolicy, index: number, individualKeys?: string[]) {
-    return simulateScore({ ...request, box: team }, policy, options.seed + index, 1, false, undefined,
-      { ingredients: recipe!.ingredients, autoSpace: input.autoSpace, individualKeys }).mealSupply!
+  const total = input.scope === 'individuals' ? list.length * INDIVIDUAL_TRIALS
+    : input.scope === 'foodTeam' ? list.length : TEAM_TRIALS
+  let completed = 0, reported = 0, deadline = 0
+  // A yield schedules a worker tick or a native bridge round trip. Batch
+  // short trials, but check the time after every seed on slower devices.
+  function reportDue(count = 1) {
+    completed += count
+    const now = Date.now()
+    if (completed < total && completed - reported < 64 && now < deadline) return false
+    reported = completed
+    deadline = now + PROGRESS_SLICE_MS
+    return true
   }
+  const simulator = (team: BoxPokemon[], individualKeys?: string[]) => createMealSimulator(
+    { ...request, box: team }, fixedPolicy(team), { ingredients: recipe.ingredients, autoSpace: input.autoSpace, individualKeys })
 
   if (input.scope === 'individuals') {
     const candidates: MealCandidate[] = []
-    const total = list.length * INDIVIDUAL_TRIALS
-    let completed = 0
+    const production = memberProduction(request)
     for (const pokemon of list) {
-      const estimated = scoreCandidateProduction(request, pokemon)
+      const estimated = production(pokemon)
       const suitable = recipe.ingredients.filter(({ id }) => (estimated.ingredients[id] ?? 0) > 0)
       if (!suitable.length) {
-        completed += INDIVIDUAL_TRIALS
-        yield { completed, total }
+        if (reportDue(INDIVIDUAL_TRIALS)) yield { completed, total }
         continue
       }
-      const team = [pokemon]
-      const policy = fixedPolicy(team)
       const keys = suitable.map(({ id }) => String(id))
+      const runTrial = simulator([pokemon], keys)
       const trials: MealSupplyResult[] = []
       for (let i = 0; i < INDIVIDUAL_TRIALS; i++) {
-        trials.push(runTrial(team, policy, i, keys))
-        if (++completed % STEPS_PER_UPDATE === 0) yield { completed, total }
+        trials.push(runTrial(options.seed + i))
+        if (reportDue()) yield { completed, total }
       }
       const times = trials.map(trial => trial.completion)
       candidates.push({ uid: pokemon.uid, minutes: median(times), dayChance: dayChance(times),
@@ -122,20 +134,36 @@ export function* mealPlanSteps(input: MealPlanRequest): Generator<MealProgress, 
     return { scope: 'individuals', candidates }
   }
 
+  const byUid = new Map(list.map(pokemon => [pokemon.uid, pokemon]))
   const team = input.team.flatMap(uid => {
     const member = byUid.get(uid)
     return member ? [member] : []
   })
-  if (!team.length || team.length > MEAL_TEAM_LIMIT || new Set(input.team).size !== team.length || team.length !== input.team.length) {
-    throw new Error('请选择 1–4 只可上场且不重复的宝可梦')
+  // The manual supply simulator reserves a healer slot. The score planner's
+  // foodTeam selector fills a full roster, including its own healer.
+  const selecting = input.scope === 'foodTeam'
+  if ((!selecting && !team.length) || team.length > (selecting ? 5 : MEAL_TEAM_LIMIT)
+    || new Set(input.team).size !== team.length || team.length !== input.team.length) {
+    throw new Error(selecting ? '请选择 1–5 只可上场且不重复的宝可梦' : '请选择 1–4 只可上场且不重复的宝可梦')
   }
   const restricted = teamRestrictionError(team)
   if (restricted) throw new Error(restricted)
-  const policy = fixedPolicy(team)
+  if (input.scope === 'foodTeam') {
+    const production = memberProduction(request)
+    const pool: TeamCandidate[] = []
+    for (const member of list) {
+      pool.push(foodTeamCandidate(member, production(member)).candidate)
+      if (reportDue()) yield { completed, total }
+    }
+    const fixed = input.team.map(uid => pool.find(row => row.uid === uid)!)
+    const select = createTeamSelector(fixed, input.bag, MEAL_TARGET)
+    return { scope: 'foodTeam', team: select(pool, 'include', recipe) }
+  }
+  const runTrial = simulator(team)
   const trials: MealSupplyResult[] = []
   for (let index = 0; index < TEAM_TRIALS; index++) {
-    trials.push(runTrial(team, policy, index))
-    if ((index + 1) % STEPS_PER_UPDATE === 0) yield { completed: index + 1, total: TEAM_TRIALS }
+    trials.push(runTrial(options.seed + index))
+    if (reportDue()) yield { completed, total }
   }
   const successful = trials.filter(trial => trial.completion != null)
   const contributions: Record<string, number> = {}
