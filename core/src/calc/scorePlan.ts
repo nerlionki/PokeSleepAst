@@ -22,7 +22,7 @@ const scorePlan_scoreTime_runtimeParameters = runtimeParameters.modules.scorePla
 
 
 // Checkpoint layout includes the ID-based policy and inventories.
-export const SCORE_RULE_VERSION = 26
+export const SCORE_RULE_VERSION = 27
 export interface ScoreSleep {
   start: string
   end: string
@@ -263,6 +263,7 @@ export interface ScoreCheckpoint {
   reliefRefined?: number
   menuSource?: number
   menuReviewed?: boolean
+  nightReviewed?: boolean
   reliefScreening?: number
   version: number
   fingerprint: string

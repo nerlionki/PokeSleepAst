@@ -28,7 +28,7 @@ const candidateProductionRevision = 3
 
 
 export function scoreFingerprint(request: ScoreRequest, lookaheadNodes = defaultLookaheadNodes): string {
-  return sha256(utf8(JSON.stringify({ timezoneOffsetMinutes: request.options.carryMeals ? request.timezoneOffsetMinutes ?? new Date().getTimezoneOffset() : undefined, version: SCORE_RULE_VERSION, searchRevision:9, candidateProductionRevision, resource: resourceRevision(), activityRuleVersion: 3, lookaheadNodes,
+  return sha256(utf8(JSON.stringify({ timezoneOffsetMinutes: request.options.carryMeals ? request.timezoneOffsetMinutes ?? new Date().getTimezoneOffset() : undefined, version: SCORE_RULE_VERSION, searchRevision:10, candidateProductionRevision, resource: resourceRevision(), activityRuleVersion: 3, lookaheadNodes,
     settings: snapshotActivity(request.settings, 'week'), box: request.box, allGoals: request.allGoals, options: request.allGoals ? { ...request.options,goal: undefined } : request.options, baseline: request.baseline })))
 }
 /** Rank candidates using the actual planning interval, including midweek event phases. */
@@ -136,8 +136,9 @@ function initialLimit(precision: ScoreRequest['options']['precision']) {
 
 export function scoreSearchLimit(precision: ScoreRequest['options']['precision'], options: Pick<ScoreRequest['options'], 'goal' | 'maxSwaps'> = {}, allGoals = false) {
   const replacements=precision==='high'?4:2
-  if (allGoals) return initialLimit(precision) + sharedParents(precision)*(firstVariants+sharedVariants+replacements)
-  return initialLimit(precision) + parentCount(precision) * (firstVariants + secondLimit(options)+replacements)
+  // The fixed menu and overnight reviews are outside the screening pool.
+  if (allGoals) return initialLimit(precision) + sharedParents(precision)*(firstVariants+sharedVariants+replacements) + 2
+  return initialLimit(precision) + parentCount(precision) * (firstVariants + secondLimit(options)+replacements) + Number(options.goal==='easy')
 }
 
 // Keep parents in the race. After the larger sample, also try a pair of
@@ -589,8 +590,27 @@ function multiScreen(rows: ScoreTrial[], pool: ScorePolicy[], limit: number, quo
   return [...selected]
 }
 
-export function rankedSolutions(solutions: ScoreSolution[], goal: ScoreRequest['options']['goal']) {
+type RankedPlan = Pick<ScoreSolution,'policy'|'mean'|'p10'|'averageSwaps'>
+export function rankedSolutions<T extends RankedPlan>(solutions: T[], goal: ScoreRequest['options']['goal']) {
   return rankPlans(solutions, goal, s => ({ mean:s.mean,p10:s.p10!,swaps:s.averageSwaps! }))
+}
+
+// Keep the mean leader's daytime and meal decisions. Test whether its
+// primary team can cover sleep too, without imposing a new switch limit.
+export function overnightCandidate(solutions:RankedPlan[], request:ScoreRequest, profiles:ReadonlyMap<string,Pick<FastProfile,'healer'>>) {
+  if(!request.allGoals && request.options.goal!=='easy')return
+  if(!rankedSolutions(solutions,'easy')[0]?.averageSwaps)return
+  const source=rankedSolutions(solutions,'maximum')[0]!.policy
+  if(source.rotation)return // Timed rotations override the sleep roster.
+  const main=source.day[0]!
+  const active=source.sleep.slice(0,request.options.splitSleep?2:1)
+  if(!active.some((team,i)=>source.sleepAfterCollect?.[i] || team.length!==main.length ||
+    team.some((uid,j)=>uid!==main[j])))return
+  const healer=main.some(uid=>profiles.get(uid)?.healer)
+  const policy:ScorePolicy={...source,sleep:source.sleep.map(()=>main),
+    sleepWithHealer:source.sleep.map(()=>healer),sleepAfterCollect:undefined}
+  const key=actionKey(policy,request)
+  if(!solutions.some(s=>actionKey(s.policy,request)===key))return policy
 }
 
 // Keep enough initial finalists on the primary engine to overlap helper
@@ -797,11 +817,15 @@ export function* scoreSearchSteps(request: ScoreRequest, measuredLookahead = def
       (reserved && saved?.phase !== 'refine' && saved?.phase !== 'review')) throw new Error('规划参数或规则已变化，请重新规划')
   let refine = baseRefine + reserved
   const menuCount=Number(saved?.menuReviewed===true)
-  let finalists = baseFinalists + Math.min(1,reserved) + menuCount
+  const nightCount=Number(saved?.nightReviewed===true)
+  const screenedFinalists=baseFinalists+Math.min(1,reserved)
+  let finalists = screenedFinalists + menuCount + nightCount
   if (saved && ((saved.menuSource!=null && (!Number.isInteger(saved.menuSource) ||
       !policies[saved.menuSource]?.relief || !shared || !['refine','review'].includes(saved.phase))) ||
       (saved.menuReviewed!=null && (!menuCount || saved.phase!=='review' || saved.index<finalists ||
-        saved.menuSource==null || saved.solutions?.[finalists-1]?.policy?.switchCap!==0)))) {
+        saved.menuSource==null || saved.solutions?.[screenedFinalists]?.policy?.switchCap!==0)) ||
+      (saved.nightReviewed!=null && (!nightCount || saved.phase!=='review' || saved.index<finalists ||
+        (saved.menuSource!=null && !menuCount))))) {
     throw new Error('规划参数或规则已变化，请重新规划')
   }
   const reviewIterations = reviewCount(request.options.precision)
@@ -812,7 +836,7 @@ export function* scoreSearchSteps(request: ScoreRequest, measuredLookahead = def
     search: { size: initialCount, samples: counts.search },
     shortlist: { size: shortlist + policyCount - initialCount, samples: counts.shortlist },
     refine: { size: refine, samples: counts.refine },
-    review: { size: finalists-menuCount, samples: reviewIterations },
+    review: { size: screenedFinalists, samples: reviewIterations },
   }
   // One progress unit per scheduled sample. Optional paired no-decay runs
   // are reported in simulations but don't change the progress denominator.
@@ -874,6 +898,12 @@ export function* scoreSearchSteps(request: ScoreRequest, measuredLookahead = def
         row.some(x => x !== null && !Number.isFinite(x))))) ||
     !Array.isArray(saved.solutions) || saved.solutions.length !== (saved.phase === 'review' ? Math.min(saved.index,finalists) : 0))) {
     throw new Error('规划参数或规则已变化，请重新规划')
+  }
+  if(saved && nightCount){
+    const expected=overnightCandidate(saved.solutions.slice(0,-1),request,profiles)
+    const last=saved.solutions.at(-1)!
+    if(!expected || last.simulations!==reviewIterations || actionKey(expected,request)!==actionKey(last.policy,request))
+      throw new Error('规划参数或规则已变化，请重新规划')
   }
   const newTrial = (id: number): ScoreTrial => ({ id, sum: 0, count: 0, swaps: 0, totals: [] })
   const state: ScoreCheckpoint = saved ? { ...saved, trials: [...saved.trials], solutions: [...saved.solutions] } : {
@@ -1007,10 +1037,27 @@ export function* scoreSearchSteps(request: ScoreRequest, measuredLookahead = def
     }
     return [...chosen]
   }
+  // Optional reviews have no screening trial. Account for their samples and
+  // rollback data just once, including when resuming between the two reviews.
+  function appendReview(policy:ScorePolicy) {
+    const {reuse,decay,solution,totals}=reviewOne(request,run,policy)
+    state.reviewTotals=[...state.reviewTotals!,totals]
+    state.decayReuse=[...state.decayReuse!,decay]
+    state.reviewReuse=[...state.reviewReuse!,reuse]
+    solutions.push(solution)
+    const {trace:_,...summary}=solution
+    state.solutions.push(summary)
+    finalists++
+    reviewWork++
+    state.index++
+    state.completed+=reviewIterations
+    state.total+=reviewIterations
+    state.simulations+=reviewIterations
+  }
   while (state.index < reviewWork) {
     const began = Date.now()
     const control = state.index - finalists
-    if(control===0 && !state.menuReviewed){
+    if(control===0 && !state.menuReviewed && !state.nightReviewed){
       const totals=state.reviewTotals!
       const spent=totals.reduce((n,row)=>n+row.length-reviewIterations,0)
       // Price optional controls using the observed per-seed reuse flags.
@@ -1058,20 +1105,18 @@ export function* scoreSearchSteps(request: ScoreRequest, measuredLookahead = def
       if (state.menuSource!=null && rankedSolutions(solutions,'easy')[0]!.averageSwaps!>0) {
         const source=policies[state.menuSource]!
         const fixed:ScorePolicy={...source,day:[source.day[0]!],relief:undefined,switchCap:0}
-        const {reuse,decay,solution,totals:values}=reviewOne(request,run,fixed)
-        state.reviewTotals=[...totals,values]
-        state.decayReuse=[...state.decayReuse!,decay]
-        state.reviewReuse=[...state.reviewReuse!,reuse]
-        solutions.push(solution)
-        const {trace:_,...summary}=solution
-        state.solutions.push(summary)
+        appendReview(fixed)
         state.menuReviewed=true
-        finalists++
-        reviewWork++
-        state.index++
-        state.completed+=reviewIterations
-        state.total+=reviewIterations
-        state.simulations+=reviewIterations
+        state.elapsedMs+=Date.now()-began
+        yield snapshot()
+        continue
+      }
+    }
+    if(control===0 && !state.nightReviewed){
+      const night=overnightCandidate(solutions,request,profiles)
+      if(night){
+        appendReview(night)
+        state.nightReviewed=true
         state.elapsedMs+=Date.now()-began
         yield snapshot()
         continue
@@ -1139,6 +1184,7 @@ export function* scoreSearchSteps(request: ScoreRequest, measuredLookahead = def
     }, reviewIterations, 1, true)
   } : undefined
   return { version: SCORE_RULE_VERSION, options: request.options, solutions: ordered, baseline, excluded,
-    compared: state.policyCount, simulations: state.simulations + (baseline ? reviewIterations : 0), elapsedMs: state.elapsedMs + Date.now() - baselineStart,
+    compared: state.policyCount + Number(!!state.menuReviewed) + Number(!!state.nightReviewed),
+    simulations: state.simulations + (baseline ? reviewIterations : 0), elapsedMs: state.elapsedMs + Date.now() - baselineStart,
     warnings: [...SCORE_ASSUMPTIONS, '技能衰退为模拟假设', ...new Set(solutions.flatMap(s => s.trace.warnings))] }
 }

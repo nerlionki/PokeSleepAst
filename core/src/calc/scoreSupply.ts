@@ -319,9 +319,14 @@ function mergeMenuRows(rows:Outcome[], local:Outcome[], touched:string[], pendin
       return masks
     }
   })
-  const digits=projections.map((project,i)=>{
+  const constant:number[]=[]
+  const digits=projections.flatMap((project,i)=>{
+    if(!touched.includes(pending[i]!)){
+      constant.push(i)
+      return []
+    }
     const cache=new Map<number,Float64Array>()
-    return (food:Food)=>{
+    return [(food:Food)=>{
       const n=food[pending[i]!]??0
       let values=cache.get(n)
       if(!values){
@@ -335,38 +340,73 @@ function mergeMenuRows(rows:Outcome[], local:Outcome[], touched:string[], pendin
         cache.set(n,values)
       }
       return values
-    }
+    }]
   })
   const merged=new Map<number,Outcome>()
-  const direct=range<=131072 ? new Array<Outcome|undefined>(range) : undefined
+  // Probabilities are nonnegative, so -1 also distinguishes an unseen
+  // bucket from a real first witness with zero probability.
+  const sums=range<=131072 ? new Float64Array(range).fill(-1) : undefined
+  const weights=Float64Array.from(local,b=>b.p)
   const keys=new Float64Array(local.length), bits=new Uint32Array(local.length)
+  const remember=(a:Outcome,j:number,key:number,p:number)=>{
+    const food={...a.food}, extra=local[j]!.food
+    for(const id in extra)add(food,id,extra[id]!)
+    merged.set(key,{food,p})
+  }
+  // A helper dropping three ingredients often closes two requirements
+  // and leaves one shared count. Fuse those columns in a single pass.
+  const fused=variable.length<=2 && digits.length<=1
+  const empty:Food={}
   for(const a of rows){
     let failed=0
     for(const [id,checks] of fixed)for(const check of checks)if((a.food[id]??0)<check.n)failed|=check.bit
+    let offset=0
+    for(const i of constant){
+      const value=projections[i]!(a.food,empty)
+      if(!Number.isSafeInteger(value)||value<0)return
+      offset+=value*strides[i]!
+    }
+    const probability=a.p
+    if(sums && fused){
+      const left=variable[0]?.(a.food)??bits, right=variable[1]?.(a.food)??bits
+      const digit=digits.length ? digits[0]!(a.food) : keys
+      if(!digit)return
+      for(let j=0;j<weights.length;j++){
+        // Only the dense path has a key space bounded by 131072.
+        const key=(offset+digit[j]!+(failed|left[j]!|right[j]!))|0
+        const p=probability*weights[j]!, prior=sums[key]!
+        if(prior===-1){
+          sums[key]=p
+          remember(a,j,key,p)
+        }else sums[key]=prior+p
+      }
+      continue
+    }
     bits.fill(failed)
     for(const mask of variable){
       const values=mask(a.food)
       for(let j=0;j<bits.length;j++)bits[j]!|=values[j]!
     }
-    keys.fill(0)
+    keys.fill(offset)
     for(const digit of digits){
       const values=digit(a.food)
       if(!values)return
       for(let j=0;j<keys.length;j++)keys[j]!+=values[j]!
     }
-    for(let j=0;j<local.length;j++){
-      const b=local[j]!, key=keys[j]!+bits[j]!
-      const prev=direct ? direct[key] : merged.get(key)
-      if(prev)prev.p+=a.p*b.p
-      else {
-        const food={...a.food}
-        for(const id in b.food)add(food,id,b.food[id]!)
-        const row={food,p:a.p*b.p}
-        if(direct)direct[key]=row
-        merged.set(key,row)
+    for(let j=0;j<weights.length;j++){
+      const key=keys[j]!+bits[j]!, p=probability*weights[j]!
+      if(sums){
+        const prior=sums[key]!
+        if(prior!==-1){sums[key]=prior+p;continue}
+        sums[key]=p
+      }else{
+        const prior=merged.get(key)
+        if(prior){prior.p+=p;continue}
       }
+      remember(a,j,key,p)
     }
   }
+  if(sums)for(const [key,row] of merged)row.p=sums[key]!
   return [...merged.values()]
 }
 
