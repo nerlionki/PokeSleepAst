@@ -21,8 +21,8 @@ const scorePlan_config_ruleCatalogs = ruleCatalogs.modules.scorePlan
 const scorePlan_scoreTime_runtimeParameters = runtimeParameters.modules.scorePlan.scoreTime.values
 
 
-// Checkpoint layout includes the ID-based policy and inventories.
-export const SCORE_RULE_VERSION = 28
+// Changing the preferred pool can assign different rosters to saved trial IDs.
+export const SCORE_RULE_VERSION = 32
 export interface ScoreSleep {
   start: string
   end: string
@@ -248,6 +248,7 @@ export interface ScoreTrace {
   decayApplied?: boolean
 }
 export interface ScoreSolution {
+  variance: number
   p10?: number
   averageSwaps?: number
   policy: ScorePolicy, mean: number, min: number, max: number, deviation: number, berry: number, zone: number, skill: number, cooking: number

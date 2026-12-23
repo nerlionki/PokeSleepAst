@@ -88,7 +88,8 @@ const recommendations = computed(() => {
   if (!solutions?.length) return []
   return goalOptions.map(({ id, label }) => {
     const best = rankedSolutions(solutions, id)[0]!
-    return { id, label, mean: best.mean, p10: best.p10 ?? best.min, swaps: (best.averageSwaps ?? 0).toFixed(1) }
+    return { id, label, mean: best.mean, variance: best.variance, p10: best.p10 ?? best.min,
+      swaps: (best.averageSwaps ?? 0).toFixed(1) }
   })
 })
 function showRecommendation(id: ScoreGoal) {
@@ -141,7 +142,7 @@ const memberKinds = ['fixed', 'excluded'] as const
 const detailsOpen = ref(false)
 const goalHints = {
   maximum: '优先选择平均新增能量最高的方案。',
-  stable: '按新增能量的第10百分位排名，优先考虑低分表现。',
+  stable: '从平均总能量严格高于轻松冲分的方案中，选择新增能量方差最小的方案。轻松冲分均分最高时（含并列），直接沿用该方案。',
   easy: '在平均新增能量达到最佳方案95%的入围方案中，优先选择平均换队最少的方案。',
 }
 watch(query, () => { page.value = 0 })
@@ -211,6 +212,12 @@ const displayTime = (minute: number) => scoreTime(minute, translateUi)
 const boundLabel = computed(() => { const b = scoreBounds(options.value); return `${displayTime(b.start)} — ${b.end === 10320 ? translateUi('下周一 03:59') : displayTime(b.end)}` })
 const name = (uid: string) => { const p = box.pokemon.find(p => p.uid === uid); return p ? boxLabel(p) : uid }
 const number = (value: number) => Math.round(value).toLocaleString('zh-CN')
+function varianceText(value: number) {
+  if (!Number.isFinite(value)) return '—'
+  if (value > 0 && value < 1) return String(Number(value.toPrecision(3)))
+  return value.toLocaleString('zh-CN', { maximumFractionDigits: 2 })
+}
+const varianceLabel = (value: number) => translateUi('方差 {value}', { value: varianceText(value) })
 const foods = (bag: Record<string, number>) => Object.entries(bag).filter(([, count]) => count > 0).map(([key, count]) => `${gameText(ingredientLabel(key))} ×${count}`).join('、') || translateUi('无')
 const actions = computed(() => solution.value?.trace.actions.filter(a => Math.floor((a.minute - 240) / 1440) === actionDay.value) ?? [])
 const daySegments = computed(() => solution.value?.trace.segments.filter(s => s.start < (actionDay.value + 1) * 1440 + 240 && s.end > actionDay.value * 1440 + 240) ?? [])
@@ -453,7 +460,7 @@ function carriedLabel(slot: number) {
               @click="showRecommendation(item.id)">
               <span class="score-goal-name">{{ translateUi(item.label) }}</span>
               <strong class="score-goal-mean">{{ number(item.mean) }}</strong>
-              <span class="score-goal-tail">P10 {{ number(item.p10) }}</span>
+              <span class="score-goal-tail">{{ item.id === 'stable' ? varianceLabel(item.variance) : 'P10 ' + number(item.p10) }}</span>
               <span class="score-goal-swaps">{{ translateUi('平均换队 {count} 次', { count: item.swaps }) }}</span>
             </button>
           </div>
@@ -497,7 +504,8 @@ function carriedLabel(slot: number) {
           <p v-if="!actions.length" class="muted">{{ translateUi("这一天没有安排操作。") }}</p>
         </article>
         <article class="card stack">
-          <p>{{ translateUi('新增能量第10百分位 {energy} · 平均换队 {count} 次', { energy: number(solution.p10 ?? solution.min), count: (solution.averageSwaps ?? 0).toFixed(1) }) }}</p>
+          <p v-if="goal === 'stable'">{{ translateUi('新增能量方差 {value} · 平均换队 {count} 次', { value: varianceText(solution.variance), count: (solution.averageSwaps ?? 0).toFixed(1) }) }}</p>
+          <p v-else>{{ translateUi('新增能量第10百分位 {energy} · 平均换队 {count} 次', { energy: number(solution.p10 ?? solution.min), count: (solution.averageSwaps ?? 0).toFixed(1) }) }}</p>
           <p>{{ translateUi("初始") }} {{ number(result.options.initialStrength) }} {{ translateUi("＋ 平均新增") }} {{ number(solution.mean) }}</p>
           <p class="muted">{{ solution.simulations }} {{ translateUi("次模拟的新增能量范围") }} {{ number(solution.min) }}–{{ number(solution.max) }}{{ translateUi("，标准差") }} {{ number(solution.deviation) }}{{ translateUi("。范围是本次样本的最小／最大值。") }}</p>
           <p v-if="result.baseline && (result.options.fixed?.length || result.options.excluded?.length)" class="muted">{{ translateUi('固定和排除仅影响推荐方案，对照队伍保持原有成员。') }}</p>
@@ -513,7 +521,7 @@ function carriedLabel(slot: number) {
             <p v-if="solution.withoutDecay" class="muted">{{ translateUi('无技能衰退对照') }} {{ translateUi('· 平均新增') }} {{ number(solution.withoutDecay.mean) }}</p>
             <p class="muted">{{ translateUi("比较") }} {{ result.compared }} {{ translateUi("个方案，共") }} {{ result.simulations }} {{ translateUi("次模拟，用时") }} {{ (result.elapsedMs / 1000).toFixed(1) }} {{ translateUi("秒。") }}</p>
           </template>
-          <div class="field"><label for="score-solution">{{ translateUi("比较其他方案") }}</label><select id="score-solution" v-model.number="selected"><option v-for="(s, i) in result.solutions" :key="i" :value="i">{{ translateUi("方案") }} {{ i + 1 }} {{ translateUi("· 平均新增") }} {{ number(s.mean) }}{{ result.options.goal === 'stable' ? ' · P10 ' + number(s.p10 ?? s.min) : result.options.goal === 'easy' ? ' · ' + translateUi('平均换队 {count} 次', {count: (s.averageSwaps ?? 0).toFixed(1)}) : '' }}</option></select></div>
+          <div class="field"><label for="score-solution">{{ translateUi("比较其他方案") }}</label><select id="score-solution" v-model.number="selected"><option v-for="(s, i) in result.solutions" :key="i" :value="i">{{ translateUi("方案") }} {{ i + 1 }} {{ translateUi("· 平均新增") }} {{ number(s.mean) }}{{ result.options.goal === 'stable' ? ' · ' + varianceLabel(s.variance) : result.options.goal === 'easy' ? ' · ' + translateUi('平均换队 {count} 次', {count: (s.averageSwaps ?? 0).toFixed(1)}) : '' }}</option></select></div>
         </article>
         <article class="card stack">
           <p>{{ translateUi("优先") }} {{ priorityRecipes.map(id => gameText(recipeById(id)?.name ?? '当前可用料理')).join(' / ') }}{{ translateUi("；预留") }} {{ solution.policy.reserveMeals }} {{ translateUi("餐食材，白天至少间隔") }} {{ solution.policy.rotateMinutes }} {{ translateUi("分钟考虑轮换。") }}</p>
