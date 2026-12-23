@@ -22,7 +22,7 @@ const scorePlan_scoreTime_runtimeParameters = runtimeParameters.modules.scorePla
 
 
 // Checkpoint layout includes the ID-based policy and inventories.
-export const SCORE_RULE_VERSION = 26
+export const SCORE_RULE_VERSION = 28
 export interface ScoreSleep {
   start: string
   end: string
@@ -263,6 +263,10 @@ export interface ScoreCheckpoint {
   reliefRefined?: number
   menuSource?: number
   menuReviewed?: boolean
+  easyReview?: { maximum: number, easy: number, count: number }
+  boundarySamples?: number
+  partial?: number
+  controlProgress?: { slot:number, cursor:number, energy:number, releases:number, sum:number }
   reliefScreening?: number
   version: number
   fingerprint: string
@@ -281,7 +285,7 @@ export interface ScoreCheckpoint {
   completed: number
   total: number
 }
-export type ScoreMessage = { type: 'progress', completed: number, total: number, checkpoint: ScoreCheckpoint }
+export type ScoreMessage = { type: 'progress', completed: number, total: number, checkpoint: ScoreCheckpoint, preview?: ScoreResult }
   | { type: 'result', result: ScoreResult } | { type: 'error', message: string }
 export function seededRandom(seed: number) {
   let state = seed >>> 0
