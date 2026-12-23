@@ -266,6 +266,7 @@ export interface ScoreCheckpoint {
   easyReview?: { maximum: number, easy: number, count: number }
   boundarySamples?: number
   partial?: number
+  controlProgress?: { slot:number, cursor:number, energy:number, releases:number, sum:number }
   reliefScreening?: number
   version: number
   fingerprint: string
