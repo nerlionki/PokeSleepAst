@@ -145,6 +145,72 @@ export class SupplyProjectionCache {
   }
 }
 
+type SupplyGroup = {ids:string[], factors:Outcome[][], peak:Food, local?:Outcome[]}
+
+// Independent collection groups may be folded in any order. Closing a shared
+// ingredient early replaces its exact count by a few threshold intervals.
+// Reordering changes floating-point summation and can pick another witness,
+// so leave small products and marginal estimated savings alone.
+function supplyOrder(groups:SupplyGroup[], thresholds:Map<string,number[]>, project:(group:SupplyGroup)=>Outcome[]) {
+  const n=groups.length, large=5_000_000
+  if(n<3 || n>8)return groups
+  let product=1
+  for(const group of groups)for(const factor of group.factors)product*=factor.length
+  if(product<large)return groups
+  const dimensions=[]
+  for(const [id,cuts] of thresholds){
+    if(!cuts.every(Number.isSafeInteger))return groups
+    let mask=0
+    for(let i=0;i<n;i++)if(groups[i]!.ids.includes(id))mask|=1<<i
+    dimensions.push({mask,open:cuts[cuts.length-1]!+1,closed:cuts.length+1})
+  }
+  // Use actual projected support sizes. Preserve cache access and the order
+  // of factors within each group. Stop prefetching for very large supports.
+  const sizes:number[]=[]
+  let retained=0
+  product=1
+  for(const group of groups){
+    group.local=project(group)
+    const size=group.local.length
+    sizes.push(size)
+    product*=size
+    retained+=size
+    if(retained>16384)return groups
+  }
+  if(product<large)return groups
+  // A subset's output is bounded both by its cartesian product and by its
+  // remaining count/threshold dimensions. Neither bound prunes any rows.
+  const full=(1<<n)-1
+  const costs=new Float64Array(full+1).fill(Infinity), last=new Uint8Array(full+1)
+  costs[0]=0
+  let original=0
+  for(let subset=0;subset<full;subset++){
+    let support=1, capacity=1
+    for(let i=0;i<n;i++)if(subset & (1<<i))support*=sizes[i]!
+    for(const d of dimensions){
+      const seen=d.mask & subset
+      if(seen)capacity*=seen===d.mask ? d.closed : d.open
+    }
+    const width=Math.min(support,capacity)
+    for(let i=0;i<n;i++){
+      const next=subset | (1<<i)
+      if(next===subset)continue
+      const pairs=width*sizes[i]!
+      if(subset===(1<<i)-1)original+=pairs
+      const cost=costs[subset]!+pairs
+      if(cost<costs[next]!){costs[next]=cost;last[next]=i}
+    }
+  }
+  if(original<large || costs[full]!*2>=original)return groups
+  const order:SupplyGroup[]=[]
+  for(let subset=full;subset;){
+    const i=last[subset]!
+    order.push(groups[i]!)
+    subset^=1<<i
+  }
+  return order.reverse()
+}
+
 // Enumerate only reachable purchase totals. Project the product measure onto
 // their feasible/infeasible indicators. A row retains one witness inventory;
 // any witness for the same indicators gives identical rolling DP decisions.
@@ -186,7 +252,7 @@ export function menuSupply(steps:Menu,stock:Food,max:Food,factors:Outcome[][], o
   // Convolve one member's support before combining different supports.
   // Once an ingredient cannot change again, its effect on every plan is
   // captured by a bit in the feasibility mask.
-  const groups=new Map<string,{ids:string[],factors:Outcome[][],peak:Food}>()
+  const groups=new Map<string,SupplyGroup>()
   const remainingMax:Food={}
   for(const factor of factors){
     const peak:Food={}
@@ -207,18 +273,22 @@ export function menuSupply(steps:Menu,stock:Food,max:Food,factors:Outcome[][], o
   const thresholds=new Map<string,number[]>()
   for(const id of ids)thresholds.set(id,[...new Set(plans.map(x=>x[id]!).filter(Boolean))].sort((a,b)=>a-b))
   const sharedIds=new Set([...counts].filter(([,n])=>n>1).map(([id])=>id))
+  function project(group:SupplyGroup){
+    const cuts=new Map<string,number[]>()
+    for(const id of group.ids)cuts.set(id,thresholds.get(id)!)
+    return cache ? cache.project(group.factors,cuts,sharedIds) : projectFactors(group.factors,cuts,sharedIds)
+  }
   const done=new Set<string>()
   let rows:Outcome[]=[{food:{},p:1}]
-  for(const group of groups.values()){
-    const cuts=new Map<string,number[]>()
+  for(const group of supplyOrder([...groups.values()],thresholds,project)){
     for(const id of group.ids){
       const remaining=counts.get(id)!-1
       counts.set(id,remaining)
       add(remainingMax,id,-group.peak[id]!)
-      cuts.set(id,thresholds.get(id)!)
       done.add(id)
     }
-    const local=cache ? cache.project(group.factors,cuts,sharedIds) : projectFactors(group.factors,cuts,sharedIds)
+    const local=group.local??project(group)
+    group.local=undefined
     const merged=new Map<string,Outcome>()
     // Between two menu thresholds, counts can merge if even the largest
     // remaining supply cannot reach the next one. Keep one real witness.
@@ -319,9 +389,14 @@ function mergeMenuRows(rows:Outcome[], local:Outcome[], touched:string[], pendin
       return masks
     }
   })
-  const digits=projections.map((project,i)=>{
+  const constant:number[]=[]
+  const digits=projections.flatMap((project,i)=>{
+    if(!touched.includes(pending[i]!)){
+      constant.push(i)
+      return []
+    }
     const cache=new Map<number,Float64Array>()
-    return (food:Food)=>{
+    return [(food:Food)=>{
       const n=food[pending[i]!]??0
       let values=cache.get(n)
       if(!values){
@@ -335,38 +410,73 @@ function mergeMenuRows(rows:Outcome[], local:Outcome[], touched:string[], pendin
         cache.set(n,values)
       }
       return values
-    }
+    }]
   })
   const merged=new Map<number,Outcome>()
-  const direct=range<=131072 ? new Array<Outcome|undefined>(range) : undefined
+  // Probabilities are nonnegative, so -1 also distinguishes an unseen
+  // bucket from a real first witness with zero probability.
+  const sums=range<=131072 ? new Float64Array(range).fill(-1) : undefined
+  const weights=Float64Array.from(local,b=>b.p)
   const keys=new Float64Array(local.length), bits=new Uint32Array(local.length)
+  const remember=(a:Outcome,j:number,key:number,p:number)=>{
+    const food={...a.food}, extra=local[j]!.food
+    for(const id in extra)add(food,id,extra[id]!)
+    merged.set(key,{food,p})
+  }
+  // A helper dropping three ingredients often closes two requirements
+  // and leaves one shared count. Fuse those columns in a single pass.
+  const fused=variable.length<=2 && digits.length<=1
+  const empty:Food={}
   for(const a of rows){
     let failed=0
     for(const [id,checks] of fixed)for(const check of checks)if((a.food[id]??0)<check.n)failed|=check.bit
+    let offset=0
+    for(const i of constant){
+      const value=projections[i]!(a.food,empty)
+      if(!Number.isSafeInteger(value)||value<0)return
+      offset+=value*strides[i]!
+    }
+    const probability=a.p
+    if(sums && fused){
+      const left=variable[0]?.(a.food)??bits, right=variable[1]?.(a.food)??bits
+      const digit=digits.length ? digits[0]!(a.food) : keys
+      if(!digit)return
+      for(let j=0;j<weights.length;j++){
+        // Only the dense path has a key space bounded by 131072.
+        const key=(offset+digit[j]!+(failed|left[j]!|right[j]!))|0
+        const p=probability*weights[j]!, prior=sums[key]!
+        if(prior===-1){
+          sums[key]=p
+          remember(a,j,key,p)
+        }else sums[key]=prior+p
+      }
+      continue
+    }
     bits.fill(failed)
     for(const mask of variable){
       const values=mask(a.food)
       for(let j=0;j<bits.length;j++)bits[j]!|=values[j]!
     }
-    keys.fill(0)
+    keys.fill(offset)
     for(const digit of digits){
       const values=digit(a.food)
       if(!values)return
       for(let j=0;j<keys.length;j++)keys[j]!+=values[j]!
     }
-    for(let j=0;j<local.length;j++){
-      const b=local[j]!, key=keys[j]!+bits[j]!
-      const prev=direct ? direct[key] : merged.get(key)
-      if(prev)prev.p+=a.p*b.p
-      else {
-        const food={...a.food}
-        for(const id in b.food)add(food,id,b.food[id]!)
-        const row={food,p:a.p*b.p}
-        if(direct)direct[key]=row
-        merged.set(key,row)
+    for(let j=0;j<weights.length;j++){
+      const key=keys[j]!+bits[j]!, p=probability*weights[j]!
+      if(sums){
+        const prior=sums[key]!
+        if(prior!==-1){sums[key]=prior+p;continue}
+        sums[key]=p
+      }else{
+        const prior=merged.get(key)
+        if(prior){prior.p+=p;continue}
       }
+      remember(a,j,key,p)
     }
   }
+  if(sums)for(const [key,row] of merged)row.p=sums[key]!
   return [...merged.values()]
 }
 
