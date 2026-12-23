@@ -38,38 +38,74 @@ export function stableReliefReview(solutions:ScoreSolution[], totals:number[][],
   return [best,challenger].filter(i=>totals[i]!.length===n)
 }
 
-export function closeFinalists(solutions:ScoreSolution[], totals:number[][], goals:readonly ScoreGoal[],
-  base:number, available:number, key:(solution:ScoreSolution)=>string, cost:(i:number)=>number=()=>reviewBlock) {
-  const seats=Math.floor(available/reviewBlock)
-  if(seats<2)return []
+type ReviewPair = { slots:number[], margin:number }
+
+// Review seeds are ordered prefixes. An unpaired suffix can move a leader
+// or the 95% cutoff, but must never enter the paired error estimate.
+function closePairs(solutions:ScoreSolution[], totals:number[][], goals:readonly ScoreGoal[],
+  base:number, first:number, keys?:string[]) {
+  const pairs:ReviewPair[]=[]
+  if(first>=solutions.length)return pairs
   const best=(value:(s:ScoreSolution)=>number)=>solutions.reduce((a,b)=>value(a)>=value(b)?a:b)
   const maximum=best(s=>s.mean), stable=best(s=>s.p10!)
-  const pairs:{i:number,j:number,margin:number}[]=[]
-  const keys=solutions.map(key)
+  const floor=maximum.mean*0.95
+  const least=Math.min(...solutions.filter(s=>s.mean>=floor).map(s=>s.averageSwaps!))
   for(const goal of goals){
     const leader=goal==='stable'?stable:maximum
-    const i=solutions.indexOf(leader), a=totals[i]!
-    if(a.length>=2*base)continue
-    const floor=maximum.mean*0.95
-    const least=Math.min(...solutions.filter(s=>s.mean>=floor).map(s=>s.averageSwaps!))
-    for(const [j,s] of solutions.entries()){
-      const b=totals[j]!
-      if(keys[i]===keys[j] || b.length!==a.length || a.every((v,k)=>v===b[k]))continue
+    const i=solutions.indexOf(leader)
+    for(let j=first;j<solutions.length;j++){
+      if(i===j || keys && keys[i]===keys[j])continue
+      const s=solutions[j]!
       if(goal==='easy' && s.averageSwaps!>least)continue
+      const n=Math.min(totals[i]!.length,totals[j]!.length)
+      if(n<2 || n+reviewBlock>2*base)continue
+      const a=totals[i]!.slice(0,n), b=totals[j]!.slice(0,n)
+      if(a.every((v,k)=>v===b[k]))continue
+      const slots=[i,j].filter(k=>totals[k]!.length===n)
       const ratio=goal==='easy'?0.95:1
-      const gap=goal==='stable'?Math.abs(leader.p10!-s.p10!):Math.abs(leader.mean*ratio-s.mean)
+      const mean=(v:number[])=>v.reduce((sum,x)=>sum+x,0)/n
+      const delta=goal==='stable'?percentile10(a)-percentile10(b):mean(a)*ratio-mean(b)
+      // A winner or eligibility reversal also merits alignment, even for
+      // a constant paired difference. Recompute on the next full prefix.
+      if(slots.length===1 && (goal==='easy' ? (delta<=0)!==(s.mean>=floor) : delta<0)){
+        pairs.push({slots,margin:0})
+        continue
+      }
       const error=goal==='stable'?tailError(a,b):standardError(a.map((v,k)=>v*ratio-b[k]!))
-      if(error>0 && gap<=2*error)pairs.push({i,j,margin:gap/error})
+      if(error>0 && Math.abs(delta)<=2*error)pairs.push({slots,margin:Math.abs(delta)/error})
     }
   }
+  return pairs
+}
+
+function allocate(pairs:ReviewPair[], available:number, cost:(i:number)=>number, onePair:boolean) {
   const selected=new Set<number>()
-  for(const {i,j} of pairs.sort((x,y)=>x.margin-y.margin)){
-    const needed=(selected.has(i)?0:cost(i))+(selected.has(j)?0:cost(j))
+  // Re-rank after filling missing blocks, before extending any tied pairs.
+  let aligning=false
+  for(const {slots} of pairs.sort((x,y)=>x.slots.length-y.slots.length || x.margin-y.margin)){
+    if(aligning && slots.length>1)break
+    const needed=slots.reduce((n,i)=>n+(selected.has(i)?0:cost(i)),0)
     if(needed>available)continue
     available-=needed
-    selected.add(i);selected.add(j)
+    aligning=slots.length===1
+    for(const i of slots)selected.add(i)
+    if(onePair)break
   }
   return [...selected]
+}
+
+export function closeFinalists(solutions:ScoreSolution[], totals:number[][], goals:readonly ScoreGoal[],
+  base:number, available:number, key:(solution:ScoreSolution)=>string, cost:(i:number)=>number=()=>reviewBlock) {
+  if(available<reviewBlock)return []
+  return allocate(closePairs(solutions,totals,goals,base,0,solutions.map(key)),available,cost,false)
+}
+
+// Optional finalists are already deduplicated on admission. Recheck just
+// one competitive challenger against the current maximum per budget step.
+export function easyBoundaryReview(solutions:ScoreSolution[], totals:number[][], first:number,
+  base:number, available:number, cost:(i:number)=>number=()=>reviewBlock):number[] {
+  if(available<reviewBlock || first<0)return []
+  return allocate(closePairs(solutions,totals,['easy'],base,first),available,cost,true)
 }
 
 export function combineReviews(first:ScoreSolution, extra:ScoreSolution, totals:number[]):ScoreSolution {
