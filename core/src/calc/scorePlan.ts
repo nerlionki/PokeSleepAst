@@ -22,7 +22,7 @@ const scorePlan_scoreTime_runtimeParameters = runtimeParameters.modules.scorePla
 
 
 // Changing the preferred pool can assign different rosters to saved trial IDs.
-export const SCORE_RULE_VERSION = 32
+export const SCORE_RULE_VERSION = 33
 export interface ScoreSleep {
   start: string
   end: string

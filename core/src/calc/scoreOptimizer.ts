@@ -216,7 +216,7 @@ export function optimizer(request: ScoreRequest, profiles: Map<string, FastProfi
       for (let i = 0; i < steps && movable.length; i++) {
         const trial = [...team]
         const pos = pick(movable)
-        const uid = pool.draw(random, trial)
+        const uid = pool.draw(random, trial, trial[pos])
         if (!uid) continue
         trial[pos] = uid
         if (teamRestrictionError(trial.map(uid => roster.get(uid)!))) continue

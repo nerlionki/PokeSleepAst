@@ -4,7 +4,7 @@ import { actorSkill, MAIN_SKILLS, clampSkillLevel, skillByPokedexName } from './
 import { SKILL_EXECUTION, modelIngredientPool, modelAmount, effectBranches, type SkillStep, type ModelContext, type SkillModelState } from './skillModel'
 import type { SkillEffect } from './skillModelTypes'
 
-function sampledEffects(effects: readonly SkillEffect[]): SkillEffect[] {
+export function sampledEffects(effects: readonly SkillEffect[]): SkillEffect[] {
   return effects
     .filter(effect => !effect.profiles || effect.profiles.includes('sampled'))
     .flatMap(effect => [effect, ...sampledEffects(effect.effects ?? [])])

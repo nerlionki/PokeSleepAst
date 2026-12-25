@@ -234,9 +234,10 @@ export function rotationSearch(request: ScoreRequest, slots: MealSlot[], profile
           if (!movable.length) continue
           if (rand() < 0.2) teams[at] = pick(teams)
           else {
-            const uid = (mealPools[at-1] ?? primary).draw(rand, team)
+            const outgoing = pick(movable)
+            const uid = (mealPools[at-1] ?? primary).draw(rand, team, outgoing)
             if (!uid) continue
-            team[team.indexOf(pick(movable))] = uid
+            team[team.indexOf(outgoing)] = uid
             if (teamRestrictionError(team.map(uid => box.get(uid)!))) continue
             teams[at] = team
           }

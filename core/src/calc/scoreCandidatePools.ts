@@ -6,6 +6,13 @@ import { PokemonSpecialty, specialtyId } from './pokemonCategories'
 import { RECIPES, pokeById } from './data'
 import { actorSkill } from './mainSkills'
 import { effectiveSkillLevel } from './member'
+import { resolveMemberSkill } from './mew'
+import { sampledEffects } from './scoreSkills'
+import { nextSpecialTeamState, SPECIAL_TEAM_POKEMON, type SpecialTeamState } from './teamRestrictions'
+
+const outsideProbability = 0.05
+type Reason = 'berry' | 'food' | 'direct' | 'recovery' | 'burst' | 'pot' | 'crit' |
+  'legacyDirect' | 'legacySupport' | 'legacyFallback' | `ingredient:${number}`
 
 // Scale proposal attempts only. Screening and final review use their original seeds and counts.
 const attemptPercent = 50
@@ -28,15 +35,16 @@ export function coverageGain(dish: Dish, meals: number, stock: Stock, supply: St
   return gain / dish.ingredients.length
 }
 
-// Teammate recovery includes single-target and team heals. Check the member's
-// own unlocked levels, independent of temporary activity and island bonuses.
-function maxRecoverySpecialist(p: ScoreRequest['box'][number]) {
+// Only the member's own unlocked levels qualify. Composite heals which
+// also grant berries (e.g. Lunar Blessing) belong to recovery, never both.
+function protectedRole(p: ScoreRequest['box'][number]) {
   const poke = pokeById(p.pokeId)!
-  if (specialtyId(poke.specialty) !== PokemonSpecialty.Skill) return false
-  const skill = actorSkill(poke.mainSkill, poke.id, poke.mainSkillId)
-  const kind = skill?.model.classification
-  return !!skill && (kind === 'healAll' || kind === 'healOne')
-    && effectiveSkillLevel(p.level, p.skillLevel, p.subskills, skill.name) === skill.maxLevel
+  const resolved = resolveMemberSkill(poke,p)
+  const skill = actorSkill(resolved.name,poke.id,resolved.id)
+  if (!skill || effectiveSkillLevel(p.level,p.skillLevel,p.subskills,skill.name) !== skill.maxLevel) return
+  const kind = skill.model.classification
+  if (kind === 'healAll' || kind === 'healOne') return 'recovery'
+  if (sampledEffects(skill.model.effects).some(effect => effect.op === 'berries')) return 'burst'
 }
 
 export function scoreCandidatePools(request: ScoreRequest, profiles: Map<string,FastProfile>, slots: MealSlot[]) {
@@ -50,9 +58,20 @@ export function scoreCandidatePools(request: ScoreRequest, profiles: Map<string,
   const berries = members.filter(uid => specialtyHit(profile(uid).specialty, PokemonSpecialty.Berry))
     .sort((a,b) => berry(b)-berry(a)).slice(0,10)
   const ingredients = members.filter(uid => specialtyHit(profile(uid).specialty, PokemonSpecialty.Ingredient))
-  const recovery = scoreCandidates(request.box).candidates
-    .filter(p => profiles.has(p.uid) && !blocked.has(p.uid) && maxRecoverySpecialist(p))
-    .map(p => p.uid)
+  const recovery: string[] = [], burst: string[] = [], legacyRecovery: string[] = []
+  const special = new Map<string,number>()
+  for (const p of scoreCandidates(request.box).candidates) {
+    if (!profiles.has(p.uid)) continue
+    if (SPECIAL_TEAM_POKEMON.has(p.pokeId)) special.set(p.uid,p.pokeId)
+    if (blocked.has(p.uid)) continue
+    const role = protectedRole(p)
+    if (role === 'burst') burst.push(p.uid)
+    if (role === 'recovery') {
+      recovery.push(p.uid)
+      if (specialtyId(pokeById(p.pokeId)!.specialty) === PokemonSpecialty.Skill) legacyRecovery.push(p.uid)
+    }
+  }
+  const diagnostics = { maxSize: 0, over40: 0 }
   const direct = members.slice().sort((a,b) => profile(b).direct-profile(a).direct)
   const menu = new Map<number,Dish>()
   for (const slot of slots) for (const {r} of slot.recipes) menu.set(r.id,r)
@@ -77,29 +96,79 @@ export function scoreCandidatePools(request: ScoreRequest, profiles: Map<string,
     })).filter(row => row.gain > 0)
       .sort((a,b) => b.gain-a.gain || profile(b.uid).direct-profile(a.uid).direct)
       .slice(0,10).map(row => row.uid)
-    const preferred = new Set([...berries,...food,...recovery].filter(uid => !rest.includes(uid)))
-    const inside = [...preferred]
-    const outside = direct.filter(uid => !preferred.has(uid) && !rest.includes(uid))
-    // Keep strong direct and support alternatives in deterministic searches.
-    const support = outside.find(uid => profile(uid).healer || profile(uid).crit ||
+    // Keep V32's deterministic candidates in their original order, including
+    // the old outside donors even when the enlarged priority pool absorbs them.
+    const legacy = new Set([...berries,...food,...legacyRecovery].filter(uid => !rest.includes(uid)))
+    const available = direct.filter(uid => !rest.includes(uid))
+    const extras = available.filter(uid => !legacy.has(uid))
+    const support = extras.find(uid => profile(uid).healer || profile(uid).crit ||
       profile(uid).pot || profile(uid).subs?.includes('helpingBonus'))
-    const shortlist = inside.length ? [...inside,...outside.slice(0,2)] : outside
-    if (support && !shortlist.includes(support)) shortlist.push(support)
-    // Sample uniformly among available replacements. Never waste an
-    // attempt on a member already present or strand a small Box.
-    function draw(random: () => number, team: string[]) {
-      let free = inside.length, other = outside.length
-      for (const uid of team) {
-        if (preferred.has(uid)) free--
-        else if (!blocked.has(uid) && !rest.includes(uid)) other--
+    const reasons = new Map<string,Set<Reason>>()
+    function mark(uid: string | undefined, reason: Reason) {
+      if (uid == null || rest.includes(uid)) return
+      let tags = reasons.get(uid)
+      if (!tags) reasons.set(uid,tags = new Set())
+      tags.add(reason)
+    }
+    for (const uid of berries) mark(uid,'berry')
+    for (const uid of food) mark(uid,'food')
+    for (const uid of recovery) mark(uid,'recovery')
+    for (const uid of burst) mark(uid,'burst')
+    for (const uid of available.slice(0,10)) mark(uid,'direct')
+    if (target && meals) for (const {id,count} of target.ingredients) {
+      if ((stock[id] ?? 0) >= count*meals) continue
+      let best: string | undefined, amount = 0
+      for (const uid of available) {
+        const supply = profile(uid).ingredients[id] ?? 0
+        if (supply > amount) { best = uid; amount = supply }
       }
-      if (!free && !other) return
-      const explore = other > 0 && (!free || random() < 0.1)
-      const list = explore ? outside : inside
-      let n = Math.floor(random() * (explore ? other : free))
+      mark(best,`ingredient:${id}`)
+    }
+    mark(available.find(uid => profile(uid).pot),'pot')
+    mark(available.find(uid => profile(uid).crit),'crit')
+    const preferred = new Set(reasons.keys())
+    const inside = [...preferred]
+    const outside = available.filter(uid => !preferred.has(uid))
+    const legacyExtras = legacy.size ? extras.slice(0,2) : extras
+    for (const uid of legacyExtras) mark(uid,legacy.size ? 'legacyDirect' : 'legacyFallback')
+    mark(support,'legacySupport')
+    const shortlist = [...new Set([...legacy,...legacyExtras,...(support ? [support] : []),...inside])]
+    diagnostics.maxSize = Math.max(diagnostics.maxSize,shortlist.length)
+    if (shortlist.length > 40) diagnostics.over40++
+
+    // A five-member team includes the member about to leave. Exclude it
+    // from the legality check but never draw it back as its own replacement.
+    const legal = new Map<SpecialTeamState, [string[],string[]]>()
+    function draw(random: () => number, team: string[], outgoing?: string) {
+      let state: SpecialTeamState = 'none'
+      for (const uid of team) {
+        const id = special.get(uid)
+        if (id == null || uid === outgoing) continue
+        const next = nextSpecialTeamState(state,id)
+        if (!next) return
+        state = next
+      }
+      let lists = legal.get(state)
+      if (!lists) {
+        const allowed = (uid: string) => !special.has(uid) || nextSpecialTeamState(state,special.get(uid)!) != null
+        lists = state === 'none' ? [inside,outside] : [inside.filter(allowed),outside.filter(allowed)]
+        legal.set(state,lists)
+      }
+      const [pool,other] = lists
+      let free = pool.length, remaining = other.length
+      for (const uid of team) {
+        if (blocked.has(uid) || rest.includes(uid) || !profiles.has(uid)) continue
+        if (special.has(uid) && !nextSpecialTeamState(state,special.get(uid)!)) continue
+        if (preferred.has(uid)) free--
+        else remaining--
+      }
+      if (!free && !remaining) return
+      const explore = remaining > 0 && (!free || random() < outsideProbability)
+      const list = explore ? other : pool
+      let n = Math.floor(random() * (explore ? remaining : free))
       for (const uid of list) if (!team.includes(uid) && n-- === 0) return uid
     }
-    return { berries, food, preferred, shortlist, draw }
+    return { berries, food, preferred, shortlist, draw, reasons }
   }
 
   // Cache only the fixed-roster pools reused across random walks. A specific
@@ -110,5 +179,5 @@ export function scoreCandidatePools(request: ScoreRequest, profiles: Map<string,
     if (!cache.has(recipeId)) cache.set(recipeId,build(recipeId,fixed))
     return cache.get(recipeId)!
   }
-  return forRecipe
+  return Object.assign(forRecipe,{diagnostics})
 }
