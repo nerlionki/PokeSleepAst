@@ -5,11 +5,12 @@ import { scoreBounds, type ScorePolicy, type ScoreRequest } from './scorePlan'
 import { rotationClock, type Layout, type MealSlot } from './scoreRotation'
 
 type Bag=Record<number,number>
+interface Change { time:number, team:string[], previous?:Change }
 interface Path {
   team:number
   last:number
   swaps:number
-  changes:Record<number,string[]>
+  change?:Change
   plan:Record<number,number>
   stock:Bag
   held:number[]
@@ -55,7 +56,7 @@ export function jointRotation(request:ScoreRequest, slots:MealSlot[], profiles:M
     }
     return {max,weight,ids:Object.keys(max).map(Number)}
   })
-  let paths:Path[]=[{team:-1,last:start,swaps:0,changes:{},plan:{},stock:{...o.bag},held:[],score:0,priority:0}]
+  let paths:Path[]=[{team:-1,last:start,swaps:0,plan:{},stock:{...o.bag},held:[],score:0,priority:0}]
   let nextMeal=0
   for(const [i,event] of clock.entries()){
     const dt=(clock[i+1]?.t??end)-event.t
@@ -81,9 +82,9 @@ export function jointRotation(request:ScoreRequest, slots:MealSlot[], profiles:M
       const locked=path.team>=0 && (!event.node || swaps>=limit || event.t-path.last<stay)
       const choices=locked?[path.team]:event.night?[indices[event.night]!]:day
       const previous=teams[path.team]??[]
-      for(const team of choices){
-        const current=teams[team]!
-        const change=path.team!==team
+      // A full collection delivers the same inventory for every possible
+      // successor. Recipe branches copy before consuming that inventory.
+      function collectedStock(current:string[]) {
         const stock={...path.stock}
         for(const [k,u] of previous.entries()){
           if(!event.collect && current.includes(u))continue
@@ -96,10 +97,17 @@ export function jointRotation(request:ScoreRequest, slots:MealSlot[], profiles:M
           excess-=sold
           if(excess<=0)break
         }
+        return stock
+      }
+      const delivered=event.collect ? collectedStock(previous) : undefined
+      for(const team of choices){
+        const current=teams[team]!
+        const change=path.team!==team
+        const stock=delivered ?? collectedStock(current)
         const held=current.map(u=>dt+(event.collect?0:path.held[previous.indexOf(u)]??0))
         const row:Path={team,held,stock,plan:path.plan,priority:0,score:path.score+rates[team]!*dt,
           last:change?event.t:path.last,swaps:swaps+Number(change&&path.team>=0),
-          changes:change?{...path.changes,[event.t]:current}:path.changes}
+          change:change?{previous:path.change,time:event.t,team:current}:path.change}
         admit(row)
         if(!menu)continue
         for(const {r,energy} of menu.recipes){
@@ -113,5 +121,10 @@ export function jointRotation(request:ScoreRequest, slots:MealSlot[], profiles:M
     }
     paths=[...next.values()].sort((a,b)=>b.priority-a.priority || b.score-a.score || a.swaps-b.swaps).slice(0,width)
   }
-  return paths[0]
+  // Only the winning path needs a materialized schedule.
+  const winner=paths[0]
+  if (!winner) return
+  const changes:Record<number,string[]>={}
+  for(let step=winner.change;step;step=step.previous) changes[step.time]=step.team
+  return {changes,plan:winner.plan}
 }

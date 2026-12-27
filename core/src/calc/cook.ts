@@ -62,13 +62,22 @@ export function takeRecipeIngredients(recipe: Recipe | undefined, bag: Ingredien
 export function mealEnergy(raw: number, areaBonus: number, multiplier: number): number {
   return Math.round(raw * (1 + areaBonus) * multiplier)
 }
-export function allocateIngredients(bag: IngredientBag, capacity: number, unknownEnergy = 0, energyMultipliers: Readonly<Record<string, number>> = {}, strategy?: { reserve: (id: string) => number }): IngredientAllocation {
-  assertKnownIngredientEnergy(bag, capacity)
+export function allocateIngredients(bag: IngredientBag, capacity: number, unknownEnergy = 0, energyMultipliers: Readonly<Record<string, number>> = {}, strategy?: { reserve: (id: string) => number, orderCache?: Map<string,string[]> }): IngredientAllocation {
+  // Planners reserve by base energy, independent of activity multipliers.
+  // Key by the exact key order, including zero stock, to preserve stable ties.
+  const keys = Object.keys(bag)
+  const cache = strategy?.orderCache
+  const signature = cache ? JSON.stringify(keys) : ''
+  const known = cache?.get(signature)
+  if (!known) assertKnownIngredientEnergy(bag, capacity)
   const baseEnergy = (key: string) => ingredientEnergyValue(key) ?? unknownEnergy
   const energyOf = (key: string) => baseEnergy(key) * (energyMultipliers[key] ?? 1)
   const rankEnergy = strategy ? baseEnergy : energyOf
   const state: IngredientAllocation = { remain: { ...bag }, used: 0, energy: 0, consumed: {} }
-  for (const key of Object.keys(bag).sort((a, b) => rankEnergy(b) - rankEnergy(a))) {
+  const order = known ?? keys.sort((a,b) => rankEnergy(b) - rankEnergy(a))
+  // A currently empty unknown ingredient might be positive on the next seed.
+  if (cache && !known && cache.size<256 && keys.every(key=>ingredientEnergyValue(key)!=null)) cache.set(signature,order)
+  for (const key of order) {
     const available = bag[key] ?? 0
     const take = Math.min(strategy ? available - strategy.reserve(key) : Math.floor(available), capacity - state.used)
     if (take <= 0) continue

@@ -39,7 +39,7 @@
     tab.value = 'energy';
     open.value = name;
   }
-  const amount = (value: number) => value.toFixed(1);
+  const amount = (value: number) => value.toFixed(2);
   const conditions: Record<string, string> = {
     full: '全时满包',
     normal: '一般',

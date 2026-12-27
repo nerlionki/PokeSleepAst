@@ -1,4 +1,4 @@
-import { reviewBlock } from './scoreExtraReview'
+import { reviewBlock, type ReviewPair } from './scoreExtraReview'
 import { rankedSolutions, scoreVariance } from './scoreOptimizer'
 import { seededRandom, type ScoreSolution } from './scorePlan'
 
@@ -23,17 +23,15 @@ function pairedMargin(left: number[], right: number[], base: number) {
 
 // Ordinary reviews share the remaining budget with the mean and switch
 // objectives. The relief candidate retains its independent paired allowance.
-export function varianceReview(solutions: ScoreSolution[], totals: number[][], base: number,
-  available: number, scheduled: number[], key: (s: ScoreSolution) => string, cost: (i: number) => number) {
+export function variancePairs(solutions: ScoreSolution[], totals: number[][], base: number,
+  available: number, key: (s: ScoreSolution) => string): ReviewPair[] {
   // Both brackets share the easy reference. Recompute it after every block.
   const eligible = rankedSolutions(solutions, 'stable')
-  if (eligible.length < 2) return scheduled
+  if (eligible.length < 2) return []
   const leader = eligible.find(s => !s.policy.relief)
-  if (!leader) return scheduled
+  if (!leader) return []
   const i = solutions.indexOf(leader)
-  const selected = new Set(scheduled)
-  for (const slot of selected) available -= cost(slot)
-  const pairs: { slots: number[], margin: number }[] = []
+  const pairs: ReviewPair[] = []
   const leaderKey = key(leader)
   for (const [j, plan] of solutions.entries()) {
     if (i === j || !eligible.includes(plan)) continue
@@ -42,21 +40,7 @@ export function varianceReview(solutions: ScoreSolution[], totals: number[][], b
     const margin = pairedMargin(a, b, base)
     if (margin == null) continue
     const slots = [i, j].filter(k => totals[k]!.length === Math.min(a.length, b.length))
-    if (plan.policy.relief) {
-      for (const slot of slots) selected.add(slot)
-    } else {
-      pairs.push({ slots, margin })
-    }
+    pairs.push({ slots, margin, independent: !!plan.policy.relief })
   }
-  // Re-rank after filling missing blocks before extending any paired runs.
-  let aligning = false
-  for (const { slots } of pairs.sort((a, b) => a.slots.length - b.slots.length || a.margin - b.margin)) {
-    if (aligning && slots.length > 1) break
-    const needed = slots.reduce((sum, k) => sum + (selected.has(k) ? 0 : cost(k)), 0)
-    if (needed > available) continue
-    available -= needed
-    aligning = slots.length === 1
-    for (const slot of slots) selected.add(slot)
-  }
-  return [...selected]
+  return pairs
 }

@@ -1,11 +1,82 @@
 import { subskillSpeedCut } from './helpSpeed'
 import type { FastProfile } from './scoreOptimizer'
-import type { ScoreRequest, ScorePolicy } from './scorePlan'
+import { seededRandom, type ScoreRequest, type ScorePolicy } from './scorePlan'
 import { teamRestrictionError } from './teamRestrictions'
 import { teamHelpingBonus } from './timeline'
 
 type Dish = { ingredients: readonly {id:number,count:number}[] }
 export interface RosterMove { team:string[], score:number, servings:number, gain:number }
+
+// A short, independent anneal for all-day lineups. Search across successful
+// parents rather than starting each chain from the same few leading rosters.
+export function steadyStarts(request:ScoreRequest, profiles:Map<string,FastProfile>, teams:string[][]) {
+  const {options}=request
+  const members=new Map(request.box.map(m=>[m.uid,m]))
+  const fixed=new Set(options.fixed)
+  const pool=[...new Set(teams.flat())]
+  // Require two lineups' worth of mature producers in the filtered Box
+  // and one lineup's worth among measured parents. No level is assumed.
+  if (pool.length<=5 || pool.filter(uid=>members.get(uid)!.level>=60).length<5 ||
+      request.box.filter(m=>m.level>=60).length<10) return []
+  const random=seededRandom(options.seed+104729)
+  const rows=new Map<string,{team:string[],score:number,berries:number}>()
+  const heals=(uid:string)=>profiles.get(uid)!.healer
+  function rank(team:string[]) {
+    const key=JSON.stringify([...team].sort())
+    const prior=rows.get(key)
+    if (prior) return prior.score
+    const helping=teamHelpingBonus(team.map(uid=>members.get(uid)!),request.settings.helpingBonus)
+    let score=0, berries=0
+    for(const uid of team) {
+      const profile=profiles.get(uid)!, subs=profile.subs??[]
+      const speed=(1-subskillSpeedCut(subs,0))/(1-subskillSpeedCut(subs,helping))
+      score+=profile.direct*speed
+      berries+=(profile.berryEnergy??0)*speed
+    }
+    rows.set(key,{team,score,berries})
+    return score
+  }
+  const seen=new Set<string>()
+  for (const start of teams) {
+    const key=JSON.stringify([...start].sort())
+    if (seen.has(key)) continue
+    seen.add(key)
+    if (!start.some(heals)) continue
+    const slots=start.map((_,i)=>i).filter(i=>!fixed.has(start[i]!))
+    if (!slots.length) continue
+    let current=start, score=rank(start)
+    const steps=32
+    for (let i=0;i<steps;i++) {
+      const uid=pool[Math.floor(random()*pool.length)]!
+      if (current.includes(uid)) continue
+      const next=current.slice()
+      next[slots[Math.floor(random()*slots.length)]!]=uid
+      if (!next.some(heals) || teamRestrictionError(next.map(id=>members.get(id)!))) continue
+      const value=rank(next)
+      const temperature=Math.max(1,score)*0.08*(1-i/steps)**2
+      if (value>score || random()<Math.exp((value-score)/temperature)) {
+        current=next
+        score=value
+      }
+    }
+  }
+  // Try one deterministic neighborhood around the best berry producer,
+  // keeping a low skill-reliance alternative to the energy leader.
+  const bestBerry=()=>[...rows.values()].sort((a,b)=>b.berries-a.berries)[0]
+  const anchor=bestBerry()?.team
+  if (!anchor) return []
+  for (let i=0;i<anchor.length;i++) {
+    if (fixed.has(anchor[i]!)) continue
+    for (const uid of pool) {
+      if (anchor.includes(uid)) continue
+      const next=anchor.slice()
+      next[i]=uid
+      if (next.some(heals) && !teamRestrictionError(next.map(id=>members.get(id)!))) rank(next)
+    }
+  }
+  const ranked=[...rows.values()].sort((a,b)=>b.score-a.score)
+  return [...new Set([bestBerry()!.team,...ranked.map(row=>row.team)])]
+}
 
 // Rank complete replacements. An individual swap need not be an improvement.
 export function rosterMoves(request:ScoreRequest, profiles:Map<string,FastProfile>) {

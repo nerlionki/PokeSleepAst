@@ -2,7 +2,7 @@ import runtimeParameters from '../data/runtime-parameters.resource'
 import extracted0 from '../data/compatibility-maps.resource'
 import { cloneData } from './dataClone'
 import { newUid } from './uid'
-import { NEUTRAL_NATURE, NATURES, SUBSKILLS, pokeById } from './data'
+import { NEUTRAL_NATURE, NATURES, SUBSKILLS, pokeById, pokeCatalogById } from './data'
 import { ingredientColumns } from './ingredients'
 import { defaultSkillLevel, defaultTune, parseImportedSkillLevel } from './member'
 import { skillMaxFor } from './mainSkills'
@@ -23,13 +23,14 @@ function parseLevel(value: unknown): number | undefined {
   if (Number.isInteger(level) && level >= 1 && level <= POKEMON_LEVEL_MAX) return level
 }
 
-export function parseIqdoohEntry(raw: Record<string, unknown>, defaultMaxSkillLevel = true): BoxPokemon | null {
+export function parseIqdoohEntry(raw: Record<string, unknown>, defaultMaxSkillLevel = true,
+  catalog?: { ids: ReadonlySet<number>; forms: Record<string, number> }): BoxPokemon | null {
   const dex = String(raw.dex ?? '').match(/^#?(\d+)(?:-(\d+))?$/)
   if (!dex) return null
   const base = Number(dex[1])
-  const pokeId = dex[2] ? FORMS[`${base}-${Number(dex[2])}`] : base
+  const pokeId = dex[2] ? (catalog?.forms ?? FORMS)[`${base}-${Number(dex[2])}`] : base
   const poke = pokeId ? pokeById(pokeId) : undefined
-  if (!poke) return null
+  if (!pokeId || !(catalog ? catalog.ids.has(pokeId) : pokeCatalogById(pokeId))) return null
   const missing: OcrMissingField[] = []
   const level = parseLevel(raw.levelReal) ?? parseLevel(raw.level)
   if (level === undefined) missing.push('level')
@@ -43,9 +44,13 @@ export function parseIqdoohEntry(raw: Record<string, unknown>, defaultMaxSkillLe
     if (!skill || !SUBSKILLS.some(s => s.id === skill)) missing.push(`subskill${i}` as OcrMissingField)
     return skill ?? ''
   })
-  const columns = ingredientColumns(poke.ingredients)
+  const columns = ingredientColumns(poke?.ingredients ?? [])
   const choices = ['a', raw.ingChoice2, raw.ingChoice3]
   const ingredientSlots = choices.map((choice, i) => {
+    if (!poke && typeof choice === 'string' && /^[abc]$/i.test(choice)) {
+      const slot = 'abc'.indexOf(choice.toLowerCase())
+      if (slot <= i) return slot
+    }
     const cell = columns[i]?.find(c => c.letter.toLowerCase() === choice)
     if (!cell) missing.push(`ingredient${i}` as OcrMissingField)
     return cell?.index ?? null
@@ -53,10 +58,11 @@ export function parseIqdoohEntry(raw: Record<string, unknown>, defaultMaxSkillLe
   const id = raw.id == null ? '' : String(raw.id)
   const satiety = raw.satiety
   const ribbonHours = typeof satiety === 'number' || (typeof satiety === 'string' && satiety.trim()) ? Number(satiety) : NaN
-  const skillLevel = parseImportedSkillLevel(raw.skillLevel ?? raw.skilllevel ?? raw.mainSkillLevel)
-    ?? (defaultMaxSkillLevel ? skillMaxFor(resolveMemberSkill(poke, {}).name) : defaultSkillLevel(poke.id))
+  const importedSkill = parseImportedSkillLevel(raw.skillLevel ?? raw.skilllevel ?? raw.mainSkillLevel)
+  if (!poke && importedSkill == null) missing.push('skillLevel')
+  const skillLevel = importedSkill ?? (poke && defaultMaxSkillLevel ? skillMaxFor(resolveMemberSkill(poke, {}).name) : defaultSkillLevel(pokeId))
   return {
-    uid: id ? `iqdooh-${id}` : `iqdooh-${newUid()}`, pokeId: poke.id, level: level ?? 1,
+    uid: id ? `iqdooh-${id}` : `iqdooh-${newUid()}`, pokeId, level: level ?? 1,
     nature: nature ?? NEUTRAL_NATURE, subskills, ingredientSlots, skillLevel,
     name: String(raw.nickname ?? raw.name ?? ''), napping: false,
     ...(Number.isFinite(ribbonHours) && ribbonHours >= 0 ? { tune: { ...defaultTune(), ribbonHours } } : {}),

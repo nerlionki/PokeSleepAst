@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatExpectation } from '../../ui/expectation'
   import { gameText, individualName, t as translateUi } from '../../ui/i18n';
 
   import { ingredientImageId, ingredientLabel } from '../../calc/catalogIds';
@@ -140,7 +141,7 @@
   const totalEnergy = computed(() => energy.value.totalEnergy);
   const totalEnergyLabel = computed(() => unknownFoodEnergy.value
     ? translateUi('还未公布')
-    : Math.round(totalEnergy.value).toLocaleString('zh-CN'));
+    : formatExpectation(totalEnergy.value));
 
   function share(part: number) {
     return totalEnergy.value > 0
@@ -396,7 +397,7 @@
             ><BerryIcon :name="poke.berry" small /> {{ translateUi('树果') }}
             {{ result.berries.toFixed(2) }}</span
           >
-          <b>{{ Math.round(result.berryEnergy).toLocaleString('zh-CN') }}</b>
+          <b>{{ formatExpectation(result.berryEnergy) }}</b>
         </p>
         <p class="member-line ing">
           <span
@@ -410,12 +411,12 @@
           <b>{{
             unknownFoodEnergy
               ? translateUi('还未公布')
-              : Math.round(ingEnergy).toLocaleString('zh-CN')
+              : formatExpectation(ingEnergy)
           }}</b>
         </p>
         <p v-if="result.cooking" class="member-line ing">
           <span>{{ translateUi('实际料理期望') }}</span
-          ><b>{{ Math.round(result.cooking.energy).toLocaleString('zh-CN') }}</b>
+          ><b>{{ formatExpectation(result.cooking.energy) }}</b>
         </p>
         <p v-if="naturalRows.length || skillRows.length" class="member-line ing">
           <span>{{
@@ -431,7 +432,7 @@
           <b>{{
             row.energy == null
               ? translateUi('还未公布')
-              : Math.round(row.energy).toLocaleString('zh-CN')
+              : formatExpectation(row.energy)
           }}</b>
         </p>
         <template v-if="skillRows.length">
@@ -447,7 +448,7 @@
             <b>{{
               row.energy == null
                 ? translateUi('还未公布')
-                : Math.round(row.energy).toLocaleString('zh-CN')
+                : formatExpectation(row.energy)
             }}</b>
           </p>
           <p class="member-line quiet">
@@ -482,7 +483,7 @@
         </p>
         <p class="member-line quiet">
           <span>{{ result.skillProcs.toFixed(2) }} {{ translateUi('次') }}</span>
-          <b>{{ Math.round(result.skillEnergy).toLocaleString('zh-CN') }}</b>
+          <b>{{ formatExpectation(result.skillEnergy) }}</b>
         </p>
         <p class="member-line quiet">
           <span>{{ translateUi('持有') }} {{ carry }}</span>

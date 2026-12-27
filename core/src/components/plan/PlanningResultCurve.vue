@@ -1,10 +1,11 @@
 <script setup lang="ts">
+import { formatExpectation } from '../../ui/expectation'
 import { computed, shallowRef, watch } from 'vue'
 import { planningCurvePeak, type PlanningCurvePoint } from '../../calc/planningCurve'
 import { t } from '../../ui/i18n'
 
 const props = defineProps<{
-  series: { label: string, points: readonly PlanningCurvePoint[], unit: '%' | '只' | '颗' }[]
+  series: { label: string, points: readonly PlanningCurvePoint[], unit: '%' | '只' | '颗' | '' }[]
   axis: 'energy' | 'score'
   fixedEnergy?: number
 }>()
@@ -13,12 +14,13 @@ const active = computed(() => props.series[selection.value] ?? props.series[0])
 const inspectedIndex = shallowRef<number>()
 watch(active, () => { inspectedIndex.value = undefined })
 const axisLabel = computed(() => t(props.axis === 'energy' ? '能量' : '第一觉分数'))
-const metricLabel = computed(() => t(active.value?.unit === '%' ? '至少遇见一次的概率'
+const metricLabel = computed(() => active.value?.unit === '' ? active.value.label : t(active.value?.unit === '%' ? '至少遇见一次的概率'
   : active.value?.unit === '颗' ? '家族糖果期望' : '期望次数'))
 const position = (x: number) => props.axis === 'energy' ? x.toLocaleString() : `${x}/100`
 function valueText(value: number) {
   if (active.value?.unit === '%') return `${(value * 100).toFixed(4)}%`
-  return `${value.toFixed(6)} ${t(active.value?.unit)}`
+  if (active.value?.unit === '') return formatExpectation(value)
+  return `${formatExpectation(value)} ${t(active.value?.unit)}`
 }
 const plot = computed(() => {
   const points = active.value?.points ?? []

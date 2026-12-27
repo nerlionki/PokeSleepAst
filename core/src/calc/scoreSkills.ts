@@ -52,6 +52,16 @@ export function scoreSkill(actor: ScoreActor, team: ScoreActor[], ctx: ScoreSkil
   const base: ModelContext = { profile: 'sampled', skill: selected, level, actor, team, random: ctx.random, firstIngredient: actor.firstFood }
   const execute = (effects: SkillEffect[], bound?: ScoreActor, multiplier = 1) => {
     for (const effect of effects) {
+      // A deterministic team heal has one base amount for the full lineup.
+      // Resolve it once per activation. Conditional, random and traced
+      // effects still bind targets through the general model.
+      if (!ctx.trace && effect.op==='heal' && effect.target?.kind==='team' &&
+          !effect.chance && !effect.condition && (!effect.profiles || effect.profiles.includes('sampled')) &&
+          (typeof effect.amount==='number' || effect.amount && 'column' in effect.amount)) {
+        const amount=modelAmount(effect.amount,base)*multiplier
+        for (const member of team) ctx.heal(member,amount*member.factor*modifiers.healing)
+        continue
+      }
       for (const {target, ctx: model} of effectBranches(effect, base, bound, 1, ctx.trace)) {
         const targetActor = target as ScoreActor
         const value = (amount = effect.amount) => modelAmount(amount, model) * multiplier

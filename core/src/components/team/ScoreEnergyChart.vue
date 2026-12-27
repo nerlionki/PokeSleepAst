@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatExpectation } from '../../ui/expectation'
 import { t as translateUi } from '../../ui/i18n'
 
 defineProps<{
@@ -17,7 +18,7 @@ defineProps<{
         <div class="score-dot" :style="{ backgroundColor: slice.color }" />
         <div>
           <p>{{ translateUi(slice.label) }}</p>
-          <strong>{{ Math.round(slice.value).toLocaleString('zh-CN') }}</strong> · {{ slice.percent }}%
+          <strong>{{ formatExpectation(slice.value) }}</strong> · {{ slice.percent }}%
         </div>
       </div>
     </div>

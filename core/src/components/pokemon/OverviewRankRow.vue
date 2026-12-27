@@ -41,7 +41,7 @@
       })
   );
   const amount = computed(() =>
-    formatOverviewAmount(props.row.amount, props.ingredients ? 2 : 0)
+    formatOverviewAmount(props.row.amount)
   );
   const coverage = computed(() =>
     props.ingredientKey && ingredientRecipeCoverage(props.ingredientKey, props.row.amount)

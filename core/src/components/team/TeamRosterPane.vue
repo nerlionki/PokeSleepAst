@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatExpectation } from '../../ui/expectation'
 import Dialog from '#platform/Dialog.vue'
   import { recipeById } from '../../calc/catalogIds';
   import { gameText, individualName, t as translateUi } from '../../ui/i18n';
@@ -91,7 +92,7 @@ import Dialog from '#platform/Dialog.vue'
           custom: true,
           napping: false
         };
-      const owned = box.pokemon.find(item => item.uid === uid);
+      const owned = box.withSpeciesData.find(item => item.uid === uid);
       if (!owned) return null;
       return {
         ...owned,
@@ -304,15 +305,15 @@ import Dialog from '#platform/Dialog.vue'
           }}
         </p>
         <div class="big amber">
-          {{ Math.round(result.totalEnergy).toLocaleString() }}
+          {{ formatExpectation(result.totalEnergy) }}
         </div>
         <p>
           {{ translateUi('树果') }}
-          {{ Math.round(result.berryEnergy).toLocaleString() }}
+          {{ formatExpectation(result.berryEnergy) }}
           {{ translateUi('· 料理') }}
-          {{ Math.round(result.cookEnergy).toLocaleString() }}
+          {{ formatExpectation(result.cookEnergy) }}
           {{ translateUi('· 技能') }}
-          {{ Math.round(result.skillEnergy).toLocaleString() }}
+          {{ formatExpectation(result.skillEnergy) }}
         </p>
         <p class="muted">
           {{ translateUi('帮手奖励') }} {{ result.helpingBonus }}
@@ -435,7 +436,7 @@ import Dialog from '#platform/Dialog.vue'
           {{ Math.floor((meal.minute ?? 0) / 1440) + 1 }}
           {{ translateUi('天') }} {{ clockOf(meal.minute ?? 0) }} ·
           {{ gameText(recipeById(meal.recipeId)?.name ?? meal.name) }} ·
-          {{ meal.energy.toLocaleString() }} {{ translateUi('· 锅') }}
+          {{ formatExpectation(meal.energy) }} {{ translateUi('· 锅') }}
           {{ meal.potSize }} {{ translateUi('· 暴击') }}
           {{ ((meal.critChance ?? 0) * 100).toFixed(1) }}%
         </p>
@@ -460,7 +461,7 @@ import Dialog from '#platform/Dialog.vue'
         <p v-if="roster.error" class="amber" role="alert">
           {{ translateUi(roster.error) }}
         </p>
-      <BoxPickerFilter :pokemon="box.pokemon" v-slot="{ rows }">
+      <BoxPickerFilter :pokemon="box.withSpeciesData" v-slot="{ rows }">
         <button
           v-for="p in rows"
           :key="p.uid"
@@ -485,6 +486,7 @@ import Dialog from '#platform/Dialog.vue'
         <p v-if="!box.pokemon.length" class="muted">
           {{ translateUi('盒子是空的，可以用自定义。') }}
         </p>
+        <p v-else-if="!box.withSpeciesData.length" class="muted">{{ translateUi('暂无满足条件的宝可梦') }}</p>
     </Dialog>
 
     <SpeciesSheet

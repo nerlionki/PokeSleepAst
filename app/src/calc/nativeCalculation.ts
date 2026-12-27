@@ -1,10 +1,10 @@
 import { babyEfficiencySteps } from '../../../core/src/calc/babyEfficiency'
 import { sleepSimulationSteps, type SleepSimulationRequest } from '../../../core/src/calc/sleepSimulation'
 import type { BabyEfficiencyRequest } from '../../../core/src/calc/babyEfficiencyMessages'
-import { scoreSearchProgress, scoreSearchSteps, ReviewBuffer, ScoreWorkQueue, createScoreHelper, type ReviewRows, type ReviewBatch, exportProductionRows, importProductionRows } from '../../../core/src/calc/scoreSearch'
+import { scoreSearchProgress, scoreWorkerSteps, ReviewBuffer, ScoreWorkQueue, createScoreHelper, type ReviewRows, type ReviewBatch, exportProductionRows, importProductionRows } from '../../../core/src/calc/scoreSearch'
 import { mealPlanSteps, type MealPlanRequest } from '../../../core/src/calc/mealPlan'
 import type { ScoreRequest } from '../../../core/src/calc/scorePlan'
-import { splitSleepSteps, type SplitRequest } from '../../../core/src/calc/splitSleep'
+import { splitStateCount, splitSleepSteps, type SplitRequest } from '../../../core/src/calc/splitSleep'
 let splitSteps: ReturnType<typeof splitSleepSteps> | null = null
 let splitTotal = 0
 let reviews=new ReviewBuffer()
@@ -22,7 +22,7 @@ export function acceptReviews(rows:ReviewRows) {
   if (batch) reviews.accept(batch,rows)
   batch=undefined
 }
-let scoreSteps: ReturnType<typeof scoreSearchSteps> | null = null
+let scoreSteps: ReturnType<typeof scoreWorkerSteps> | null = null
 let mealSteps: ReturnType<typeof mealPlanSteps> | null = null
 let steps: ReturnType<typeof babyEfficiencySteps> | null = null
 let progress: unknown = null
@@ -34,7 +34,7 @@ export function beginTask(kind: 'baby' | 'sleep' | 'score', request: BabyEfficie
   if (kind === 'baby') {
     if ('splitOptions' in request) {
       splitSteps = splitSleepSteps(request)
-      splitTotal = request.splitOptions.targets.length * 100 * (request.splitOptions.sleepType === 'all' ? 4 : 1)
+      splitTotal = splitStateCount(request.splitOptions)
       return
     }
     const baby = request as BabyEfficiencyRequest
@@ -43,7 +43,7 @@ export function beginTask(kind: 'baby' | 'sleep' | 'score', request: BabyEfficie
     if ('mode' in request && request.mode === 'meal') mealSteps = mealPlanSteps(request as MealPlanRequest)
     else {
       scoreInput=request as ScoreRequest
-      scoreSteps=scoreSearchSteps(scoreInput,undefined,reviews)
+      scoreSteps=scoreWorkerSteps(scoreInput,reviews)
     }
   } else {
     const sleep = request as SleepSimulationRequest

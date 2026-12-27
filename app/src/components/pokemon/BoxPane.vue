@@ -43,6 +43,8 @@ const {
   ocrMsg,
   recentImportUids,
   pendingOcr,
+  boxPendingFields,
+  editingPending,
   resumeCompletion,
   openEdit,
   removePokemon,
@@ -356,7 +358,7 @@ const {
         <PokemonPreview :pokemon="pokemon" class="box-preview">
           <template #actions>
             <button
-              v-if="pokemon.ocrMissing?.length"
+              v-if="boxPendingFields(pokemon).length"
               class="btn"
               type="button"
               @click="resumeCompletion(pokemon)"
@@ -385,8 +387,8 @@ const {
         :shiny="editing.shiny"
         @confirm="confirmEditingField"
       />
-      <p v-if="editing.ocrMissing?.length" class="amber">
-        {{ translateUi('还有') }} {{ editing.ocrMissing.length }}
+      <p v-if="editingPending" class="amber">
+        {{ translateUi('还有') }} {{ editingPending }}
         {{
           translateUi(
             '项待确认；请点选对应字段。未修改的识别占位值仍会保留待补全标记。'

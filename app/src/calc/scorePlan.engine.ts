@@ -1,5 +1,5 @@
 import { withResources } from '../../../core/src/resources/runtime'
-import { ReviewBuffer, ScoreWorkQueue, type ReviewBatch, scoreSearchProgress, scoreSearchSteps } from '../../../core/src/calc/scoreSearch'
+import { ReviewBuffer, ScoreWorkQueue, type ReviewBatch, scoreSearchProgress, scoreWorkerSteps } from '../../../core/src/calc/scoreSearch'
 import { mealPlanSteps, type MealPlanRequest, type MealProgress } from '../../../core/src/calc/mealPlan'
 import type { ScoreRequest } from '../../../core/src/calc/scorePlan'
 
@@ -10,7 +10,7 @@ function isScoreProgress(state: MealProgress): state is Parameters<ScoreWorkQueu
 self.onmessage = ({ data }: MessageEvent<ScoreRequest | MealPlanRequest>) => {
   try {
     const reviews=new ReviewBuffer()
-    const steps = 'mode' in data ? mealPlanSteps(data) : scoreSearchSteps(data,undefined,reviews)
+    const steps = 'mode' in data ? mealPlanSteps(data) : scoreWorkerSteps(data,reviews)
     const queue=new ScoreWorkQueue()
     const helpers=new Map<number,Worker>()
     const failed=new Set<number>()

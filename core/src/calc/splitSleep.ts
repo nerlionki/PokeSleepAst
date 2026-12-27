@@ -1,3 +1,4 @@
+import { createSplitRewards, isRewardKind, rewardLabels, validRewardSession, type RewardKind, type RewardSession } from './splitRewards'
 import runtimeParameters from '../data/runtime-parameters.resource'
 import ruleCatalogs from '../data/rule-catalogs.resource'
 import ruleParameters from '../data/rule-parameters.resource'
@@ -22,7 +23,7 @@ const splitSleep_splitSleepSteps_runtimeParameters = runtimeParameters.modules.s
 
 
 export interface SplitTarget {
-  kind: 'baby' | 'catch' | 'candy' | 'style'
+  kind: 'baby' | 'catch' | 'candy' | 'style' | RewardKind
   pokeId: number
   style: SleepStyleRef
   countWeight: number
@@ -42,14 +43,23 @@ export interface SplitOptions {
   iterations: number
   precision?: EfficiencyPrecision
 }
-export const newSplitTarget = (kind: SplitTarget['kind'], pokeId: number, style: SleepStyleRef = ''): SplitTarget => ({ kind, pokeId, style: resolveSleepStyleRef(style) ?? style, ...cloneData(clientFactoryDefaults.modules.factory_splitSleep.newSplitTarget) })
+export function newSplitTarget(kind: SplitTarget['kind'], pokeId: number, style: SleepStyleRef = ''): SplitTarget {
+  const subject = isRewardKind(kind) ? { pokeId: 0, style: '' } : { pokeId, style: resolveSleepStyleRef(style) ?? style }
+  return { kind, ...subject, ...cloneData(factory_splitSleep_config_clientFactoryDefaults.newSplitTarget) }
+}
 export function defaultSplitOptions(): SplitOptions {
   const options = cloneData(factory_splitSleep_config_clientFactoryDefaults["defaultSplitOptions"]) as unknown as SplitOptions
   return { ...options, precision: options.precision ?? 'low' }
 }
-export const splitTargetKey = (target: SplitTarget) => target.kind === 'style' ? `style:${resolveSleepStyleRef(target.style) ?? target.style}`
-  : `${target.kind}:${target.kind === 'candy' ? familyOf(target.pokeId) : normalizeBabyEfficiencyPokemonId(target.pokeId)}`
+export function splitTargetKey(target: SplitTarget) {
+  if (isRewardKind(target.kind)) return target.kind
+  if (target.kind === 'style') return `style:${resolveSleepStyleRef(target.style) ?? target.style}`
+  return `${target.kind}:${target.kind === 'candy' ? familyOf(target.pokeId) : normalizeBabyEfficiencyPokemonId(target.pokeId)}`
+}
 export function splitTargetStatus(target: SplitTarget, island: IslandId, strength: number, activity?: ResearchActivitySelection) {
+  if (isRewardKind(target.kind)) return {
+    label: rewardLabels[target.kind], namedStyle: undefined, available: true, unlocked: true, unlockStrength: null, reason: '',
+  }
   const internalId = target.kind === 'style' ? resolveSleepStyleRef(target.style) : undefined
   const matches = (row: SleepStyleRow) => !row.limited && row.pokeId === target.pokeId && raeSleepStyleId(row) === internalId
   const style = internalId == null ? undefined : researchSleepStyles(SLEEP_STYLES, researchActivity(activity)).find(row => row.island === island && matches(row))
@@ -63,9 +73,10 @@ export function splitTargetStatus(target: SplitTarget, island: IslandId, strengt
   return { label, namedStyle, available, unlocked, unlockStrength, reason }
 }
 function validTarget(target: SplitTarget): boolean {
-  if (!target || !['baby', 'catch', 'candy', 'style'].includes(target.kind)) return false
+  if (!target || (!isRewardKind(target.kind) && !['baby', 'catch', 'candy', 'style'].includes(target.kind))) return false
   if (![target.countWeight, target.candyWeight, target.probabilityWeight].every(n => Number.isFinite(n) && n >= 0)) return false
   if (target.statistic != null && !['expectation', 'first-hit'].includes(target.statistic)) return false
+  if (isRewardKind(target.kind)) return true
   return target.kind !== 'style' ? BABY_POKEMON_IDS.includes(normalizeBabyEfficiencyPokemonId(target.pokeId))
     : Number.isSafeInteger(target.pokeId) && target.pokeId > 0 && (typeof target.style === 'string' ? target.style.length > 0 : resolveSleepStyleRef(target.style) != null)
 }
@@ -82,6 +93,7 @@ export function normalizeSplitOptions(saved?: Partial<SplitOptions> | null): Spl
   if (value.precision == null || !['low', 'medium', 'high'].includes(value.precision)) value.precision = defaultSplitOptions().precision
   const seen = new Set<string>()
   value.targets = (Array.isArray(saved?.targets) ? saved.targets : []).filter(validTarget).flatMap((target): SplitTarget[] => {
+    if (isRewardKind(target.kind)) return [{ ...target, pokeId: 0, style: '' }]
     if (target.kind === 'style') return [{ ...target, style: resolveSleepStyleRef(target.style) ?? target.style }]
     const normalized = { ...target, pokeId: normalizeBabyEfficiencyPokemonId(target.pokeId) }
     if (normalized.kind !== 'baby') return [normalized]
@@ -93,11 +105,13 @@ export function normalizeSplitOptions(saved?: Partial<SplitOptions> | null): Spl
   })
   return value
 }
-export type SplitMetricKind = 'count' | 'candy' | 'probability'
+export type SplitMetricKind = 'count' | 'candy' | 'probability' | RewardKind
 export interface SplitMetric { targetIndex: number, kind: SplitMetricKind, label: string, weight: number }
 export function splitMetrics(options: SplitOptions): SplitMetric[] {
   return options.targets.flatMap<SplitMetric>((target, targetIndex) => {
     const status = splitTargetStatus(target, options.island, options.strength, options.activity)
+    // Single-value objectives share the existing count weight and its resource default.
+    if (isRewardKind(target.kind)) return [{ targetIndex, kind: target.kind, label: status.label, weight: target.countWeight }]
     if (target.kind === 'style') return [{ targetIndex, kind: target.statistic === 'expectation' ? 'count' : 'probability', label: status.label, weight: status.unlocked ? target.probabilityWeight : 0 }]
     const count = { targetIndex, kind: 'count' as const, label: `${status.label} · 只数`, weight: target.countWeight }
     const candy = { targetIndex, kind: 'candy' as const, label: `${status.label} · 家族糖果`, weight: target.candyWeight }
@@ -133,8 +147,8 @@ export interface SplitResult {
 }
 interface SessionMetric { count: number, probability: number, candies: number[] }
 interface Session extends SessionMetric { second: SessionMetric, camp?: SessionMetric }
-export const SPLIT_CHECKPOINT_VERSION = 13
-export interface SplitCheckpoint { version: typeof SPLIT_CHECKPOINT_VERSION, signature: string, clock?: ResearchActivitySelection['clock'], startDate?: string, pendingPokemon?: number[], completed: number, sessions: Session[][] }
+export const SPLIT_CHECKPOINT_VERSION = 14
+export interface SplitCheckpoint { version: typeof SPLIT_CHECKPOINT_VERSION, signature: string, clock?: ResearchActivitySelection['clock'], startDate?: string, pendingPokemon?: number[], completed: number, sessions: Session[][], rewards?: RewardSession[] }
 export interface SplitRequest { splitOptions: SplitOptions, checkpoint?: SplitCheckpoint }
 export type SplitMessage = { type: 'checkpoint', checkpoint: SplitCheckpoint } | { type: 'progress', completed: number, total: number } | { type: 'result', result: SplitResult } | { type: 'error', message: string }
 export function splitScore(values: number[], maxima: number[], metrics: SplitMetric[]): number | null {
@@ -187,6 +201,15 @@ function fixedPool(island: EfficiencyIsland, strength: number) {
   return island.styles.filter(row => row.unlockStrength <= Math.max(1, strength))
     .sort((a, b) => Math.max(1, a.unlockStrength) - Math.max(1, b.unlockStrength))
 }
+// The three reward targets are projections of one research task.
+function splitTasks(options: SplitOptions) {
+  const first = options.targets.findIndex(target => isRewardKind(target.kind))
+  return options.targets.filter((target, i) => i === first || !isRewardKind(target.kind))
+}
+export function splitStateCount(options: SplitOptions) {
+  return splitTasks(options).length * 100 * (options.sleepType === 'all' ? EFFICIENCY_SLEEP_TYPES.length : 1)
+}
+
 /** User-approved 100-score search; DPR/rewards stay in the existing shared model. */
 export function* splitSleepSteps(request: SplitRequest): Generator<SplitCheckpoint, SplitResult> {
   const context = researchTaskActivity(request.splitOptions.activity, request.checkpoint && { clock: request.checkpoint.clock, startDate: request.checkpoint.startDate, pendingPokemon: request.checkpoint.pendingPokemon })
@@ -202,9 +225,13 @@ export function* splitSleepSteps(request: SplitRequest): Generator<SplitCheckpoi
   if (checkpoint && (checkpoint.version !== SPLIT_CHECKPOINT_VERSION || checkpoint.signature !== signature)) throw new Error('拆觉规则或参数已变化，请重新计算')
   if (checkpoint && JSON.stringify(checkpoint.pendingPokemon) !== JSON.stringify(context.pendingPokemon)) checkpoint = undefined
   const types = options.sleepType === 'all' ? EFFICIENCY_SLEEP_TYPES : [options.sleepType]
-  const total = options.targets.length * 100 * types.length
-  if (checkpoint && (!Number.isInteger(checkpoint.completed) || checkpoint.completed < 0 || checkpoint.completed > total || checkpoint.sessions.length !== options.targets.length)) throw new Error('拆觉检查点无效，请重新计算')
-  const sessions: Session[][] = checkpoint ? JSON.parse(JSON.stringify(checkpoint.sessions)) : options.targets.map(() => [])
+  const tasks = splitTasks(options)
+  const total = splitStateCount(options)
+  if (checkpoint && (!Number.isInteger(checkpoint.completed) || checkpoint.completed < 0 || checkpoint.completed > total || checkpoint.sessions.length !== tasks.length)) throw new Error('拆觉检查点无效，请重新计算')
+  const sessions: Session[][] = checkpoint ? JSON.parse(JSON.stringify(checkpoint.sessions)) : tasks.map(() => [])
+  const rewardIndex = tasks.findIndex(target => isRewardKind(target.kind))
+  const rewards = rewardIndex < 0 ? undefined : [...(checkpoint?.rewards ?? [])]
+  const rewardAt = rewards && createSplitRewards(options, context)
   let completed = checkpoint?.completed ?? 0
   const precedingCounts = options.campTicket ? 10 : 9
   const reuseDraw = !options.campTicket && sameResearchRules(context)
@@ -214,15 +241,21 @@ export function* splitSleepSteps(request: SplitRequest): Generator<SplitCheckpoi
     && session.candies.every(value => Number.isFinite(value) && value >= 0))
   if (checkpoint) {
     for (let i = 0; i < completed; i++) {
-      const session = sessions[Math.floor(i / (100 * types.length))]?.[i % (100 * types.length)]
+      const targetIndex = Math.floor(i / (100 * types.length))
+      const offset = i % (100 * types.length)
+      if (targetIndex === rewardIndex) {
+        if (!validRewardSession(rewards?.[offset])) throw new Error('拆觉检查点无效，请重新计算')
+        continue
+      }
+      const session = sessions[targetIndex]?.[offset]
       if (!session || !validSession(session) || !validSession(session.second) || (options.campTicket && !validSession(session.camp))) {
         throw new Error('拆觉检查点无效，请重新计算')
       }
     }
   }
   const startTarget = Math.floor(completed / (100 * types.length))
-  const preparedTargets = options.targets.map((target, targetIndex) => {
-    if (targetIndex < startTarget) return undefined
+  const preparedTargets = tasks.map((target, targetIndex) => {
+    if (targetIndex < startTarget || isRewardKind(target.kind)) return undefined
     const status = splitTargetStatus(target, options.island, options.strength, context)
     const base = efficiencyIslands(target.pokeId, target.kind === 'style' ? target.style : undefined, context, target.kind === 'candy' ? 'candy' : undefined).find(row => row.id === options.island)!
     const statistic: 'first-hit' | 'expectation' = target.kind === 'style' && target.statistic !== 'expectation' ? 'first-hit' : 'expectation'
@@ -269,13 +302,21 @@ export function* splitSleepSteps(request: SplitRequest): Generator<SplitCheckpoi
     return results[0]!
   }
   for (const [targetIndex, target] of preparedTargets.entries()) {
-    if (!target) continue
+    if (targetIndex < startTarget) continue
     for (let score = 1; score <= (splitSleep_splitSleepSteps_runtimeParameters.p003 as 100); score++) {
       for (const [typeIndex, type] of types.entries()) {
         const offset = (score - 1) * types.length + typeIndex
         if (targetIndex * 100 * types.length + offset < completed) continue
         const power = drowsyPower(score, options.strength, options.eventMult)
         const encounters = encounterCount(options.island, power)
+        if (!target) {
+          // A second sleep of this score can only follow the complementary score.
+          const previous = drowsyPower((splitSleep_splitSleepSteps_runtimeParameters.p006 as 100) - score, options.strength, options.eventMult)
+          const before = encounterCount(options.island, previous) + Number(!!options.campTicket)
+          rewards![offset] = rewardAt!(type, power, encounters, before)
+          completed++
+          continue
+        }
         const simulate = (campTicket: boolean, second = false): SessionMetric => {
           const simulation = simulationsFor(target, type, power, encounters, campTicket, second)
           return simulation ? {
@@ -292,11 +333,12 @@ export function* splitSleepSteps(request: SplitRequest): Generator<SplitCheckpoi
         sessions[targetIndex]![offset] = session
         completed++
       }
-      yield { version: SPLIT_CHECKPOINT_VERSION, signature, clock: context.clock, startDate: context.startDate, pendingPokemon: context.pendingPokemon, completed, sessions }
+      yield { version: SPLIT_CHECKPOINT_VERSION, signature, clock: context.clock, startDate: context.startDate, pendingPokemon: context.pendingPokemon, completed, sessions, rewards }
     }
-    target.cache.clear()
+    target?.cache.clear()
     preparedTargets[targetIndex] = undefined
   }
+  const taskIndices = options.targets.map(target => tasks.indexOf(target))
   const metrics = splitMetrics(options), candidates: SplitCandidate[] = []
   const sleep = (score: number, sleepType: SleepType): SplitSleep => {
     const power = drowsyPower(score, options.strength, options.eventMult)
@@ -305,11 +347,20 @@ export function* splitSleepSteps(request: SplitRequest): Generator<SplitCheckpoi
   const add = (first: number, firstType: number, secondType?: number) => {
     const sleeps = [sleep(first, types[firstType]!)]
     if (secondType != null) sleeps.push(sleep((splitSleep_splitSleepSteps_runtimeParameters.p006 as 100) - first, types[secondType]!))
+    const firstIndex = (first - 1) * types.length + firstType
+    const secondIndex = secondType == null ? undefined : ((splitSleep_splitSleepSteps_runtimeParameters.p007 as 99) - first) * types.length + secondType
     const values = metrics.map(metric => {
-      const rows = sessions[metric.targetIndex]!
-      const normalFirst = rows[(first - 1) * types.length + firstType]!
+      if (isRewardKind(metric.kind)) {
+        const a = rewards![firstIndex]!.first
+        const b = secondIndex == null ? undefined : rewards![secondIndex]!.second
+        const shards = a.shards + (b?.shards ?? 0)
+        const exp = a.researchExp + (b?.researchExp ?? 0)
+        return metric.kind === 'shards' ? shards : metric.kind === 'researchExp' ? exp : shards + exp
+      }
+      const rows = sessions[taskIndices[metric.targetIndex]!]!
+      const normalFirst = rows[firstIndex]!
       const a = options.campTicket ? normalFirst.camp! : normalFirst
-      const b = secondType == null ? null : rows[((splitSleep_splitSleepSteps_runtimeParameters.p007 as 99) - first) * types.length + secondType]?.second
+      const b = secondIndex == null ? null : rows[secondIndex]?.second
       if (!a || (secondType != null && !b)) throw new Error('拆觉检查点缺少研究结果，请重新计算')
       if (metric.kind === 'count') return a.count + (b?.count ?? 0)
       if (metric.kind === 'probability') return b ? 1 - (1 - a.probability) * (1 - b.probability) : a.probability

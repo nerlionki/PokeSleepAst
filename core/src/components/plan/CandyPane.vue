@@ -33,7 +33,7 @@ const imported = ref(new Set<string>())
 const expandedRows = ref(new Set<string>())
 const draft = ref<CandyRow | null>(null)
 const draftStocks = ref<Partial<Record<string, number>>>({})
-const boxList = computed(() => [...box.pokemon].reverse())
+const boxList = computed(() => [...box.withSpeciesData].reverse())
 
 function openImport() {
   imported.value = new Set()
@@ -127,7 +127,7 @@ function missingOf(index: number) {
     <p v-if="active.missing" class="amber">{{ translateUi("缺糖") }} {{ active.missing.toLocaleString('zh-CN') }} {{ translateUi("颗") }}</p>
     <div class="row">
       <button class="btn" type="button" aria-haspopup="dialog" @click="addRow">{{ translateUi("新增宝可梦") }}</button>
-      <button class="btn" type="button" :disabled="!box.pokemon.length" @click="openImport">{{ translateUi("从 Box 导入") }}</button>
+      <button class="btn" type="button" :disabled="!box.withSpeciesData.length" @click="openImport">{{ translateUi("从 Box 导入") }}</button>
     </div>
     </div>
     <div ref="scrollArea" class="stack candy-list" @scroll="candyScroll.trackListScroll" :aria-label="translateUi('糖果增强宝可梦列表')" tabindex="0">

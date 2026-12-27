@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatExpectation } from '../../ui/expectation'
 import TimeField from '../shared/TimeField.vue'
 import Dialog from '#platform/Dialog.vue'
 import { gameText, t as translateUi } from '../../ui/i18n'
@@ -89,7 +90,7 @@ const recommendations = computed(() => {
   return goalOptions.map(({ id, label }) => {
     const best = rankedSolutions(solutions, id)[0]!
     return { id, label, mean: best.mean, variance: best.variance, p10: best.p10 ?? best.min,
-      swaps: (best.averageSwaps ?? 0).toFixed(1) }
+      swaps: formatExpectation(best.averageSwaps ?? 0) }
   })
 })
 function showRecommendation(id: ScoreGoal) {
@@ -459,7 +460,7 @@ function carriedLabel(slot: number) {
               :class="{ active: goal === item.id && selected === 0 }" :aria-pressed="goal === item.id && selected === 0"
               @click="showRecommendation(item.id)">
               <span class="score-goal-name">{{ translateUi(item.label) }}</span>
-              <strong class="score-goal-mean">{{ number(item.mean) }}</strong>
+              <strong class="score-goal-mean">{{ formatExpectation(item.mean) }}</strong>
               <span class="score-goal-tail">{{ item.id === 'stable' ? varianceLabel(item.variance) : 'P10 ' + number(item.p10) }}</span>
               <span class="score-goal-swaps">{{ translateUi('平均换队 {count} 次', { count: item.swaps }) }}</span>
             </button>
@@ -468,7 +469,7 @@ function carriedLabel(slot: number) {
         <div class="score-header">
           <div>
             <p class="muted">{{ scoreLabel }}<span v-if="selected"> · {{ translateUi('方案') }} {{ selected + 1 }}</span></p>
-            <strong class="score-total">{{ number(result.options.initialStrength + solution.mean) }}</strong>
+            <strong class="score-total">{{ formatExpectation(result.options.initialStrength + solution.mean) }}</strong>
           </div>
           <button class="btn ghost" type="button" @click="detailsOpen = true">{{ translateUi("详情") }}</button>
         </div>
@@ -480,7 +481,7 @@ function carriedLabel(slot: number) {
       </article>
       <Dialog v-if="detailsOpen" variant="drawer" :title="translateUi('规划详情')" @close="detailsOpen = false">
         <article class="card stack">
-          <h3>{{ scoreLabel }} {{ number(result.options.initialStrength + solution.mean) }}</h3>
+          <h3>{{ scoreLabel }} {{ formatExpectation(result.options.initialStrength + solution.mean) }}</h3>
           <ScoreEnergyChart v-if="energyChart" :chart="energyChart" />
         </article>
         <article class="card stack">
@@ -504,24 +505,24 @@ function carriedLabel(slot: number) {
           <p v-if="!actions.length" class="muted">{{ translateUi("这一天没有安排操作。") }}</p>
         </article>
         <article class="card stack">
-          <p v-if="goal === 'stable'">{{ translateUi('新增能量方差 {value} · 平均换队 {count} 次', { value: varianceText(solution.variance), count: (solution.averageSwaps ?? 0).toFixed(1) }) }}</p>
-          <p v-else>{{ translateUi('新增能量第10百分位 {energy} · 平均换队 {count} 次', { energy: number(solution.p10 ?? solution.min), count: (solution.averageSwaps ?? 0).toFixed(1) }) }}</p>
-          <p>{{ translateUi("初始") }} {{ number(result.options.initialStrength) }} {{ translateUi("＋ 平均新增") }} {{ number(solution.mean) }}</p>
+          <p v-if="goal === 'stable'">{{ translateUi('新增能量方差 {value} · 平均换队 {count} 次', { value: varianceText(solution.variance), count: formatExpectation(solution.averageSwaps ?? 0) }) }}</p>
+          <p v-else>{{ translateUi('新增能量第10百分位 {energy} · 平均换队 {count} 次', { energy: number(solution.p10 ?? solution.min), count: formatExpectation(solution.averageSwaps ?? 0) }) }}</p>
+          <p>{{ translateUi("初始") }} {{ number(result.options.initialStrength) }} {{ translateUi("＋ 平均新增") }} {{ formatExpectation(solution.mean) }}</p>
           <p class="muted">{{ solution.simulations }} {{ translateUi("次模拟的新增能量范围") }} {{ number(solution.min) }}–{{ number(solution.max) }}{{ translateUi("，标准差") }} {{ number(solution.deviation) }}{{ translateUi("。范围是本次样本的最小／最大值。") }}</p>
           <p v-if="result.baseline && (result.options.fixed?.length || result.options.excluded?.length)" class="muted">{{ translateUi('固定和排除仅影响推荐方案，对照队伍保持原有成员。') }}</p>
-          <p v-if="result.baseline" class="muted">{{ translateUi("我的队伍") }} · {{ result.baseline.name }} {{ translateUi("· 平均新增") }} {{ number(result.baseline.solution.mean) }}</p>
+          <p v-if="result.baseline" class="muted">{{ translateUi("我的队伍") }} · {{ result.baseline.name }} {{ translateUi("· 平均新增") }} {{ formatExpectation(result.baseline.solution.mean) }}</p>
           <p v-if="baselineDelta.length" class="muted">
-            <span v-for="entry in baselineDelta" :key="entry.label"> {{ translateUi(entry.label) }} {{ entry.value > 0 ? '+' : '' }}{{ number(entry.value) }}</span>
+            <span v-for="entry in baselineDelta" :key="entry.label"> {{ translateUi(entry.label) }} {{ entry.value > 0 ? '+' : '' }}{{ formatExpectation(entry.value) }}</span>
           </p>
           <p v-if="busy" class="muted" role="status">{{ translateUi('正在规划 {arg1}%', { arg1: String(percent) }) }}</p>
           <template v-else>
             <p v-if="solution.sensitivity.length" class="muted">{{ translateUi('回退复核：') }}
-              <span v-for="row in solution.sensitivity" :key="row.rollback" class="score-control">{{ row.rollback }} {{ translateUi('· 平均新增') }} {{ number(row.mean) }}</span>
+              <span v-for="row in solution.sensitivity" :key="row.rollback" class="score-control">{{ row.rollback }} {{ translateUi('· 平均新增') }} {{ formatExpectation(row.mean) }}</span>
             </p>
-            <p v-if="solution.withoutDecay" class="muted">{{ translateUi('无技能衰退对照') }} {{ translateUi('· 平均新增') }} {{ number(solution.withoutDecay.mean) }}</p>
+            <p v-if="solution.withoutDecay" class="muted">{{ translateUi('无技能衰退对照') }} {{ translateUi('· 平均新增') }} {{ formatExpectation(solution.withoutDecay.mean) }}</p>
             <p class="muted">{{ translateUi("比较") }} {{ result.compared }} {{ translateUi("个方案，共") }} {{ result.simulations }} {{ translateUi("次模拟，用时") }} {{ (result.elapsedMs / 1000).toFixed(1) }} {{ translateUi("秒。") }}</p>
           </template>
-          <div class="field"><label for="score-solution">{{ translateUi("比较其他方案") }}</label><select id="score-solution" v-model.number="selected"><option v-for="(s, i) in result.solutions" :key="i" :value="i">{{ translateUi("方案") }} {{ i + 1 }} {{ translateUi("· 平均新增") }} {{ number(s.mean) }}{{ result.options.goal === 'stable' ? ' · ' + varianceLabel(s.variance) : result.options.goal === 'easy' ? ' · ' + translateUi('平均换队 {count} 次', {count: (s.averageSwaps ?? 0).toFixed(1)}) : '' }}</option></select></div>
+          <div class="field"><label for="score-solution">{{ translateUi("比较其他方案") }}</label><select id="score-solution" v-model.number="selected"><option v-for="(s, i) in result.solutions" :key="i" :value="i">{{ translateUi("方案") }} {{ i + 1 }} {{ translateUi("· 平均新增") }} {{ formatExpectation(s.mean) }}{{ result.options.goal === 'stable' ? ' · ' + varianceLabel(s.variance) : result.options.goal === 'easy' ? ' · ' + translateUi('平均换队 {count} 次', {count: formatExpectation(s.averageSwaps ?? 0)}) : '' }}</option></select></div>
         </article>
         <article class="card stack">
           <p>{{ translateUi("优先") }} {{ priorityRecipes.map(id => gameText(recipeById(id)?.name ?? '当前可用料理')).join(' / ') }}{{ translateUi("；预留") }} {{ solution.policy.reserveMeals }} {{ translateUi("餐食材，白天至少间隔") }} {{ solution.policy.rotateMinutes }} {{ translateUi("分钟考虑轮换。") }}</p>
@@ -557,7 +558,7 @@ function carriedLabel(slot: number) {
 .score-goal-mean { font-size: var(--font-14); }
 .score-goal-tail, .score-goal-swaps { color: var(--muted); }
 .score-control { display: inline-block; margin-right: 12px; }
-.score-header { justify-content: space-between; display: flex; align-items: center; gap: 12px; }
+.score-header { flex-wrap: wrap; justify-content: space-between; display: flex; align-items: center; gap: 12px; }
 .score-total { font-size: 28px; font-variant-numeric: tabular-nums; }
 .score-plan p { margin: 0; overflow-wrap: anywhere; }
 .score-choice { display: flex; align-items: center; gap: 8px; min-height: 44px; text-align: left; white-space: normal; }

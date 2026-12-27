@@ -63,7 +63,7 @@ function toggle(id: number) {
         <p class="muted">{{ translateUi("日产量 Top3") }}</p>
         <p v-for="(p, index) in top(i.id)" :key="p.id" class="ing-top-line">
           <PokeSprite :id="p.id" :name="p.name" :ribbon-hours="productionRibbonHours(p.id)" />
-          <span>{{ index + 1 }}. {{ gameText(p.name) }} · {{ p.total.toFixed(1) }} {{ translateUi("个/日") }}</span>
+          <span>{{ index + 1 }}. {{ gameText(p.name) }} · {{ p.total.toFixed(2) }} {{ translateUi("个/日") }}</span>
         </p>
         <p v-if="!top(i.id).length" class="muted">{{ translateUi("没有宝可梦能产出这个食材。") }}</p>
         <DataRow

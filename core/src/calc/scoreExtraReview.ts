@@ -2,6 +2,7 @@ import { percentile10 } from './scoreOptimizer'
 import { seededRandom, type ScoreSolution, type ScoreGoal } from './scorePlan'
 
 export const reviewBlock = 25
+export const boundaryBudget = 50
 
 function standardError(values: number[]) {
   const mean = values.reduce((sum,x)=>sum+x,0)/values.length
@@ -38,7 +39,7 @@ export function stableReliefReview(solutions:ScoreSolution[], totals:number[][],
   return [best,challenger].filter(i=>totals[i]!.length===n)
 }
 
-type ReviewPair = { slots:number[], margin:number }
+export type ReviewPair = { slots:number[], margin:number, independent?:boolean }
 
 // Review seeds are ordered prefixes. An unpaired suffix can move a leader
 // or the 95% cutoff, but must never enter the paired error estimate.
@@ -78,26 +79,25 @@ function closePairs(solutions:ScoreSolution[], totals:number[][], goals:readonly
   return pairs
 }
 
-function allocate(pairs:ReviewPair[], available:number, cost:(i:number)=>number, onePair:boolean) {
-  const selected=new Set<number>()
-  // Re-rank after filling missing blocks, before extending any tied pairs.
-  let aligning=false
-  for(const {slots} of pairs.sort((x,y)=>x.slots.length-y.slots.length || x.margin-y.margin)){
-    if(aligning && slots.length>1)break
-    const needed=slots.reduce((n,i)=>n+(selected.has(i)?0:cost(i)),0)
-    if(needed>available)continue
-    available-=needed
-    aligning=slots.length===1
-    for(const i of slots)selected.add(i)
-    if(onePair)break
+// Compare close contenders on the same seeds. Charge a shared leader once.
+// A partial block can replace the winner solely because the remaining plans
+// kept their shorter prefix. Only extend a complete group within budget.
+export function allocateReview(pairs:ReviewPair[], available:number, cost:(i:number)=>number) {
+  const aligning=pairs.some(p=>p.slots.length===1)
+  const ordinary=new Set<number>(), relief=new Set<number>()
+  for(const {slots,independent} of pairs){
+    if(aligning && slots.length>1)continue
+    for(const slot of slots)(independent?relief:ordinary).add(slot)
   }
-  return [...selected]
+  for(const slot of ordinary)if(!relief.has(slot))available-=cost(slot)
+  if(available<0)return [...relief]
+  return [...new Set([...ordinary,...relief])]
 }
 
-export function closeFinalists(solutions:ScoreSolution[], totals:number[][], goals:readonly ScoreGoal[],
-  base:number, available:number, key:(solution:ScoreSolution)=>string, cost:(i:number)=>number=()=>reviewBlock) {
+export function finalistPairs(solutions:ScoreSolution[], totals:number[][], goals:readonly ScoreGoal[],
+  base:number, available:number, key:(solution:ScoreSolution)=>string) {
   if(available<reviewBlock)return []
-  return allocate(closePairs(solutions,totals,goals,base,0,solutions.map(key)),available,cost,false)
+  return closePairs(solutions,totals,goals,base,0,solutions.map(key))
 }
 
 // Optional finalists are already deduplicated on admission. Recheck just
@@ -105,7 +105,9 @@ export function closeFinalists(solutions:ScoreSolution[], totals:number[][], goa
 export function easyBoundaryReview(solutions:ScoreSolution[], totals:number[][], first:number,
   base:number, available:number, cost:(i:number)=>number=()=>reviewBlock):number[] {
   if(available<reviewBlock || first<0)return []
-  return allocate(closePairs(solutions,totals,['easy'],base,first),available,cost,true)
+  const pairs=closePairs(solutions,totals,['easy'],base,first)
+  pairs.sort((a,b)=>a.slots.length-b.slots.length || a.margin-b.margin)
+  return pairs.find(({slots})=>slots.reduce((n,i)=>n+cost(i),0)<=available)?.slots??[]
 }
 
 export function combineReviews(first:ScoreSolution, extra:ScoreSolution, totals:number[]):ScoreSolution {

@@ -1,2 +1,2 @@
 // SHA-256 of the sorted fallback table hashes.
-export const bundledRevision = '131dda5508e97c24972034f6570d63c22a59c70fb51f0431fdd3531617effd32'
+export const bundledRevision = '398500682eaa829f0529412dbb54d89c129e340e1ae28cb9a2469d31f36514ca'

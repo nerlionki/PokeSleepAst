@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatExpectation } from '../../ui/expectation'
 import { gameText, t as translateUi } from '../../ui/i18n'
 import { gameLabel } from '../../ui/gameLabels'
 import clientDefaults from '../../data/client-defaults.resource'
@@ -36,7 +37,7 @@ const curveSeries = computed(() => {
   <section class="card stack efficiency-result">
     <header class="row result-header">
       <h3>{{ translateUi(title) }}</h3>
-      <strong v-if="optimum.intervals.length" class="result-value">{{ format(probability ? optimum.value * 100 : optimum.value) }} {{ probability ? translateUi("% / 天") : translateUi("{arg1}/天", { arg1: String(unit) }) }}</strong>
+      <strong v-if="optimum.intervals.length" class="result-value">{{ probability ? format(optimum.value * 100) : formatExpectation(optimum.value) }} {{ probability ? translateUi("% / 天") : translateUi("{arg1}/天", { arg1: String(unit) }) }}</strong>
     </header>
     <p v-if="!optimum.intervals.length" class="muted">{{ translateUi("本次搜索没有遇到目标的方案。") }}</p>
     <template v-else>

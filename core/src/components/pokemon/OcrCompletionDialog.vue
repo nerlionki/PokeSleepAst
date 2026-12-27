@@ -12,7 +12,7 @@ import { cloneData } from '../../calc/dataClone'
 import { computed, reactive } from 'vue'
 import type { BoxPokemon } from '../../types'
 import { boxLabel } from '../../calc/boxFilter'
-import { completeOcrFields, normalizeOcrMissing, OCR_FIELD_LABELS, ocrChoices, type OcrSelections } from '../../calc/ocrCompletion'
+import { boxPendingFields, completeOcrFields, OCR_FIELD_LABELS, ocrChoices, type OcrSelections } from '../../calc/ocrCompletion'
 import { POKEMON_LEVEL_MAX } from '../../calc/xp'
 import { pokeById } from '../../calc/data'
 import { skillMaxFor } from '../../calc/mainSkills'
@@ -23,9 +23,9 @@ const components_pokemon_OcrCompletionDialog_config_clientDefaults = clientDefau
 const props = defineProps<{ pokemon: BoxPokemon; remaining: number }>()
 const emit = defineEmits<{ save: [pokemon: BoxPokemon]; pause: [pokemon: BoxPokemon] }>()
 const selections = reactive<OcrSelections>((cloneData(components_pokemon_OcrCompletionDialog_config_clientDefaults["selectionsInitial"]) as unknown as OcrSelections))
-const fields = computed(() => normalizeOcrMissing(props.pokemon.ocrMissing))
+const fields = computed(() => boxPendingFields(props.pokemon))
 const completed = computed(() => completeOcrFields(props.pokemon, selections))
-const pending = computed(() => normalizeOcrMissing(completed.value.ocrMissing).length)
+const pending = computed(() => boxPendingFields(completed.value).length)
 const skillMax = computed(() => skillMaxFor(pokeById(props.pokemon.pokeId)?.mainSkill ?? ''))
 function pause() { emit('pause', completed.value) }
 </script>

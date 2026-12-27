@@ -9505,5 +9505,65 @@
     "status": "partial",
     "berryId": 13,
     "sleepTypeId": 1
+  },
+  {
+    "id": 872,
+    "name": "雪吞虫",
+    "formKey": "雪吞虫",
+    "status": "partial",
+    "nationalDex": 872,
+    "runtimeId": null,
+    "availableFrom": "2026-12-21T15:00:00",
+    "timeBasis": "game-local",
+    "islands": [
+      "greengrass",
+      "snowdrop",
+      "greenex"
+    ],
+    "source": "https://www.pokemonsleep.net/zh/news/343730373637353530353537333233323638/",
+    "sources": [
+      {
+        "kind": "official",
+        "url": "https://www.pokemonsleep.net/zh/news/343730373637353530353537333233323638/",
+        "checkedOn": "2026-12-09"
+      }
+    ],
+    "imageAvailable": true,
+    "imageSource": "https://cdn.raenonx.cc/api/content/pks?src=/images/pokemon/portrait/872.png",
+    "imageFile": "pokemon/portrait/872.webp",
+    "berryId": 6,
+    "sleepTypeId": 4,
+    "berryType": "冰",
+    "sleepType": "淺淺入夢"
+  },
+  {
+    "id": 873,
+    "name": "雪绒蛾",
+    "formKey": "雪绒蛾",
+    "status": "partial",
+    "nationalDex": 873,
+    "runtimeId": null,
+    "availableFrom": "2026-12-21T15:00:00",
+    "timeBasis": "game-local",
+    "islands": [
+      "greengrass",
+      "snowdrop",
+      "greenex"
+    ],
+    "source": "https://www.pokemonsleep.net/zh/news/343730373637353530353537333233323638/",
+    "sources": [
+      {
+        "kind": "official",
+        "url": "https://www.pokemonsleep.net/zh/news/343730373637353530353537333233323638/",
+        "checkedOn": "2026-12-09"
+      }
+    ],
+    "imageAvailable": true,
+    "imageSource": "https://cdn.raenonx.cc/api/content/pks?src=/images/pokemon/portrait/873.png",
+    "imageFile": "pokemon/portrait/873.webp",
+    "berryId": 6,
+    "sleepTypeId": 4,
+    "berryType": "冰",
+    "sleepType": "淺淺入夢"
   }
 ]

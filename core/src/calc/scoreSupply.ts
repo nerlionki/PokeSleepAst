@@ -118,23 +118,53 @@ type Menu = readonly {options:readonly {recipe:{ingredients:readonly {id:number,
 // so eviction of the original factor does not keep its support alive.
 export class SupplyProjectionCache {
   private readonly ids=new WeakMap<Outcome[],number>()
+  private readonly peaks=new WeakMap<Outcome[],Food>()
+  peak(factor:Outcome[]){
+    let value=this.peaks.get(factor)
+    if(!value){
+      value=factorPeak(factor)
+      this.peaks.set(factor,value)
+    }
+    return value
+  }
   private readonly results=new Map<string,Outcome[]>()
+  // A different roster can still produce the same ordered delivery factors
+  // and recipe deficits. Cache the joined distribution, not the live bag.
+  private readonly menus=new Map<string,Outcome[]>()
+  private menuRows=0
+  private factorId(factor:Outcome[]){
+    let id=this.ids.get(factor)
+    if(!id)this.ids.set(factor,id=++this.serial)
+    return id
+  }
+  menuKey(factors:Outcome[][],needs:Map<string,Food>){
+    if(needs.size>32 || factors.length>64)return
+    let key=''
+    for(const factor of factors)key+=this.factorId(factor)+','
+    for(const requirement of needs.keys())key+='|'+requirement
+    return key
+  }
+  menu(key:string){return this.menus.get(key)}
+  saveMenu(key:string,rows:Outcome[]){
+    if(rows.length>128)return
+    if(this.menus.size>=128 || this.menuRows+rows.length>1024){
+      this.menus.clear()
+      this.menuRows=0
+    }
+    this.menus.set(key,rows)
+    this.menuRows+=rows.length
+  }
   private serial=0
   private size=0
   project(factors:Outcome[][],cuts:Map<string,number[]>,shared:Set<string>){
-    if(factors.length===1)return projectFactors(factors,cuts,shared)
     let key=''
-    for(const factor of factors){
-      let id=this.ids.get(factor)
-      if(!id)this.ids.set(factor,id=++this.serial)
-      key+=id+','
-    }
+    for(const factor of factors)key+=this.factorId(factor)+','
     for(const [id,levels] of cuts)key+='|'+id+(shared.has(id)?'='+levels[levels.length-1]:':'+levels.join(','))
     const cached=this.results.get(key)
     if(cached)return cached
     const rows=projectFactors(factors,cuts,shared)
     if(rows.length<=256){
-      if(this.results.size>=256 || this.size+rows.length>2048){
+      if(this.results.size>=512 || this.size+rows.length>4096){
         this.results.clear()
         this.size=0
       }
@@ -143,6 +173,14 @@ export class SupplyProjectionCache {
     }
     return rows
   }
+}
+
+// A collection factor is immutable and reused across different stock levels.
+// Cache its full support, then intersect it with this menu's ingredients.
+function factorPeak(factor:Outcome[]){
+  const peak:Food={}
+  for(const x of factor)for(const id in x.food)peak[id]=Math.max(peak[id]??0,x.food[id]!)
+  return peak
 }
 
 type SupplyGroup = {ids:string[], factors:Outcome[][], peak:Food, local?:Outcome[]}
@@ -247,6 +285,9 @@ export function menuSupply(steps:Menu,stock:Food,max:Food,factors:Outcome[][], o
   }
   visit(0)
   if(!needs.size)return [{food:{},p:1}]
+  const key = !observe && cache?.menuKey(factors,needs)
+  const prior=key && cache?.menu(key)
+  if(prior)return prior
   const plans=[...needs.values()]
   const ids=new Set(plans.flatMap(row=>Object.keys(row)))
   // Convolve one member's support before combining different supports.
@@ -255,9 +296,8 @@ export function menuSupply(steps:Menu,stock:Food,max:Food,factors:Outcome[][], o
   const groups=new Map<string,SupplyGroup>()
   const remainingMax:Food={}
   for(const factor of factors){
-    const peak:Food={}
-    for(const x of factor)for(const id in x.food)if(ids.has(id))peak[id]=Math.max(peak[id]??0,x.food[id]!)
-    const touched=Object.keys(peak)
+    const peak=cache ? cache.peak(factor) : factorPeak(factor)
+    const touched=Object.keys(peak).filter(id=>ids.has(id))
     if(!touched.length)continue
     const key=touched.join(',')
     const group=groups.get(key)??{ids:touched,factors:[],peak:{}}
@@ -317,7 +357,7 @@ export function menuSupply(steps:Menu,stock:Food,max:Food,factors:Outcome[][], o
       if(test.length)completed.set(test.map(x=>x.id+'='+x.n).join(','),test)
     }
     const tests=[...completed.values()]
-    if(rows.length*local.length>=100000 && tests.length<=30){
+    if(rows.length*local.length>=512 && tests.length<=30){
       const compact=mergeMenuRows(rows,local,group.ids,pending,shared,tests,thresholds)
       if(compact){
         observe?.(compact.length,rows.length*local.length)
@@ -344,6 +384,7 @@ export function menuSupply(steps:Menu,stock:Food,max:Food,factors:Outcome[][], o
     observe?.(merged.size,rows.length*local.length)
     rows=[...merged.values()]
   }
+  if(key)cache!.saveMenu(key,rows)
   return rows
 }
 
@@ -415,7 +456,8 @@ function mergeMenuRows(rows:Outcome[], local:Outcome[], touched:string[], pendin
   const merged=new Map<number,Outcome>()
   // Probabilities are nonnegative, so -1 also distinguishes an unseen
   // bucket from a real first witness with zero probability.
-  const sums=range<=131072 ? new Float64Array(range).fill(-1) : undefined
+  // For small joins a sparse map avoids clearing a mostly empty table.
+  const sums=range<=Math.min(131072,4*rows.length*local.length) ? new Float64Array(range).fill(-1) : undefined
   const weights=Float64Array.from(local,b=>b.p)
   const keys=new Float64Array(local.length), bits=new Uint32Array(local.length)
   const remember=(a:Outcome,j:number,key:number,p:number)=>{

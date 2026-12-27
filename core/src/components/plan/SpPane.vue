@@ -16,7 +16,7 @@ function blank(id?: number): MemberDraft {
 }
 const input = ref<MemberDraft>(blank())
 const selected = ref('')
-const selectedMember = computed(() => box.pokemon.find(member => member.uid === selected.value))
+const selectedMember = computed(() => box.withSpeciesData.find(member => member.uid === selected.value))
 const calculation = computed(() => {
   try { return { result: calculateSp(spInputFromMember(selectedMember.value ?? input.value)), error: '' } }
   catch (error) { return { result: null, error: error instanceof Error ? error.message : '无法计算 SP' } }
@@ -33,7 +33,7 @@ function choose(id: number) {
       <span>{{ translateUi("从 Box 导入") }}</span>
       <select v-model="selected">
         <option value="">{{ translateUi("手动设置") }}</option>
-        <option v-for="member in box.pokemon" :key="member.uid" :value="member.uid">{{ individualName(member.name, speciesName(member.pokeId)) }} · Lv.{{ member.level }}</option>
+        <option v-for="member in box.withSpeciesData" :key="member.uid" :value="member.uid">{{ individualName(member.name, speciesName(member.pokeId)) }} · Lv.{{ member.level }}</option>
       </select>
     </label>
     <div v-if="!selectedMember" class="field">

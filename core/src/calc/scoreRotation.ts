@@ -52,10 +52,17 @@ export function rotationClock(request: ScoreRequest, slots: MealSlot[]) {
 
 export function forecastRotation(request: ScoreRequest, clock: ReturnType<typeof rotationClock>, layout: Layout,
   profiles: Map<string, FastProfile>, cap: number) {
+  return forecastChanges(request,clock,rotationChanges(request,clock,layout,cap),profiles)
+}
+
+// A different set of shift lengths need not change the actual lineup.
+// Compare the realized switches, including their absolute times, before
+// projecting production or re-solving the menu.
+function rotationChanges(request:ScoreRequest,clock:ReturnType<typeof rotationClock>,layout:Layout,
+  cap:number,keys=new WeakMap<Team,string>()) {
   const { start } = scoreBounds(request.options)
   const changes: Record<number, Team> = {}
   let current: Team = [], last = start, swaps = 0, day = -Infinity
-  const keys = new Map<Team,string>()
   let activeKey = ''
   for (const event of clock) {
     if (!event.node) continue
@@ -75,10 +82,10 @@ export function forecastRotation(request: ScoreRequest, clock: ReturnType<typeof
     changes[event.t] = team
     last = event.t
   }
-  return forecastChanges(request,clock,changes,profiles)
+  return changes
 }
 
-function forecastChanges(request: ScoreRequest, clock: ReturnType<typeof rotationClock>,
+export function forecastChanges(request: ScoreRequest, clock: ReturnType<typeof rotationClock>,
   changes: Forecast['changes'], profiles: Map<string, FastProfile>): Forecast {
   const {start,end} = scoreBounds(request.options)
   // A member staying through multiple collections contributes the same
@@ -191,7 +198,28 @@ export function rotationSearch(request: ScoreRequest, slots: MealSlot[], profile
     const mealPools = foods.map((_,i) => pools(parent.mealRecipeIds?.[i] ?? parent.recipeId))
     const nights = parent.sleep.flatMap((team,i) => [team,parent.sleepAfterCollect?.[i] ?? team])
     const base = { teams: [original,...foods,original,...nights], lengths: [step,step,step,0] }
-    const predict = (l: Layout) => forecastRotation(request,clock,l,profiles,cap)
+    // Layout mutations always replace whole arrays. Object IDs preserve
+    // member order and distinguish any newly sampled team. Limit the
+    // lookup to this parent, cap and clock (at most five short chains).
+    const keys = new WeakMap<Team,string>()
+    const teamsById = new Map<Team,number>()
+    const predictions = new Map<string,Forecast>()
+    const predict = (l:Layout) => {
+      const changes=rotationChanges(request,clock,l,cap,keys)
+      let signature=''
+      for (const minute in changes) {
+        const team=changes[+minute]!
+        let id=teamsById.get(team)
+        if (id===undefined) teamsById.set(team,id=teamsById.size)
+        signature+=minute+'='+id+';'
+      }
+      let prediction=predictions.get(signature)
+      if (!prediction) {
+        prediction=forecastChanges(request,clock,changes,profiles)
+        predictions.set(signature,prediction)
+      }
+      return prediction
+    }
     const results = [{ layout: base, forecast: predict(base) }]
     // Compare keeping the current daytime team (duration zero) and short
     // supplier shifts under the same night rules. Only a gain over the
@@ -244,7 +272,9 @@ export function rotationSearch(request: ScoreRequest, slots: MealSlot[], profile
         }
         const candidate = { teams,lengths }
         const next = predict(candidate)
-        const n = value(next,foodWeight)
+        // Keep the acceptance draw even on a hit, so later proposals
+        // consume exactly the original sequence of random numbers.
+        const n = next===forecast ? score : value(next,foodWeight)
         const temperature = Math.max(1,score)*0.04*(1-i/steps)**2
         if (n > score || rand() < Math.exp((n-score)/temperature)) {
           layout = candidate; forecast = next; score = n

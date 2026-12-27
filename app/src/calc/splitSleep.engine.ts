@@ -1,11 +1,12 @@
-import { splitSleepSteps, type SplitMessage, type SplitRequest } from '../../../core/src/calc/splitSleep'
+import { splitStateCount, splitSleepSteps, type SplitMessage, type SplitRequest } from '../../../core/src/calc/splitSleep'
 const worker = self as unknown as { onmessage: ((event: MessageEvent<SplitRequest>) => void) | null, postMessage(message: SplitMessage): void }
 worker.onmessage = ({ data }) => {
   try {
     const steps = splitSleepSteps(data)
+    const total = splitStateCount(data.splitOptions)
     let next = steps.next()
     while (!next.done) {
-      worker.postMessage({ type: 'progress', completed: next.value.completed, total: data.splitOptions.targets.length * 100 * (data.splitOptions.sleepType === 'all' ? 4 : 1) })
+      worker.postMessage({ type: 'progress', completed: next.value.completed, total })
       next = steps.next()
     }
     worker.postMessage({ type: 'result', result: next.value })

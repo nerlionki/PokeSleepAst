@@ -123,7 +123,7 @@
   );
 
   watch(uid, id => {
-    const p = box.pokemon.find(x => x.uid === id);
+    const p = box.withSpeciesData.find(x => x.uid === id);
     if (!p) return;
     from.value = p.level;
     nature.value = p.nature;
@@ -135,7 +135,7 @@
     trainPlan({
       activity: activity.context.value,
       island: settings.value.island,
-      pokeId: box.pokemon.find(p => p.uid === uid.value)?.pokeId,
+      pokeId: box.withSpeciesData.find(p => p.uid === uid.value)?.pokeId,
       from: from.value,
       to: to.value,
       remaining: Number(remaining.value),
@@ -167,7 +167,7 @@
     <FormField v-slot="{ id }" :label="translateUi('从 Box 带入')"
       ><select :id="id" v-model="uid">
         <option value="">{{ translateUi('不使用 Box') }}</option>
-        <option v-for="p in box.pokemon" :key="p.uid" :value="p.uid">
+        <option v-for="p in box.withSpeciesData" :key="p.uid" :value="p.uid">
           {{ gameText(POKEDEX.find(x => x.id === p.pokeId)?.name) }} Lv.{{
             p.level
           }}

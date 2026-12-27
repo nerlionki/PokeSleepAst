@@ -21,8 +21,8 @@ const scorePlan_config_ruleCatalogs = ruleCatalogs.modules.scorePlan
 const scorePlan_scoreTime_runtimeParameters = runtimeParameters.modules.scorePlan.scoreTime.values
 
 
-// Changing the preferred pool can assign different rosters to saved trial IDs.
-export const SCORE_RULE_VERSION = 33
+// A different eligible roster changes policy IDs and invalidates saved searches.
+export const SCORE_RULE_VERSION = 45
 export interface ScoreSleep {
   start: string
   end: string
@@ -261,6 +261,7 @@ export interface ScoreRequest { allGoals?: boolean, timezoneOffsetMinutes?: numb
 export interface ScoreResult { version: number, options: ScoreOptions, solutions: ScoreSolution[], baseline?: { name: string, solution: ScoreSolution }, excluded: ReturnType<typeof scoreCandidates>['excluded'], compared: number, simulations: number, elapsedMs: number, warnings: string[] }
 export interface ScoreTrial { reliefUsed?: boolean, changes?: [maximumDaily:number,total:number][], stopped?: boolean, swaps: number, id: number, sum: number, count: number, totals: number[] }
 export interface ScoreCheckpoint {
+  screenReused?: number
   reliefRefined?: number
   menuSource?: number
   menuReviewed?: boolean

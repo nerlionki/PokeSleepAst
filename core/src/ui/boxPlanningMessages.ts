@@ -1,5 +1,9 @@
 export const boxPlanningMessages: Record<string, Record<string, string>> = {
   "zh-TW": {
+    "新文件中没有以下 {count} 只宝可梦。它们已放生吗？": "新檔案中沒有以下 {count} 隻寶可夢。牠們已經放生了嗎？",
+    "请只勾选已放生的宝可梦。合并时会从本机 Box 移除勾选的个体，未勾选的全部保留。": "請只勾選已放生的寶可夢。合併時會從本機 Box 移除勾選的個體，未勾選的全部保留。",
+    "合并并移除 {count} 只": "合併並移除 {count} 隻",
+    "全部保留并合并": "全部保留並合併",
     "培养预演": "培養預演",
     "主技能直接能量": "主技能直接能量",
     "技能获得的树果": "技能獲得的樹果",
@@ -62,6 +66,10 @@ export const boxPlanningMessages: Record<string, Record<string, string>> = {
     "招募心愿保存失败，请重试。": "招募心願儲存失敗，請重試。",
   },
   "ja": {
+    "新文件中没有以下 {count} 只宝可梦。它们已放生吗？": "新しいファイルに以下の {count} 匹が見つかりません。博士に送りましたか？",
+    "请只勾选已放生的宝可梦。合并时会从本机 Box 移除勾选的个体，未勾选的全部保留。": "博士に送ったポケモンだけを選んでください。統合時に選択したポケモンをこの端末のボックスから削除し、ほかはすべて残します。",
+    "合并并移除 {count} 只": "統合して {count} 匹を削除",
+    "全部保留并合并": "すべて残して統合",
     "培养预演": "育成プレビュー",
     "主技能直接能量": "メインスキルの直接エナジー",
     "技能获得的树果": "スキルで獲得するきのみ",
@@ -124,6 +132,10 @@ export const boxPlanningMessages: Record<string, Record<string, string>> = {
     "招募心愿保存失败，请重试。": "希望条件を保存できませんでした。もう一度お試しください。",
   },
   "en": {
+    "新文件中没有以下 {count} 只宝可梦。它们已放生吗？": "The following {count} Pokémon are missing from the new file. Did you release them?",
+    "请只勾选已放生的宝可梦。合并时会从本机 Box 移除勾选的个体，未勾选的全部保留。": "Select only Pokémon you released. Merging removes the selected Pokémon from this device’s Box and keeps all others.",
+    "合并并移除 {count} 只": "Merge and remove {count}",
+    "全部保留并合并": "Keep all and merge",
     "培养预演": "Training preview",
     "主技能直接能量": "Direct main skill strength",
     "技能获得的树果": "Berries from skills",

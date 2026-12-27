@@ -15,15 +15,15 @@ export interface ExchangePlan {
   researchDays: number
   researchPerDay: number
   communityPerDay?: number
+  isMinor?: boolean
   offers: Record<string, number>
   bundles: Record<string, number>
   rewards: Record<string, boolean>
-  rewardStatus?: Record<string, 'available' | 'claimed'>
   globalRewards?: Partial<Record<'unlocked' | 'forecast' | 'claimed', number>>
 }
 
 export function emptyExchangePlan(): ExchangePlan {
-  return { owned: 0, researchDays: 0, researchPerDay: 0, communityPerDay: 0, offers: {}, bundles: {}, rewards: {}, rewardStatus: {}, globalRewards: {} }
+  return { owned: 0, researchDays: 0, researchPerDay: 0, communityPerDay: 0, isMinor: false, offers: {}, bundles: {}, rewards: {}, globalRewards: {} }
 }
 
 export function shopsForEvent(event?: ActivityAnnouncement): ExchangeShop[] {
@@ -51,7 +51,7 @@ export function isExchangeOpen(shop: ExchangeShop, now: number): boolean {
 
 export function exchangePlanShops(shops: ExchangeShop[], now: number, includePreview: boolean): ExchangeShop[] {
   const open = shops.filter(shop => isExchangeOpen(shop, now))
-  if (!includePreview) return open
+  if (!includePreview) return open.slice(0, 1)
   const preview = shops.filter(shop => !isExchangeOpen(shop, now))
     .sort((a, b) => b.event.startsOn.localeCompare(a.event.startsOn))
   return [...open, ...preview.map(shop => {
@@ -159,18 +159,21 @@ export function calculateExchangePlan(shop: ExchangeShop, plan: ExchangePlan, ca
     if (bundle.price.unit === '钻石') diamonds += selected * bundle.price.amount
   }
   const groups = exchangeRewards(shop, now)
-  const selectedRewards = groups.flatMap(group => group.rewards.filter(reward =>
-    plan.rewards[reward.id] && plan.rewardStatus?.[reward.id] !== 'claimed'))
-  const available = groups.filter(group => Date.parse(group.opensAt) <= now)
+  const selected = (reward: ExchangeReward) => plan.rewards[reward.id] && (!isNoCommunityGift(reward) || plan.isMinor === true)
+  const selectedRewards = groups.flatMap(group => group.rewards.filter(selected))
+  // Checked missions are complete. Only unopened gifts remain conditional.
+  const available = groups.filter(group => group.kind === 'mission' || Date.parse(group.opensAt) <= now)
     .flatMap(group => group.rewards).reduce((sum, reward) =>
-      sum + (plan.rewards[reward.id] && plan.rewardStatus?.[reward.id] === 'available' ? reward.quantity : 0), 0)
+      sum + (selected(reward) ? reward.quantity : 0), 0)
   const rewardIncome = selectedRewards.reduce((sum, reward) => sum + reward.quantity, 0)
+  const giftIncome = selectedRewards.filter(isNoCommunityGift).reduce((sum, gift) => sum + gift.quantity, 0)
   // Claimed currency is already represented by the user's current balance.
-  const unlocked = exchangeQuantity(plan.globalRewards?.unlocked)
-  const forecast = exchangeQuantity(plan.globalRewards?.forecast)
+  const globalRewards = shop.exchange.globalRewardSource ? plan.globalRewards : undefined
+  const unlocked = exchangeQuantity(globalRewards?.unlocked)
+  const forecast = exchangeQuantity(globalRewards?.forecast)
   const days = exchangeQuantity(plan.researchDays, exchangeResearchDays(shop, now))
   const research = days * exchangeQuantity(plan.researchPerDay)
-  const communityResearch = selectedRewards.some(isNoCommunityGift) ? 0 : days * exchangeQuantity(plan.communityPerDay)
+  const communityResearch = plan.isMinor === true ? 0 : days * exchangeQuantity(plan.communityPerDay)
   const income = exchangeQuantity(plan.owned) + research + communityResearch + bundleIncome + rewardIncome + unlocked + forecast
   const confirmed = exchangeQuantity(plan.owned) + available + unlocked
   const breakdown = {
@@ -178,5 +181,5 @@ export function calculateExchangePlan(shop: ExchangeShop, plan: ExchangePlan, ca
     projected: research + communityResearch + forecast, paid: bundleIncome, exchangeCost: offers,
     confirmedDeficit: Math.max(0, offers - confirmed), deficit: Math.max(0, offers - income),
   }
-  return { breakdown, income, spent: offers, remaining: income - offers, research, communityResearch, bundleIncome, rewardIncome, diamonds }
+  return { breakdown, income, spent: offers, remaining: income - offers, research, communityResearch, bundleIncome, rewardIncome, giftIncome, diamonds }
 }

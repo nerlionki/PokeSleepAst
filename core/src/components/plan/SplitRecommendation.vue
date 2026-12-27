@@ -1,4 +1,7 @@
 <script setup lang="ts">
+  import { formatExpectation } from '../../ui/expectation';
+  import { isRewardKind } from '../../calc/splitRewards';
+  import SplitRewardComparison from './SplitRewardComparison.vue';
   import { formatSleepLength, gameText, t as translateUi } from '../../ui/i18n';
 
   import clientDefaults from '../../data/client-defaults.resource';
@@ -48,9 +51,10 @@
       props.metricIndex == null
         ? null
         : props.result.metrics[props.metricIndex];
-    const value = format(
-      props.optimum.value * (!metric || metric.kind === 'probability' ? 100 : 1)
-    );
+    const value = !metric || metric.kind === 'probability'
+      ? format(props.optimum.value * 100)
+      : formatExpectation(props.optimum.value);
+    if (metric && isRewardKind(metric.kind)) return translateUi('期望 {value} / 天', { value });
     if (!metric) return translateUi('{value} 分 · 综合评分', { value });
     if (metric.kind === 'probability')
       return translateUi('{value}% / 天', { value });
@@ -76,6 +80,9 @@
       }}
     </p>
     <template v-else>
+      <SplitRewardComparison
+        v-if="metricIndex != null && isRewardKind(result.metrics[metricIndex]!.kind)"
+        :result="result" :metric-index="metricIndex" />
       <p class="muted">
         {{ optimum.indices.length }}
         {{ translateUi('个模拟并列方案 · 按相同收益合并展示') }}
@@ -144,17 +151,16 @@
                   : translateUi('期望')
               }}
               {{
-                format(
-                  group.first.values[index]! *
-                    (metric.kind === 'probability' ? 100 : 1)
-                )
+                metric.kind === 'probability'
+                  ? format(group.first.values[index]! * 100)
+                  : formatExpectation(group.first.values[index]!)
               }}
               {{
                 metric.kind === 'probability'
                   ? '%'
                   : metric.kind === 'count'
                     ? translateUi('只')
-                    : translateUi('颗')
+                    : metric.kind === 'candy' ? translateUi('颗') : ''
               }}</strong
             >
             <small class="muted"
