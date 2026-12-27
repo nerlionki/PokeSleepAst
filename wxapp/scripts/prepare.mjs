@@ -1,5 +1,4 @@
 import '../../core/bundled-revision.mjs';
-import { isBundledImage } from '../../core/src/resources/imagePolicy.ts';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -229,12 +228,11 @@ for (const file of walk(core)) {
 import FallbackImage from './FallbackImage.vue'
 import { computed } from 'vue'
 import { SUBSKILLS } from '../../calc/data'
-import { bundledImageUrl } from '#platform/images'
+import { subskillImageUrl } from '../../calc/raeImage'
 import { gameText } from '../../ui/i18n'
 const props = defineProps<{ id: string; locked?: boolean; decorative?: boolean }>()
 const skill = computed(() => SUBSKILLS.find(item => item.id === props.id))
-// Native images need the pack's pre-tinted PNG instead of the remote white mask.
-const src = computed(() => bundledImageUrl(\`subSkill/\${props.id}.webp\`))
+const src = computed(() => subskillImageUrl(props.id))
 </script>
 <template><FallbackImage v-if="skill" class="sub-ico wx-sub-ico" :class="['rarity-' + skill.rarity, { locked }]" :src="src" :alt="decorative ? '' : gameText(skill.name)" :aria-hidden="decorative || undefined"><template #fallback><span v-if="!decorative" :class="['rarity-' + skill.rarity, { locked }]">{{ gameText(skill.name) }}</span></template></FallbackImage></template>
 `;
@@ -288,126 +286,13 @@ const src = computed(() => bundledImageUrl(\`subSkill/\${props.id}.webp\`))
   }
   write(dest, text);
 }
-// Native async modules cross package boundaries; image components cannot reference
-// another package's raw files. PNG payloads are materialized in USER_DATA_PATH.
+// Remove obsolete generated image packages on the next normal prepare.
 for (const dir of fs
   .readdirSync(path.join(wxRoot, 'src'))
   .filter(n => /^asset-pack\d+$/.test(n)))
   clean(path.join(wxRoot, 'src', dir));
-const map = {};
-const manifest = {};
-let pack = 0,
-  size = 0;
 const sharp = require('sharp');
-const skillColors = Object.fromEntries(
-  JSON.parse(fs.readFileSync(path.join(core, 'data/subskills.json'))).map(
-    skill => [
-      skill.id,
-      { gold: '#e2a423', blue: '#3c86d6', white: '#f4f7fb' }[skill.rarity]
-    ]
-  )
-);
-const assetRoots = [
-  path.join(core, 'assets/imgs'),
-  path.join(root, 'core/public')
-];
-const isShinyAsset = rel => rel.includes('/shiny/');
-const assets = assetRoots
-  .flatMap(dir =>
-    walk(dir)
-      .filter(file => /\.(webp|png|jpe?g)$/i.test(file))
-      .map(file => ({
-        file,
-        rel: path.relative(dir, file).replaceAll('\\', '/')
-      }))
-  )
-  .filter(asset => isBundledImage(asset.rel))
-  .sort(
-    (a, b) =>
-      Number(isShinyAsset(a.rel)) - Number(isShinyAsset(b.rel)) ||
-      a.rel.localeCompare(b.rel, 'en')
-  );
-let payload = {};
-let shinyPack = false;
-const flush = () =>
-  write(
-    path.join(wxRoot, 'src', `asset-pack${pack}`, 'images.js'),
-    `module.exports=${JSON.stringify(payload)};\n`
-  );
-for (const { file, rel } of assets) {
-  const shiny = isShinyAsset(rel);
-  // Ordinary images never pull a shiny payload into memory. Shiny fallback
-  // packages are small and only required when a displayed shiny needs one.
-  if (size && shiny !== shinyPack) {
-    flush();
-    pack++;
-    size = 0;
-    payload = {};
-  }
-  shinyPack = shiny;
-  let image = sharp(file);
-  // OCR compares these portraits with the source used by App. Resizing changes the
-  // silhouette of small details and can make adjacent evolution stages indistinguishable.
-  if (!/^pokemon\/portrait\/\d+\.webp$/.test(rel)) {
-    image = image.resize({
-      width: 128,
-      height: 128,
-      fit: 'inside',
-      withoutEnlargement: true
-    });
-  }
-  const skillId = /^subSkill\/([^/.]+)\./.exec(rel)?.[1];
-  if (skillId && skillColors[skillId]) {
-    const { data: alpha, info } = await image
-      .ensureAlpha()
-      .extractChannel(3)
-      .raw()
-      .toBuffer({ resolveWithObject: true });
-    image = sharp({
-      create: {
-        width: info.width,
-        height: info.height,
-        channels: 3,
-        background: skillColors[skillId]
-      }
-    }).joinChannel(alpha, {
-      raw: { width: info.width, height: info.height, channels: 1 }
-    });
-  }
-  const data = await image
-    .png({ palette: true, quality: 100, compressionLevel: 9 })
-    .toBuffer();
-  const key = rel.replace(/\.[^.]+$/, '.png');
-  const base64 = data.toString('base64');
-  const bytes = Buffer.byteLength(JSON.stringify(key)) + base64.length + 4;
-  if (size + bytes > (shiny ? 320_000 : 1_600_000)) {
-    flush();
-    pack++;
-    size = 0;
-    payload = {};
-  }
-  size += bytes;
-  payload[key] = base64;
-  const url = `/asset-pack${pack}/${key}`;
-  map[rel] = url;
-  manifest[url] = {
-    pack: `asset-pack${pack}`,
-    key,
-    file: `${createHash('sha256').update(data).digest('hex')}.png`,
-    size: data.length
-  };
-}
-flush();
-write(path.join(wxRoot, 'src/platform/image-map.json'), JSON.stringify(map));
-write(
-  path.join(wxRoot, 'src/platform/image-manifest.json'),
-  JSON.stringify(manifest)
-);
-const subPackages = Array.from({ length: pack + 1 }, (_, index) => ({
-  name: `asset-pack${index}`,
-  root: `asset-pack${index}`,
-  pages: ['index']
-}));
+const subPackages = [];
 // Keep original model bytes in resource packages, below the single-package limit.
 for (const dir of fs
   .readdirSync(path.join(wxRoot, 'src'))
@@ -446,11 +331,6 @@ const modelLoaders = subPackages
   .join(',');
 write(
   path.join(wxRoot, 'src/native/image-loader.js'),
-  require('../config/native-image-loader.cjs').imageLoaderSource(
-    subPackages
-      .filter(item => item.name.startsWith('asset-'))
-      .map(item => item.name)
-  ) +
     `\nexports.loadModelChunk=function(name){const loaders={${modelLoaders}};if(!loaders[name])return Promise.reject(new Error('Invalid model package'));return loaders[name]();};\n`
 );
 for (const item of subPackages) {
@@ -578,7 +458,7 @@ ${schedulerSource}`,
               ? 'export const loadJson = async (_key, fallback) => fallback; export const saveJson = async () => {}; export const clearKey = async () => {}'
               : args.path === 'vue'
                 ? 'export const shallowRef = value => ({ value }); export const readonly = value => value'
-                : 'export const localImage = () => ""; export const publicImage = () => ""; export const bundledImage = value => value',
+                : 'export const localImage = () => ""; export const publicImage = () => ""',
           loader: 'js'
         }));
       }
@@ -671,9 +551,9 @@ write(
   css +
     `
 ` +
-    '\npage{padding:0;box-sizing:border-box;font-size:var(--font-16);min-height:100vh;background:var(--ink);background-image:none} view,text,button,input,picker,textarea{box-sizing:border-box} .page{width:100%;min-width:0;max-width:100%;box-sizing:border-box;padding-left:16px;padding-right:16px;padding-bottom:12px} .wx-control{display:block;width:100%;max-width:100%;min-width:0;box-sizing:border-box;font-size:var(--font-16);color:var(--text)} .wx-input{height:44px;line-height:24px;padding:10px 12px} .wx-select{padding:10px 12px;min-height:44px;background:var(--ink-2);border:1px solid var(--line);border-radius:12px;overflow-wrap:anywhere} .wx-inline{display:inline-flex;align-items:center;gap:4px;min-width:0} .wx-sub-ico{background:transparent;mask-image:none;-webkit-mask-image:none} .wx-textarea{padding:10px 12px} image{display:inline-block} button{line-height:1.5;margin:0} textarea{width:100%;min-height:100px} .source-link{color:var(--sage);margin-right:12px} .wx-settings{margin-bottom:14px}\n'
+    '\npage{padding:0;box-sizing:border-box;font-size:var(--font-16);min-height:100vh;background:var(--ink);background-image:none} view,text,button,input,picker,textarea{box-sizing:border-box} .page{width:100%;min-width:0;max-width:100%;box-sizing:border-box;padding-left:16px;padding-right:16px;padding-bottom:12px} .wx-control{display:block;width:100%;max-width:100%;min-width:0;box-sizing:border-box;font-size:var(--font-16);color:var(--text)} .wx-input{height:44px;line-height:24px;padding:10px 12px} .wx-select{padding:10px 12px;min-height:44px;background:var(--ink-2);border:1px solid var(--line);border-radius:12px;overflow-wrap:anywhere} .wx-inline{display:inline-flex;align-items:center;gap:4px;min-width:0} .wx-sub-ico{background:transparent;mask-image:none;-webkit-mask-image:none}.wx-sub-ico.rarity-gold{filter:brightness(0) saturate(100%) invert(70%) sepia(80%) saturate(1050%) hue-rotate(352deg)}.wx-sub-ico.rarity-blue{filter:brightness(0) saturate(100%) invert(54%) sepia(79%) saturate(1410%) hue-rotate(185deg)} .wx-textarea{padding:10px 12px} image{display:inline-block} button{line-height:1.5;margin:0} textarea{width:100%;min-height:100px} .source-link{color:var(--sage);margin-right:12px} .wx-settings{margin-bottom:14px}\n'
     + '\n' + [...sharedControlStyles.values()].join('\n')
 );
 console.log(
-  `Prepared shared views and ${pack + 1} asset subpackages (${assets.length} images).`
+  `Prepared shared views using remote game images.`
 );

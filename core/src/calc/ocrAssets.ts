@@ -3,14 +3,14 @@ import { pokemonPortraitUrl, pokemonShinyPortraitUrl } from './raeImage'
 import type { ImportAssets } from './ocrWorker'
 import { localImage } from '#platform/images'
 
-/** 使用当前快照的版本化食材图，网络失败由平台图片加载器回退；缺图不拿问号作模板。 */
+/** 使用当前快照的版本化食材图，缺图不拿问号作模板。 */
 export function ocrIngredientImageUrl(id: number): string {
   return localImage(`ingredient/${id}.webp`)
 }
 export function importAssets(): ImportAssets {
   return {
     ingredients: Object.fromEntries(INGREDIENTS.map(item => [item.id, ocrIngredientImageUrl(item.id)])),
-    // 同一资料快照下，两端 OCR 优先读同一张原始头像，再由平台加载器回退。
+    // 同一资料快照下，两端 OCR 优先读同一张原始头像。
     portraits: Object.fromEntries(POKEDEX.map(poke => [poke.id, pokemonPortraitUrl(poke.id)])),
     shiny: Object.fromEntries(POKEDEX.map(poke => [poke.id, pokemonShinyPortraitUrl(poke.id)])),
   }

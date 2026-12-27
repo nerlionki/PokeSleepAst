@@ -1,3 +1,4 @@
+import { OCR_SOURCE_ERROR } from './ocrResources'
 import { createScreenshotImporter, type ImportProgress, type ScreenshotDiagnostic } from './ocrImportCore'
 import type { OcrSessions, PixelImage } from './ocrPipeline'
 import type { BoxPokemon } from '../types'
@@ -107,11 +108,15 @@ export interface ImportHost {
 }
 export function runImportWorker(worker: ImportWorker, files: Array<File | string>, existing: BoxPokemon[], assets: ImportAssets,
   host: ImportHost, progress: (value: ImportProgress) => void): Promise<ImportResult> {
+  if (!Object.values(assets.ingredients).every(Boolean) || !Object.values(assets.portraits).some(Boolean)) {
+    return Promise.reject(new Error(OCR_SOURCE_ERROR))
+  }
   return runScreenshotWorker(worker, { type: 'start', files, existing, assets, ...(host.fileToPanels ? { panelRpc: true } : {}) }, host, progress)
 }
 
 export function runBagImportWorker(worker: ImportWorker, files: Array<File | string>, options: BagImportOptions,
   host: ImportHost, progress: (value: ImportProgress) => void): Promise<BagImportResult> {
+  if (options.ingredients.some(item => !item.imageUrl)) return Promise.reject(new Error(OCR_SOURCE_ERROR))
   return runScreenshotWorker(worker, { type: 'start-bag', files, options }, host, progress)
 }
 
@@ -164,7 +169,12 @@ function runScreenshotWorker(worker: ImportWorker, request: Request, host: Impor
             if (request.args[0] === panels.length - 1 && offset + bytes.byteLength === panel.data.length) panels = []
             return bytes
           }
-          if (request.method === 'image') return imagePayload(await host.loadUrl(request.args[0] as string))
+          if (request.method === 'image') {
+            // Abort before either importer can treat missing templates as unreadable screenshots.
+            const image = await host.loadUrl(request.args[0] as string).catch(() => null)
+            if (!image) finish(new Error(OCR_SOURCE_ERROR))
+            return imagePayload(image)
+          }
           const sessions = await host.loadOcr!()
           if (request.method === 'models') return sessions.dict
           if (request.method === 'run') {
@@ -176,6 +186,7 @@ function runScreenshotWorker(worker: ImportWorker, request: Request, host: Impor
         void execute().then(value => {
           if (!finished) worker.postMessage({ type: 'reply', id: request.id, value })
         }).catch(error => {
+          if (error instanceof Error && error.message === OCR_SOURCE_ERROR) { finish(error); return }
           if (!finished) {
             try { worker.postMessage({ type: 'reply', id: request.id, error: error instanceof Error ? error.message : '读取失败' }) }
             catch { finish(new Error('截图识别线程中断，请重试')) }

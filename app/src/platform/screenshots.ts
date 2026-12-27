@@ -1,3 +1,4 @@
+import { requireOcrSource } from '../../../core/src/calc/ocrResources'
 import { withResources } from '../../../core/src/resources/runtime'
 import { runBagImportWorker, runImportWorker, type ImportWorker } from '../../../core/src/calc/ocrWorker'
 import type { BagImportOptions } from '../../../core/src/calc/ocrIngredientBag'
@@ -30,9 +31,11 @@ async function withScreenshotSelection<T>(progress: (value: ImportProgress) => v
 }
 
 export function importScreenshotSelection(existing: BoxPokemon[], progress: (value: ImportProgress) => void = () => {}) {
+  requireOcrSource('box')
   return withScreenshotSelection(progress, (worker, files) => runImportWorker(worker, files, existing, importAssets(), { fileToImage, loadUrl }, progress))
 }
 
 export function importBagScreenshotSelection(options: BagImportOptions, progress: (value: ImportProgress) => void) {
+  requireOcrSource('bag')
   return withScreenshotSelection(progress, (worker, files) => runBagImportWorker(worker, files, options, { fileToImage, loadUrl }, progress))
 }

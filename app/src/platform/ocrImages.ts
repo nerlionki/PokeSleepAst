@@ -1,5 +1,6 @@
 import type { PixelImage } from '../../../core/src/calc/ocrVision'
-import { bundledImage } from './images'
+import { imageAsset, verifiedImage } from '../../../core/src/resources/imagePolicy'
+import { resourceContext } from '../../../core/src/resources/runtime'
 export async function fileToImage(file: File | string): Promise<PixelImage> {
   const bitmap = await createImageBitmap(file as File)
   const canvas = document.createElement('canvas')
@@ -13,38 +14,24 @@ export async function fileToImage(file: File | string): Promise<PixelImage> {
   return image
 }
 
-async function readImage(url: string): Promise<PixelImage | null> {
-  if (!url) return null
-  return new Promise((resolve) => {
-    const img = new Image()
-    const finish = (pixels: PixelImage | null) => {
-      clearTimeout(timer)
-      img.onload = null
-      img.onerror = null
-      resolve(pixels)
-    }
-    const timer = setTimeout(() => finish(null), 5000)
-    if (/^https?:\/\//.test(url)) img.crossOrigin = 'anonymous'
-    img.onload = () => {
-      const canvas = document.createElement('canvas')
-      canvas.width = img.naturalWidth || 1
-      canvas.height = img.naturalHeight || 1
-      const ctx = canvas.getContext('2d')
-      if (!ctx) return finish(null)
-      try {
-        ctx.drawImage(img, 0, 0)
-        finish(ctx.getImageData(0, 0, canvas.width, canvas.height))
-      } catch { finish(null) }
-    }
-    img.onerror = () => finish(null)
-    img.src = url
-  })
-}
-
+// Only decode bytes matching the current manifest. Cache storage is optional in WebViews.
 export async function loadUrl(url: string): Promise<PixelImage | null> {
-  const pixels = await readImage(url)
-  if (pixels) return pixels
-  const fallback = bundledImage(url)
-  return fallback && fallback !== url ? readImage(fallback) : null
+  const item = imageAsset(url)
+  if (!item) return null
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 5000)
+  try {
+    const cache = await globalThis.caches?.open('sleepast-ocr-' + resourceContext()).catch(() => undefined)
+    const stored = await cache?.match(url).catch(() => undefined)
+    let bytes = await stored?.arrayBuffer().catch(() => undefined)
+    if (!bytes || !verifiedImage(item, new Uint8Array(bytes))) {
+      const res = await fetch(url, { signal: controller.signal, cache: 'no-store' })
+      if (!res.ok) return null
+      bytes = await res.arrayBuffer()
+      if (!verifiedImage(item, new Uint8Array(bytes))) return null
+      await cache?.put(url, new Response(bytes)).catch(() => {})
+    }
+    return await fileToImage(new File([bytes], 'template.webp', { type: 'image/webp' }))
+  } catch { return null }
+  finally { clearTimeout(timer) }
 }
-

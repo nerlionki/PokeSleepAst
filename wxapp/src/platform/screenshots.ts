@@ -1,3 +1,4 @@
+import { requireOcrSource, OCR_SOURCE_ERROR } from '../../../core/src/calc/ocrResources'
 import { withResources } from '../../../core/src/resources/runtime'
 import Taro from '@tarojs/taro'
 import { runBagImportWorker, runImportWorker, type ImportWorker } from '../../../core/src/calc/ocrWorker'
@@ -19,7 +20,7 @@ async function withScreenshotSelection<T>(progress: (value: ImportProgress) => v
   if (!files.length) return null
   requireWorkerSupport()
   progress({ stage: '下载识别线程资源', completed: 0, total: files.length, percent: 0 })
-  await new Promise<void>((resolve, reject) => wx.preDownloadSubpackage({ packageType: 'workers', success: () => resolve(), fail: () => reject(new Error('识别资源下载失败，请重试')) }))
+  await new Promise<void>((resolve, reject) => wx.preDownloadSubpackage({ packageType: 'workers', success: () => resolve(), fail: () => reject(new Error(OCR_SOURCE_ERROR)) }))
   releaseIdleCalculation()
   const native = wx.createWorker('workers/ocr.js', { useExperimentalWorker: true })
   let terminated = false
@@ -37,6 +38,7 @@ async function withScreenshotSelection<T>(progress: (value: ImportProgress) => v
 }
 
 export function importScreenshotSelection(existing: BoxPokemon[], progress: (value: ImportProgress) => void = () => {}) {
+  requireOcrSource('box')
   return withScreenshotSelection(progress, (worker, files) => runImportWorker(worker, files, existing, importAssets(), {
     fileToImage, loadUrl, loadOcr,
     async fileToPanels(file) {
@@ -55,5 +57,6 @@ export function importScreenshotSelection(existing: BoxPokemon[], progress: (val
 }
 
 export function importBagScreenshotSelection(options: BagImportOptions, progress: (value: ImportProgress) => void) {
+  requireOcrSource('bag')
   return withScreenshotSelection(progress, (worker, files) => runBagImportWorker(worker, files, options, { fileToImage, loadUrl, loadOcr }, progress))
 }

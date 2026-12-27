@@ -74,12 +74,6 @@ export default defineConfig({
         .type('javascript/auto')
         .use('compressed-json')
         .loader(path.resolve(__dirname, 'compressed-json.cjs'));
-      // Image indexes are large plain JSON too. Preserve their values while
-      // keeping the resource update feature within the existing main-pack limit.
-      chain.module
-        .rule('compressed-core-data')
-        .include.add(path.resolve(__dirname, '../src/platform/image-map.json'))
-        .add(path.resolve(__dirname, '../src/platform/image-manifest.json'));
       chain.plugin('i18n-subpackage').use(
         class I18nSubpackagePlugin {
           apply(compiler: {

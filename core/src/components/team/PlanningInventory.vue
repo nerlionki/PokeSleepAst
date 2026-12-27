@@ -5,7 +5,8 @@ import { importBagScreenshotSelection } from '#platform/screenshots'
 import { activeSnapshot } from '../../resources/runtime'
 import { readCatalog, translate } from '../../ui/i18nLookup'
 import type { BagImportResult } from '../../calc/ocrIngredientBag'
-import { bundledImage, localImage } from '#platform/images'
+import { OCR_SOURCE_ERROR } from '../../calc/ocrResources'
+import { localImage } from '#platform/images'
 import { INGREDIENTS } from '../../calc/data'
 import { ingredientLabel, ingredientRow } from '../../calc/catalogIds'
 import { INPUT_RANGES } from '../../calc/inputRanges'
@@ -28,6 +29,7 @@ const bagChoices = ref<Record<number, number>>({})
 const bagUnreadable = ref<number[]>([])
 const bagSkipped = ref(0)
 const bagError = ref(false)
+const missingResources = ref(false)
 let mounted = true
 onUnmounted(() => { mounted = false })
 
@@ -54,11 +56,12 @@ async function importBag() {
   if (props.disabled || bagImporting.value || bagConflict.value) return
   bagImporting.value = true
   bagError.value = false
+  missingResources.value = false
   try {
     const catalog = readCatalog(activeSnapshot()?.data['meta.json'])
     const ingredients = INGREDIENTS.map(({ id, name }) => {
       const url = localImage(`ingredient/${id}.webp`)
-      return { id, names: [name, translate(catalog, 'zh-TW', name)], imageUrl: bundledImage(url) || url }
+      return { id, names: [name, translate(catalog, 'zh-TW', name)], imageUrl: url }
     })
     const result = await importBagScreenshotSelection({ ingredients, maxCount: maxFood }, progress => {
       if (mounted) bagProgress.value = progress.percent
@@ -74,8 +77,12 @@ async function importBag() {
       bagConflict.value = result
       bagSkipped.value = result.skipped
     } else fillBag(result)
-  } catch {
-    if (mounted) { bagSkipped.value = 0; bagError.value = true }
+  } catch (error) {
+    if (mounted) {
+      bagSkipped.value = 0
+      missingResources.value = error instanceof Error && error.message === OCR_SOURCE_ERROR
+      bagError.value = !missingResources.value
+    }
   } finally {
     bagImporting.value = false
     bagProgress.value = null
@@ -101,7 +108,8 @@ function updateFood(id: number, event: Event) {
     <div v-if="inventory" class="stack">
       <p class="muted">{{ translateUi("填写规划开始时已经持有的数量。未填写按 0 处理，规划不会扣除保存的库存。") }}</p>
       <button class="btn ghost" type="button" :disabled="disabled || bagImporting || !!bagConflict" @click="importBag">{{ translateUi('导入背包食材') }}</button>
-      <p v-if="bagError" class="amber" role="alert">{{ translateUi('未能识别背包食材，请选择简体或繁体中文的游戏背包食材截图。') }}</p>
+      <p v-if="missingResources" class="amber" role="alert">{{ translateUi(OCR_SOURCE_ERROR) }}</p>
+      <p v-else-if="bagError" class="amber" role="alert">{{ translateUi('未能识别背包食材，请选择简体或繁体中文的游戏背包食材截图。') }}</p>
       <p v-if="bagSkipped" class="muted" role="status">{{ translateUi('已跳过 {count} 张无法识别的截图。', { count: bagSkipped }) }}</p>
       <div v-if="bagConflict" class="stack">
         <p class="amber">{{ translateUi('以下食材在截图中的数量不同。请选择或填写正确的数量。') }}</p>
