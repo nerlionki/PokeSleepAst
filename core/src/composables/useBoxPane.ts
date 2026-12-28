@@ -23,7 +23,7 @@ import type { BoxPokemon, MemberTune, OcrMissingField } from '../types';
 import { SPECIALTY_IDS, sleepTypeId, specialtyId, type PokemonSleepType, type PokemonSpecialty } from '../calc/pokemonCategories';
 import {
     confirmEditedOcrField,
-    normalizeOcrMissing
+    boxPendingFields
   } from '../calc/ocrCompletion';
 
 export function useBoxPane() {
@@ -106,14 +106,14 @@ export function useBoxPane() {
   );
   const pendingOcr = computed(() =>
     box.pokemon.filter(
-      pokemon => normalizeOcrMissing(pokemon.ocrMissing).length
+      pokemon => boxPendingFields(pokemon).length
     )
   );
   const completing = computed(() =>
     completionQueue.value
       .map(uid => box.pokemon.find(pokemon => pokemon.uid === uid))
       .find(
-        pokemon => pokemon && normalizeOcrMissing(pokemon.ocrMissing).length
+        pokemon => pokemon && boxPendingFields(pokemon).length
       )
   );
 
@@ -181,7 +181,7 @@ export function useBoxPane() {
       const imported = result.accepted.map(pokemon => box.create(pokemon));
       recentImportUids.value = imported.map(pokemon => pokemon.uid);
       completionQueue.value = imported
-        .filter(pokemon => normalizeOcrMissing(pokemon.ocrMissing).length)
+        .filter(pokemon => boxPendingFields(pokemon).length)
         .map(pokemon => pokemon.uid);
       ocrMsg.value = translateUi(
         '写入 {accepted} 只，跳过 {skipped} 只，丢弃 {discarded} 只',
@@ -274,6 +274,8 @@ export function useBoxPane() {
     ocrMsg,
     recentImportUids,
     pendingOcr,
+    boxPendingFields,
+    editingPending: computed(() => editing.value ? boxPendingFields(editing.value).length : 0),
     resumeCompletion,
     openEdit,
     removePokemon,

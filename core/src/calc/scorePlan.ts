@@ -21,8 +21,8 @@ const scorePlan_config_ruleCatalogs = ruleCatalogs.modules.scorePlan
 const scorePlan_scoreTime_runtimeParameters = runtimeParameters.modules.scorePlan.scoreTime.values
 
 
-// Checkpoint layout includes the ID-based policy and inventories.
-export const SCORE_RULE_VERSION = 21
+// A different eligible roster changes policy IDs and invalidates saved searches.
+export const SCORE_RULE_VERSION = 45
 export interface ScoreSleep {
   start: string
   end: string
@@ -194,6 +194,8 @@ export function scoreCandidates(box: BoxPokemon[]) {
   return { candidates, excluded }
 }
 export interface ScorePolicy {
+  // day[1] replaces one producer in day[0] until the next collection.
+  relief?: { uid:string, lostSkillPerDay:number }
   lowSwitchVariant?: boolean
   switchCap?: number
   weeklyRecipes?: Record<number, number>
@@ -204,6 +206,7 @@ export interface ScorePolicy {
   responsive?: boolean
   responsiveFrom?: number
   rollingPlan?: boolean
+  jointMeals?: boolean
   rollingReserve?: boolean
   lookaheadNodes?: number
   kind?: 'berry' | 'targeted' | 'ingredients' | 'mixed'
@@ -231,6 +234,7 @@ export interface ScoreAction {
 export interface ScoreSegment { start: number, end: number, members: string[], purpose: string }
 export interface ScoreMemberResult { uid: string, hours: number, dailyHours: number[], energy: number, exp: number, heldBerries: number, heldFood: Record<string, number>, stock: number }
 export interface ScoreTrace {
+  reliefUsed?: boolean
   berry: number, zone: number, skill: number, cooking: number, total: number
   bag: Record<string, number>
   unresolvedBag?: Record<string, number>, received: Record<string, number>, consumed: Record<string, number>, sold: Record<string, number>
@@ -244,6 +248,7 @@ export interface ScoreTrace {
   decayApplied?: boolean
 }
 export interface ScoreSolution {
+  variance: number
   p10?: number
   averageSwaps?: number
   policy: ScorePolicy, mean: number, min: number, max: number, deviation: number, berry: number, zone: number, skill: number, cooking: number
@@ -254,8 +259,17 @@ export interface ScoreSolution {
 }
 export interface ScoreRequest { allGoals?: boolean, timezoneOffsetMinutes?: number, settings: Settings, box: BoxPokemon[], options: ScoreOptions, baseline?: { name: string, members: BoxPokemon[] }, checkpoint?: ScoreCheckpoint }
 export interface ScoreResult { version: number, options: ScoreOptions, solutions: ScoreSolution[], baseline?: { name: string, solution: ScoreSolution }, excluded: ReturnType<typeof scoreCandidates>['excluded'], compared: number, simulations: number, elapsedMs: number, warnings: string[] }
-export interface ScoreTrial { changes?: [maximumDaily:number,total:number][], stopped?: boolean, swaps: number, id: number, sum: number, count: number, totals: number[] }
+export interface ScoreTrial { reliefUsed?: boolean, changes?: [maximumDaily:number,total:number][], stopped?: boolean, swaps: number, id: number, sum: number, count: number, totals: number[] }
 export interface ScoreCheckpoint {
+  screenReused?: number
+  reliefRefined?: number
+  menuSource?: number
+  menuReviewed?: boolean
+  easyReview?: { maximum: number, easy: number, count: number }
+  boundarySamples?: number
+  partial?: number
+  controlProgress?: { slot:number, cursor:number, energy:number, releases:number, sum:number }
+  reliefScreening?: number
   version: number
   fingerprint: string
   phase: 'search' | 'shortlist' | 'refine' | 'review'
@@ -265,6 +279,7 @@ export interface ScoreCheckpoint {
   secondParents: number[]
   decayReuse?: ([number,number] | null)[][]
   reviewReuse?: (number | null)[][]
+  reviewTotals?: number[][]
   trials: ScoreTrial[]
   solutions: Omit<ScoreSolution, 'trace'>[]
   elapsedMs: number
@@ -272,7 +287,7 @@ export interface ScoreCheckpoint {
   completed: number
   total: number
 }
-export type ScoreMessage = { type: 'progress', completed: number, total: number, checkpoint: ScoreCheckpoint }
+export type ScoreMessage = { type: 'progress', completed: number, total: number, checkpoint: ScoreCheckpoint, preview?: ScoreResult }
   | { type: 'result', result: ScoreResult } | { type: 'error', message: string }
 export function seededRandom(seed: number) {
   let state = seed >>> 0

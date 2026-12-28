@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { SPECIALTY_LABELS, SLEEP_TYPE_LABELS } from '../../../../core/src/calc/pokemonCategories';
 import Dialog from '#platform/Dialog.vue'
+import FilterOptionsScroll from '#platform/FilterOptionsScroll.vue'
 import { gameText, t as translateUi } from '../../../../core/src/ui/i18n';
 import ProgressDialog from '../../../../core/src/components/shared/ProgressDialog.vue';
 import BoxOverview from '../../../../core/src/components/pokemon/BoxOverview.vue';
@@ -42,6 +43,8 @@ const {
   ocrMsg,
   recentImportUids,
   pendingOcr,
+  boxPendingFields,
+  editingPending,
   resumeCompletion,
   openEdit,
   removePokemon,
@@ -191,24 +194,26 @@ const {
         <BerryIcon :name="item.name" />{{ gameText(item.name) }}
       </button>
     </div>
-    <div v-else-if="filterPanel === 'skill'" class="picker-opts">
-      <button
-        type="button"
-        :class="{ on: !query.mainSkill.length }"
-        @click="query.mainSkill = []"
-      >
-        {{ translateUi('全部') }}
-      </button>
-      <button
-        v-for="item in FILTER_CATALOG.skills"
-        :key="item.id"
-        type="button"
-        :class="{ on: query.mainSkill.includes(String(item.id)) }"
-        @click="toggleChoice(query.mainSkill, String(item.id), FILTER_CATALOG.skills.map(skill => String(skill.id)))"
-      >
-        <MainSkillIcon :id="item.id" decorative />{{ gameText(item.name) }}
-      </button>
-    </div>
+    <FilterOptionsScroll v-else-if="filterPanel === 'skill'">
+      <div class="picker-opts">
+        <button
+          type="button"
+          :class="{ on: !query.mainSkill.length }"
+          @click="query.mainSkill = []"
+        >
+          {{ translateUi('全部') }}
+        </button>
+        <button
+          v-for="item in FILTER_CATALOG.skills"
+          :key="item.id"
+          type="button"
+          :class="{ on: query.mainSkill.includes(String(item.id)) }"
+          @click="toggleChoice(query.mainSkill, String(item.id), FILTER_CATALOG.skills.map(skill => String(skill.id)))"
+        >
+          <MainSkillIcon :id="item.id" decorative />{{ gameText(item.name) }}
+        </button>
+      </div>
+    </FilterOptionsScroll>
     <Dialog
       v-if="filterPanel === 'advanced'"
       :title="translateUi('更多筛选')"
@@ -353,7 +358,7 @@ const {
         <PokemonPreview :pokemon="pokemon" class="box-preview">
           <template #actions>
             <button
-              v-if="pokemon.ocrMissing?.length"
+              v-if="boxPendingFields(pokemon).length"
               class="btn"
               type="button"
               @click="resumeCompletion(pokemon)"
@@ -382,8 +387,8 @@ const {
         :shiny="editing.shiny"
         @confirm="confirmEditingField"
       />
-      <p v-if="editing.ocrMissing?.length" class="amber">
-        {{ translateUi('还有') }} {{ editing.ocrMissing.length }}
+      <p v-if="editingPending" class="amber">
+        {{ translateUi('还有') }} {{ editingPending }}
         {{
           translateUi(
             '项待确认；请点选对应字段。未修改的识别占位值仍会保留待补全标记。'

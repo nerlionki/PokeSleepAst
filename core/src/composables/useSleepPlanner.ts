@@ -1,3 +1,4 @@
+import { formatExpectation } from '../ui/expectation'
 import { usePlanCampTicket } from './usePlanCampTicket'
 
 import clientDefaults from '../data/client-defaults.resource'
@@ -38,7 +39,7 @@ export function useSleepPlanner() {
       roster.slots.flatMap(uid => {
         const member =
           roster.customs.find(item => item.uid === uid) ??
-          box.pokemon.find(item => item.uid === uid)
+          box.withSpeciesData.find(item => item.uid === uid)
         return member ? [member] : []
       })
     )
@@ -329,10 +330,8 @@ export function useSleepPlanner() {
     researchExp: rewards.value.researchExp / BATCH,
     shards: rewards.value.shards / BATCH
   }))
-  const average = (n: number) =>
-    n.toLocaleString('zh-CN', { maximumFractionDigits: 1 })
-  const expectedCount = (n: number) =>
-    (n / BATCH).toLocaleString('zh-CN', { maximumFractionDigits: 4 })
+  const average = formatExpectation
+  const expectedCount = (n: number) => formatExpectation(n / BATCH)
 
   return {
     busy,

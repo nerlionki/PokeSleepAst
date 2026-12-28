@@ -1,6 +1,6 @@
 import { expandV3 } from './modelV3'
 import { ACTIVITY_CAPABILITIES } from './activityModel'
-import { RESOURCE_ORIGIN, installSnapshot, type ResourceContext, type ResourceManifest, type ResourceSnapshot, type ResourceFile } from './runtime'
+import { RESOURCE_ORIGIN, activeSnapshot, installSnapshot, type ResourceContext, type ResourceManifest, type ResourceSnapshot, type ResourceFile } from './runtime'
 import { sha256, utf8 } from './sha256'
 import { RESOURCE_FILES } from './files'
 import type { LoadingProgress } from './loadingProgress'
@@ -53,7 +53,40 @@ export function decodeSnapshot(manifest: unknown, payload: string, context?: Res
   }
   return { manifest, data }
 }
+// Recheck identities against the selected source without replacing the running calculation data.
+let readLatest: (() => Promise<ResourceSnapshot>) | undefined
+export async function latestResourceSnapshot() {
+  try { return await readLatest?.() }
+  catch { return undefined }
+}
+
+async function fetchVerified(transport: ResourceTransport, context: ResourceContext | undefined, protocol: 2 | 3,
+  budget: number, cache?: ResourceSnapshot, report: (percent: number, label: string) => void = () => {}) {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const deadline = Date.now() + budget
+  try {
+    return await Promise.race([
+      (async () => {
+        const manifest = JSON.parse(await transport.fetchText(`${RESOURCE_ORIGIN}${context ? '/' + context : ''}/resources/v${protocol}/manifest.json`, budget))
+        if (!validManifest(manifest, context) || manifest.contract !== 'sleepast-data-v' + protocol) throw new Error('资料版本不兼容')
+        if (cache && manifest.data.sha256 === cache.manifest.data.sha256 && manifest.version === cache.manifest.version) {
+          return { snapshot: cache, source: 'cache' as const }
+        }
+        const remaining = deadline - Date.now()
+        if (remaining <= 0) throw new Error('资料下载超时')
+        const payload = await transport.fetchText(RESOURCE_ORIGIN + manifest.data.path, remaining, (loaded, total) => {
+          if (total > 0) report(Math.min(99, Math.max(0, Math.floor(loaded / total * 100))), '正在下载资料…')
+        }, manifest.data.bytes)
+        report(99, '正在校验资料…')
+        return { snapshot: decodeSnapshot(manifest, payload, context), payload, source: 'remote' as const }
+      })(),
+      new Promise<never>((_resolve, reject) => { timer = setTimeout(() => reject(new Error('资料下载超时')), budget) }),
+    ])
+  } finally { clearTimeout(timer) }
+}
+
 export async function initializeResources(transport: ResourceTransport, budget = 8000, onProgress: (progress: LoadingProgress) => void = () => {}, context?: ResourceContext, protocol: 2 | 3 = 2): Promise<'remote' | 'cache' | 'bundled'> {
+  readLatest = async () => (await fetchVerified(transport, context, protocol, budget, activeSnapshot())).snapshot
   let finished = false
   const report = (percent: number, label: string) => { if (!finished) onProgress({ percent, label }) }
   report(0, '正在读取本地资料…')
@@ -74,35 +107,17 @@ export async function initializeResources(transport: ResourceTransport, budget =
       }
     }
   } catch { /* corrupted or unavailable storage falls back to bundled resources */ }
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const deadline = Date.now() + budget
   report(0, '正在检查资料更新…')
   try {
-    const result = await Promise.race([
-      (async () => {
-        const manifest = JSON.parse(await transport.fetchText(`${RESOURCE_ORIGIN}${context ? '/' + context : ''}/resources/v${protocol}/manifest.json`, budget))
-        if (!validManifest(manifest, context) || manifest.contract !== 'sleepast-data-v' + protocol) throw new Error('资料版本不兼容')
-        if (cache && manifest.data.sha256 === cache.manifest.data.sha256 && manifest.version === cache.manifest.version) {
-          return { snapshot: cache, payload: cachedPayload!, source: 'cache' as const }
-        }
-        const remaining = deadline - Date.now()
-        if (remaining <= 0) throw new Error('资料下载超时')
-        const payload = await transport.fetchText(RESOURCE_ORIGIN + manifest.data.path, remaining, (loaded, total) => {
-          if (total > 0) report(Math.min(99, Math.max(0, Math.floor(loaded / total * 100))), '正在下载资料…')
-        }, manifest.data.bytes)
-        report(99, '正在校验资料…')
-        return { snapshot: decodeSnapshot(manifest, payload, context), payload, source: 'remote' as const }
-      })(),
-      new Promise<never>((_resolve, reject) => { timer = setTimeout(() => reject(new Error('资料下载超时')), budget) }),
-    ])
+    const result = await fetchVerified(transport, context, protocol, budget, cache, report)
     installSnapshot(result.snapshot, result.source)
     // Activate only after the whole bundle validates; a quota error is harmless.
-    void transport.writeCache(JSON.stringify({ manifest: result.snapshot.manifest, payload: result.payload })).catch(() => {})
+    void transport.writeCache(JSON.stringify({ manifest: result.snapshot.manifest, payload: result.source === 'cache' ? cachedPayload : result.payload })).catch(() => {})
     report(100, '资料已就绪')
     return 'remote'
   } catch {
     installSnapshot(cache, 'cache')
     report(100, cache ? '已加载缓存资料' : '已加载本地资料')
     return cache ? 'cache' : 'bundled'
-  } finally { finished = true; clearTimeout(timer) }
+  } finally { finished = true }
 }

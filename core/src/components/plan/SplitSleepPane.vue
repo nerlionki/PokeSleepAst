@@ -1,4 +1,5 @@
 <script setup lang="ts">
+  import { isRewardKind, rewardLabels } from '../../calc/splitRewards';
   import PlanCampTicket from './PlanCampTicket.vue';
   import { usePlanCampTicket } from '../../composables/usePlanCampTicket';
   import { gameText, sleepStyleText, t as translateUi } from '../../ui/i18n';
@@ -96,7 +97,7 @@
       target.kind === 'style' && style
         ? `${gameText(style.name)} ${style.stars}★ ${sleepStyleText(style)}`
         : status.label;
-    return { ...status, label };
+    return { ...status, label: isRewardKind(target.kind) ? translateUi(label) : label };
   }
   const statuses = computed(() =>
     options.value.targets.map(target => displayStatus(target, options.value))
@@ -119,6 +120,7 @@
     formError = ref(
       components_plan_SplitSleepPane_config_clientDefaults['formErrorInitial']
     );
+  const addingReward = computed(() => isRewardKind(kind.value));
   const currentStyles = computed(() =>
     researchSleepStyles(SLEEP_STYLES, researchActivity(activity.context.value))
       .filter(row => !row.limited && row.island === island.value)
@@ -182,7 +184,7 @@
       pokeId.value,
       kind.value === 'style' ? face.value : ''
     );
-    if (!pokeId.value || (kind.value === 'style' && !face.value)) {
+    if (!addingReward.value && (!pokeId.value || (kind.value === 'style' && !face.value))) {
       formError.value = '请选择可参与普通研究的目标';
       return false;
     }
@@ -213,7 +215,7 @@
     void calculate();
   }
   const resultGroups = computed(() =>
-    (['count', 'candy', 'probability'] as const)
+    (['count', 'candy', 'probability', 'reward'] as const)
       .map(metricKind => ({
         kind: metricKind,
         title:
@@ -221,10 +223,10 @@
             ? '遇见只数最多'
             : metricKind === 'candy'
               ? '糖果最多'
-              : '睡姿概率最大',
+              : metricKind === 'reward' ? '收益最大化' : '睡姿概率最大',
         metrics:
           result.value?.metrics.flatMap((metric, index) =>
-            metric.kind === metricKind ? [{ ...metric, index }] : []
+            (isRewardKind(metric.kind) ? 'reward' : metric.kind) === metricKind ? [{ ...metric, index }] : []
           ) ?? []
       }))
       .filter(group => group.metrics.length)
@@ -261,7 +263,7 @@
         const score = candidate.sleeps[0]!.score;
         scores.set(score, Math.max(scores.get(score) ?? 0, candidate.values[index]!));
       }
-      const unit: '%' | '只' | '颗' = metric.kind === 'probability' ? '%' : metric.kind === 'candy' ? '颗' : '只';
+      const unit: '%' | '只' | '颗' | '' = isRewardKind(metric.kind) ? '' : metric.kind === 'probability' ? '%' : metric.kind === 'candy' ? '颗' : '只';
       return {
         label: gameText(metricLabels.value[index]),
         points: [...scores].map(([x, value]) => ({ x, value })).sort((a, b) => a.x - b.x),
@@ -336,7 +338,7 @@
       >
         <div class="target-info">
           <strong>{{ statuses[index]?.label }}</strong
-          ><span class="muted">{{
+          ><span v-if="!isRewardKind(target.kind)" class="muted">{{
             target.kind === 'style'
               ? translateUi(target.statistic === 'expectation' ? '遇见只数最多' : '指定睡姿 · 每日至少一次概率')
               : translateUi(target.kind === 'candy' ? '家族刷糖效率' : '宝宝捕捉效率')
@@ -364,7 +366,7 @@
         {{ translateUi('添加目标') }}
       </button>
       <PlanningTargetDialog v-if="addingTarget" :title="translateUi('添加目标')"
-        :ready="allowedIds.includes(pokeId) && (kind !== 'style' || Boolean(face))"
+        :ready="addingReward || (allowedIds.includes(pokeId) && (kind !== 'style' || Boolean(face)))"
         @close="formError = ''; addingTarget = false" @save="addTarget">
         <div class="field">
           <label for="split-target-kind">{{
@@ -374,9 +376,11 @@
             <option value="catch">{{ translateUi('捕捉') }}</option>
             <option value="style">{{ translateUi('指定睡姿') }}</option>
             <option value="candy">{{ translateUi('刷糖') }}</option>
+            <option v-for="(label, key) in rewardLabels" :key="key" :value="key">{{ translateUi(label) }}</option>
           </select>
         </div>
-        <PlanningTargetFields v-model:selection-mode="selectionMode" v-model:poke-id="pokeId"
+        <p v-if="kind === 'totalReward'" class="muted">{{ translateUi('合计收益直接相加，1 点研究 EXP 按 1 个梦之碎片计算。') }}</p>
+        <PlanningTargetFields v-if="!addingReward" v-model:selection-mode="selectionMode" v-model:poke-id="pokeId"
           :style-id="face" :style-target="kind === 'style'" :allowed-ids="allowedIds" :faces="faces"
           show-style @update:style-id="face = $event ?? ''" />
         <div v-if="kind === 'style'" class="field">
@@ -475,7 +479,13 @@
           class="stack weight-row"
         >
           <strong>{{ statuses[index]?.label }}</strong>
-          <div v-if="target.kind !== 'style'" class="split-fields">
+          <div v-if="isRewardKind(target.kind)" class="field">
+            <label :for="`split-reward-${index}`">{{ translateUi('收益权重') }}</label>
+            <input :id="`split-reward-${index}`" v-model.number="target.countWeight"
+              type="number" :min="INPUT_LIMITS.target_countWeight.min"
+              :step="INPUT_LIMITS.target_countWeight.step" :disabled="busy" />
+          </div>
+          <div v-else-if="target.kind !== 'style'" class="split-fields">
             <div v-if="target.kind !== 'candy'" class="field">
               <label :for="`split-count-${index}`">{{
                 translateUi('只数权重')
@@ -551,8 +561,11 @@
       <p class="muted">
         {{ resultIsland }} {{ translateUi('· 能量') }}
         {{ result.options.strength.toLocaleString('zh-CN') }} ·
-        {{ result.options.iterations.toLocaleString('zh-CN') }}
-        {{ translateUi('次模拟／状态 · 倍率 ×') }}{{ result.options.eventMult }}
+        <template v-if="(result.options.precision ?? 'low') === 'low'">
+          {{ result.options.iterations.toLocaleString('zh-CN') }}
+          {{ translateUi('次模拟／状态 · 倍率 ×') }}
+        </template>
+        <template v-else>{{ translateUi('睡意之力') }} ×</template>{{ result.options.eventMult }}
         {{ translateUi('· 露营券：')
         }}{{
           result.options.campTicket ? translateUi('开启') : translateUi('关闭')
@@ -569,13 +582,13 @@
         :key="`zero-${metric.targetIndex}-${metric.kind}`"
         class="muted"
       >
-        {{ metricLabel(metric)
+        {{ translateUi(metricLabel(metric))
         }}{{ translateUi('：未解锁或本次模拟收益为 0，不参与综合评分。') }}
       </p>
       <p v-if="(result.options.precision ?? 'low') === 'low'" class="muted">
         {{
           translateUi(
-            '只数、糖果是该方案所有睡眠合计的期望值（模拟平均）。例如两觉合计期望 1.084 只，表示长期重复相同条件时，平均每天约 1.084 只，不代表大概率至少遇到 1 只；单日可能为 0 只、1 只或更多。'
+            '期望值是每天所有睡眠的平均合计。例如期望 1.08 只，表示长期平均每天遇见 1.08 只，单日可能为 0 只、1 只或更多。'
           )
         }}
       </p>

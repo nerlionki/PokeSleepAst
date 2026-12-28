@@ -1,3 +1,4 @@
+import type { ResourceSnapshot } from '../resources/runtime'
 import { restorePokemon, saveBox, type SavedPokemon } from './boxSnapshot'
 import { sha256, utf8 } from '../resources/sha256'
 import { INGREDIENT_GATES } from './ingredients'
@@ -7,19 +8,21 @@ import { cloneData } from './dataClone'
 import { normalizeMewSkill } from './mew'
 import type { BoxPokemon } from '../types'
 import { effectiveNature } from './natureLabels'
-import { NEUTRAL_NATURE, INGREDIENTS, NATURES, POKEDEX, SUBSKILLS, pokeById } from './data'
+import { NEUTRAL_NATURE, INGREDIENTS, NATURES, POKEDEX_CATALOG, SUBSKILLS, pokeById } from './data'
+import { englishName, normalizeEnglishForm } from './pokeSearch'
 import { foldText } from './text'
-import { normalizeOcrMissing } from './ocrCompletion'
+import { boxPendingFields, normalizeOcrMissing } from './ocrCompletion'
 import { parseIqdoohEntry } from './iqdoohBox'
 import { defaultSkillLevel, defaultTune, parseImportedSkillLevel } from './member'
 import { evolutionDepth } from './evolution'
+import { isAllRounderId } from './specialty'
 const boxio_config_extracted0 = extracted0.modules.boxio
 const boxio_config_ruleCatalogs = ruleCatalogs.modules.boxio
 
 
 
 export type BoxSource = 'native' | 'sdrice' | 'iqdooh' | 'rae' | 'mixed'
-interface BoxImportOptions { iqdoohMaxSkillLevel?: boolean }
+interface BoxImportOptions { iqdoohMaxSkillLevel?: boolean; catalog?: ReturnType<typeof identityCatalog> }
 
 const NATURE_EN: Record<string, string> = (cloneData(boxio_config_extracted0.NATURE_EN) as unknown as Record<string, string>)
 
@@ -75,18 +78,43 @@ function subsOf(raw: unknown): string[] {
   return subsOf(String(raw).split(/[|,，]/))
 }
 
-function pokeIdOf(raw: unknown): number {
-  if (raw == null) return 0
-  if (typeof raw === 'number' && pokeById(raw)) return raw
-  const text = String(raw)
-  const n = Number(text.replace(/^[^\d-]+/, ''))
-  if (Number.isFinite(n) && pokeById(n)) return n
-  const k = keyOf(text)
-  const byName = POKEDEX.find((p) => keyOf(p.name) === k || keyOf(p.formKey) === k)
-  if (byName) return byName.id
-  const byEn = Object.entries(EN_NAME).find(([, en]) => en === k)
-  if (byEn && pokeById(Number(byEn[0]))) return Number(byEn[0])
-  return 0
+// Resolve only unique aliases. A regional form must never become the base species.
+type Identity = { id: number; name: string; formKey?: string }
+function identityCatalog(rows: readonly Identity[], aliases: Record<number, string>, nameOf: (row: Identity) => unknown,
+  forms: Record<string, number>) {
+  const ids = new Set(rows.map(row => row.id))
+  const englishIds = new Map<string, number>()
+  for (const row of rows) {
+    for (const alias of [aliases[row.id], nameOf(row)]) {
+      if (typeof alias !== 'string') continue
+      const key = keyOf(normalizeEnglishForm(alias))
+      if (key) englishIds.set(key, englishIds.has(key) && englishIds.get(key) !== row.id ? 0 : row.id)
+    }
+  }
+  function englishId(raw: unknown) {
+    return englishIds.get(keyOf(normalizeEnglishForm(String(raw ?? '')))) ?? 0
+  }
+  function pokeIdOf(raw: unknown) {
+    if (raw == null) return 0
+    if (typeof raw === 'number') return raw
+    const text = String(raw)
+    const n = Number(text.replace(/^[^\d-]+/, ''))
+    if (ids.has(n)) return n
+    const k = keyOf(text)
+    if (!k) return 0
+    return rows.find(p => keyOf(p.name) === k || keyOf(p.formKey) === k)?.id ?? englishId(raw)
+  }
+  return { ids, forms, englishId, pokeIdOf }
+}
+const localCatalog = identityCatalog(POKEDEX_CATALOG, EN_NAME, row => englishName(row.id), extracted0.modules.iqdoohBox.FORMS)
+
+export function boxIdentityCatalog({ data }: ResourceSnapshot) {
+  const maps = (data['compatibility-maps.json'] as typeof extracted0).modules
+  const names = data['pokemon-en.json'] as Record<number, string>
+  const meta = data['meta.json'] as { i18n?: { locales?: { en?: { messages?: Record<string, unknown> } } } }
+  const labels = meta.i18n?.locales?.en?.messages
+  return identityCatalog(data['pokedex.json'] as Identity[], maps.boxio.EN_NAME,
+    row => names[row.id] || labels?.[row.name], maps.iqdoohBox.FORMS)
 }
 
 function ingIdOf(raw: unknown): number | null {
@@ -106,28 +134,42 @@ function externalSlots(pokeId: number, raw: unknown, positional: boolean) {
   const letters = typeof raw === 'string' && /^[ABC]{1,3}$/i.test(raw) ? raw.toUpperCase() : ''
   const list = Array.isArray(raw) ? raw : Object.values(asRecord(raw) ?? {})
   const unresolvedSlots: Record<string,unknown> = {}
+  const selections: NonNullable<SavedPokemon['ingredientSelections']> = []
   const missing: string[] = []
   const ingredientSlots = INGREDIENT_GATES.map((gate,i) => {
     const value = letters ? letters[i] : list[i]
     const index = letters && value ? 'ABC'.indexOf(String(value)) : value
-    if ((positional || letters) && typeof index === 'number' && Number.isSafeInteger(index) && lines[index]) return index
+    if ((positional || letters) && typeof index === 'number' && Number.isSafeInteger(index) && index >= 0) {
+      if (lines[index]) return index
+      if (!lines.length) {
+        selections.push({ unlockLevel: gate, ingredientId: null, deferredIndex: index, unresolved: true })
+        return index
+      }
+    }
     if (!positional && !letters && value != null) {
       const id = ingIdOf(value)
+      if (!lines.length && id != null && Number.isSafeInteger(id) && id > 0) {
+        selections.push({ unlockLevel: gate, ingredientId: id })
+        return null
+      }
       const candidates = lines.flatMap((line,j) => line.id === id ? [j] : [])
       if (candidates.length === 1) return candidates[0]!
     }
+    if (value == null && isAllRounderId(pokeId)) return null
+    if (!lines.length) selections.push({ unlockLevel: gate, ingredientId: null, unresolved: true })
     unresolvedSlots[gate] = { previous: value ?? null }
     missing.push('ingredient' + i)
     return null
   }) as BoxPokemon['ingredientSlots']
-  return { ingredientSlots, ...(missing.length ? { ocrMissing: normalizeOcrMissing(missing), unresolvedSlots } : {}) }
+  return { ingredientSlots, ...(selections.length ? { ingredientSelections: selections } : {}),
+    ...(missing.length ? { ocrMissing: normalizeOcrMissing(missing), unresolvedSlots } : {}) }
 }
 
 function asRecord(v: unknown): Record<string, unknown> | null {
   return v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : null
 }
 
-function extractList(raw: unknown): { list: unknown[], source: BoxSource } {
+export function extractList(raw: unknown): { list: unknown[], source: BoxSource } {
   if (Array.isArray(raw)) {
     if (raw.some(item => asRecord(item)?.dex != null)) return { list: raw, source: 'iqdooh' }
     if (raw.length && asRecord(raw[0])?.pokemonId != null) return { list: raw, source: 'sdrice' }
@@ -158,14 +200,14 @@ function nativeSlots(raw: unknown): BoxPokemon['ingredientSlots'] {
 function importedEvolutions(value: unknown, pokeId: number): number | undefined {
   if (typeof value !== 'number' && (typeof value !== 'string' || !value.trim())) return
   const count = Number(value)
-  if (Number.isSafeInteger(count) && count >= 0 && count <= evolutionDepth(pokeId)) return count
+  if (Number.isSafeInteger(count) && count >= 0 && (!pokeById(pokeId) || count <= evolutionDepth(pokeId))) return count
 }
 
 function fromAny(item: unknown, source: BoxSource, options: BoxImportOptions, index: number): BoxPokemon | null {
   const o = asRecord(item)
   if (!o) return null
   if (source === 'iqdooh') {
-    const row = parseIqdoohEntry(o, options.iqdoohMaxSkillLevel)
+    const row = parseIqdoohEntry(o, options.iqdoohMaxSkillLevel, options.catalog)
     if (row && !String(o.id ?? '')) row.uid = 'iqdooh-' + sha256(utf8(JSON.stringify([index,o]))).slice(0,24)
     return row
   }
@@ -193,9 +235,9 @@ function fromAny(item: unknown, source: BoxSource, options: BoxImportOptions, in
   // Generic arrays/lists still accept the supported formats, but do not infer
   // a Pokemon from obsolete external-format aliases such as pokemon/pid/id.
   if (source !== 'rae' && o.pokemonId == null) return null
-  const exact = source === 'rae' && o.pokemon != null ? Object.entries(EN_NAME).filter(([,name]) => name === keyOf(o.pokemon)) : []
-  const pokeId = source === 'rae' ? (exact.length === 1 ? Number(exact[0]![0]) : 0) : pokeIdOf(o.pokemonId)
-  if (!pokeId || !pokeById(pokeId)) return null
+  const catalog = options.catalog ?? localCatalog
+  const pokeId = source === 'rae' ? catalog.englishId(o.pokemon) : catalog.pokeIdOf(o.pokemonId)
+  if (!pokeId || !catalog.ids.has(pokeId)) return null
   const evolutions = importedEvolutions(o.evotimes ?? o.evolutions, pokeId)
   const uid = String(o.uid ?? o.uuid ?? o.dataId ?? '') || 'imp-' + source + '-' + sha256(utf8(JSON.stringify([index,o]))).slice(0,24)
   return {
@@ -238,7 +280,7 @@ export function parseBoxImport(raw: unknown, options: BoxImportOptions = {}) {
   }
   return { source, pokemon, skipped, migration: {
     sourceVersion: version ?? asRecord(raw)?.version, migrated: pokemon.length, skipped,
-    pending: pokemon.filter(row => row.ocrMissing?.length).length,
+    pending: pokemon.filter(row => boxPendingFields(row).length).length,
     conflicts: pokemon.filter(row => 'unresolvedSlots' in row || 'unresolvedNature' in row).length,
   } }
 }

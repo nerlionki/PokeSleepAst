@@ -1,3 +1,4 @@
+import { OCR_SOURCE_ERROR } from './ocrResources'
 import { INGREDIENTS, pokeById } from './data'
 import { recognize, OcrInferenceError, type OcrSessions, type PixelImage } from './ocrPipeline'
 import { avatarBox, chooseSimilar, headerTextInfo, ingredientQuantityMarks, ingredientRowMarks, matchIngredientSlot, parseCard, planImports, readCarry, readMainSkill, speciesCandidates, splitCards, type OcrWord, type SpeciesEvidence } from './ocrBox'
@@ -52,7 +53,8 @@ async function portraitTemplates(allowed: Set<number>): Promise<PortraitTemplate
     if (!cached) {
       cached = []
       const normalUrl = pokemonPortraitUrl(id)
-      const normal = normalUrl ? await loadUrl(normalUrl) : null
+      if (!normalUrl) throw new Error(OCR_SOURCE_ERROR)
+      const normal = await loadUrl(normalUrl)
       if (normal) cached.push({ id, shiny: false, image: trimOpaque(normal) })
       const shinyUrl = isAllRounder(pokeById(id)) ? '' : pokemonShinyPortraitUrl(id)
       const shiny = shinyUrl ? await loadUrl(shinyUrl) : null
@@ -287,7 +289,7 @@ async function importScreenshotFiles(files: Array<File | string>, existing: BoxP
     }
     catch (error) {
       // 推理引擎故障应结束任务并释放界面，不能伪装成图片未识别后继续复用坏会话。
-      if (error instanceof OcrInferenceError) throw error
+      if (error instanceof OcrInferenceError || (error instanceof Error && error.message === OCR_SOURCE_ERROR)) throw error
       services.diagnostic?.({ reason: 'read', file: completed + 1 })
       cards.push(null)
     }

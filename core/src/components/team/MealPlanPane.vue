@@ -5,11 +5,10 @@ import { storeToRefs } from 'pinia'
 import { useMealPlan } from '#platform/scorePlan'
 import { boxLabel } from '../../calc/boxFilter'
 import { ingredientImageId, ingredientLabel, recipeById } from '../../calc/catalogIds'
-import { isMealHealer, MEAL_PLAN_NO_CANDIDATES, type MealPlanRequest } from '../../calc/mealPlan'
+import { isMealHealer, MEAL_PLAN_NO_CANDIDATES, MEAL_TEAM_LIMIT, type MealPlanRequest } from '../../calc/mealPlan'
 import { MEAL_TARGET } from '../../calc/mealSupply'
 import { normalizeScoreOptions, scoreCandidates, type ScoreOptions } from '../../calc/scorePlan'
 import { teamRestrictionError } from '../../calc/teamRestrictions'
-import { textHit } from '../../calc/text'
 import { useProductionActivity } from '../../composables/useProductionActivity'
 import { loadJson, saveJson } from '../../storage'
 import { useBoxStore } from '../../stores/box'
@@ -17,6 +16,7 @@ import { useSettingsStore } from '../../stores/settings'
 import type { BoxPokemon } from '../../types'
 import { formatSleepLength, gameText, t } from '../../ui/i18n'
 import RecipePane from '../data/RecipePane.vue'
+import BoxPickerFilter from '../pokemon/BoxPickerFilter.vue'
 import IngredientIcon from '../shared/IngredientIcon.vue'
 import MealIcon from '../shared/MealIcon.vue'
 import ProgressDialog from '../shared/ProgressDialog.vue'
@@ -43,7 +43,6 @@ const loadError = ref(false)
 const selectionError = ref('')
 const choosingRecipe = ref(false)
 const candidatePicker = ref<'recommended' | 'box' | null>(null)
-const query = ref('')
 const visible = ref(20)
 const recipe = computed(() => recipeById(plan.value.recipeId))
 const eligible = computed(() => scoreCandidates(store.pokemon).candidates)
@@ -54,13 +53,13 @@ const team = computed(() => plan.value.team.flatMap(uid => {
   return member ? [member] : []
 }))
 const teamIds = computed(() => new Set(team.value.map(member => member.uid)))
-const full = computed(() => team.value.length >= 5)
-const pickerRows = computed(() => eligible.value
+const full = computed(() => team.value.length >= MEAL_TEAM_LIMIT)
+const teamCount = computed(() => `${team.value.length}/${MEAL_TEAM_LIMIT}`)
+const pickerMembers = computed(() => eligible.value
   .filter(pokemon => !teamIds.value.has(pokemon.uid))
   .map(pokemon => ({ pokemon, name: gameText(boxLabel(pokemon)), healer: isMealHealer(pokemon) }))
-  .filter(row => textHit(row.name, query.value) || textHit(boxLabel(row.pokemon), query.value))
-  .sort((a, b) => Number(b.healer) - Number(a.healer) || a.name.localeCompare(b.name)))
-watch(query, () => { visible.value = 20 })
+  .sort((a, b) => Number(b.healer) - Number(a.healer) || a.name.localeCompare(b.name))
+  .map(row => row.pokemon))
 
 onMounted(async () => {
   try {
@@ -71,7 +70,7 @@ onMounted(async () => {
     plan.value = {
       bag: inventory.bag, unresolvedBag: inventory.unresolvedBag,
       recipeId: recipeById(saved?.recipeId)?.id ?? 0, autoSpace: saved?.autoSpace !== false,
-      team: Array.isArray(saved?.team) ? [...new Set(saved.team.filter(uid => typeof uid === 'string'))].slice(0, 5) : [],
+      team: Array.isArray(saved?.team) ? [...new Set(saved.team.filter(uid => typeof uid === 'string'))].slice(0, MEAL_TEAM_LIMIT) : [],
     }
   } catch { loadError.value = true }
   finally { ready.value = true }
@@ -104,6 +103,7 @@ const resultList = computed(() => {
     return pokemon && !teamIds.value.has(pokemon.uid) ? [{ pokemon, estimate }] : []
   })
 })
+const estimatesByUid = computed(() => new Map(resultList.value?.map(({ estimate }) => [estimate.uid, estimate])))
 const pickerOpen = computed(() => choosingRecipe.value || hasEligible.value && !full.value && !busy.value &&
   (candidatePicker.value === 'box' || candidatePicker.value === 'recommended' && resultList.value !== null))
 const pickerTitle = computed(() => choosingRecipe.value ? '选择食谱'
@@ -125,6 +125,7 @@ function closePicker() {
 function openCandidates(mode: 'recommended' | 'box', refresh = false) {
   if (!ready.value || !hasEligible.value || busy.value || full.value) return
   closePicker()
+  visible.value = 20
   candidatePicker.value = mode
   if (mode === 'recommended' && (refresh || resultList.value === null)) void listTask.calculate()
 }
@@ -161,6 +162,7 @@ function pick(id: number) {
       <p v-if="activityError" role="alert" class="amber">{{ t(activityError) }}</p>
       <p v-if="loadError" role="alert" class="amber">{{ t('料理规划设置未能读取或保存') }}</p>
       <p class="muted">{{ t('全天产出即收 · 最多模拟 7 天 · 耗时取模拟中位数') }}</p>
+      <p class="muted">{{ t('预留一位队员回复活力，模拟忽略活力衰减。') }}</p>
     </section>
 
     <section class="card stack">
@@ -189,7 +191,7 @@ function pick(id: number) {
 
     <section v-if="hasEligible && (resultList || team.length)" class="card stack">
       <div class="row meal-plan-between">
-        <h3 :aria-label="t('队伍') + ' ' + team.length + '/5'">{{ team.length }}/5</h3>
+        <h3 :aria-label="t('队伍') + ' ' + teamCount">{{ teamCount }}</h3>
         <button v-if="!full" type="button" class="btn ghost" :disabled="busy || !ready" :aria-expanded="pickerOpen && candidatePicker === 'box'" @click="openCandidates('box')">{{ t('从 Box 选择队员') }}</button>
       </div>
       <div v-for="member in team" :key="member.uid" class="row meal-plan-between">
@@ -237,23 +239,20 @@ function pick(id: number) {
     <button type="button" class="btn" :disabled="!ready || busy || !hasEligible || !recipe || !team.length" @click="teamTask.calculate()">{{ t('计算耗时') }}</button>
 
     <Dialog v-if="pickerOpen" variant="picker"
-      :title="t(pickerTitle) + (choosingRecipe ? '' : ' · ' + team.length + '/5')" @close="closePicker">
+      :title="t(pickerTitle) + (choosingRecipe ? '' : ' · ' + teamCount)" @close="closePicker">
       <div class="meal-recipe-picker-viewport">
         <div class="meal-recipe-picker-scroll">
           <RecipePane v-if="choosingRecipe" selectable :selected-id="plan.recipeId" @pick="pick" />
           <div v-else class="stack">
             <p v-if="selectionError" role="alert" class="amber">{{ t(selectionError) }}</p>
-            <template v-if="candidatePicker === 'box'">
-              <input v-model="query" class="picker-search" :placeholder="t('搜索 Box 个体')" :aria-label="t('搜索 Box 个体')">
-              <p v-if="!pickerRows.length" class="muted">{{ t('暂无可上场的个体') }}</p>
-              <div v-for="{ pokemon, name, healer } in pickerRows.slice(0, visible)" :key="pokemon.uid" class="row meal-plan-between">
-                <span>{{ name }} · Lv.{{ pokemon.level }}<template v-if="healer"> · {{ t('回复活力') }}</template></span>
-                <button type="button" class="btn ghost" @click="addMember(pokemon)">{{ t('加入队伍') }}</button>
-              </div>
-              <button v-if="visible < pickerRows.length" type="button" class="btn ghost" @click="visible += 20">{{ t('加载更多') }}</button>
-            </template>
+            <BoxPickerFilter v-if="candidatePicker === 'box'" :pokemon="pickerMembers" @change="visible = 20" v-slot="{ rows }">
+              <p v-if="!pickerMembers.length" class="muted">{{ t('暂无可上场的个体') }}</p>
+              <MealCandidateRow v-for="pokemon in rows.slice(0, visible)" :key="pokemon.uid"
+                :pokemon="pokemon" :estimate="estimatesByUid.get(pokemon.uid)" @add="addMember(pokemon)" />
+              <button v-if="visible < rows.length" type="button" class="btn ghost" @click="visible += 20">{{ t('加载更多') }}</button>
+            </BoxPickerFilter>
             <template v-else>
-              <p class="muted">{{ t(resultList?.length ? '按所选料理的食谱覆盖率排序，分食材显示三顿用量的达标时间。' : 'Box 中暂无能提供目标食材的可用个体') }}</p>
+              <p class="muted">{{ t(resultList?.length ? '按首日自然食材覆盖率排序，分食材显示备齐三顿用量的时间。' : 'Box 中暂无能提供目标食材的可用个体') }}</p>
               <MealCandidateRow v-for="{ pokemon, estimate: candidate } in resultList" :key="pokemon.uid"
                 :pokemon="pokemon" :estimate="candidate" @add="addMember(pokemon)" />
             </template>

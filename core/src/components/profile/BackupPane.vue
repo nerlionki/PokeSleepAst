@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { t as translateUi } from '../../ui/i18n'
+import { gameText, t as translateUi } from '../../ui/i18n'
 import { confirmRemoval } from '#platform/confirm'
 import clientDefaults from '../../data/client-defaults.resource'
 
 import { backupFileHint, exportText, importBackupText } from '#platform/backup'
-import { computed, shallowRef } from 'vue'
-import { detectBoxSource, exportNative, exportSdrice, parseBoxText } from '../../calc/boxio'
+import { computed, shallowRef, watch } from 'vue'
+import { missingFromBackup, parseBackup } from '../../calc/backupFile'
+import { speciesName } from '../../calc/boxFilter'
+import { detectBoxSource, exportNative, exportSdrice } from '../../calc/boxio'
 import ToggleField from '../shared/ToggleField.vue'
 import { useBoxStore } from '../../stores/box'
 import { useSettingsStore } from '../../stores/settings'
@@ -16,7 +18,14 @@ const box = useBoxStore()
 const settings = useSettingsStore()
 const msg = shallowRef(components_profile_BackupPane_config_clientDefaults["msgInitial"])
 const messageValues = shallowRef<Parameters<typeof translateUi>[1]>()
-const report = shallowRef<ReturnType<typeof parseBoxText>['migration']>()
+type Backup = Awaited<ReturnType<typeof parseBackup>>
+const report = shallowRef<Backup['migration']>()
+const review = shallowRef<{ parsed: Backup; missing: Backup['pokemon'] }>()
+const released = shallowRef(new Set<string>())
+// A changed Box requires a fresh comparison before removals can be confirmed.
+watch(() => review.value && box.pokemon, (current, previous) => {
+  if (previous && current) review.value = undefined
+}, { deep: true, flush: 'sync' })
 const skippedCount = shallowRef(0)
 const incoming = shallowRef(components_profile_BackupPane_config_clientDefaults["incomingInitial"])
 const isIqdoohImport = computed(() => detectBoxSource(incoming.value) === 'iqdooh')
@@ -38,7 +47,7 @@ async function exportBox() {
 }
 
 async function chooseBackupFile() {
-  if (readingFile.value) return
+  if (readingFile.value || review.value) return
   readingFile.value = true
   try {
     const selected = await importBackupText()
@@ -54,27 +63,57 @@ async function chooseBackupFile() {
 }
 
 async function applyImport(replace: boolean) {
+  if (readingFile.value || review.value) return
+  readingFile.value = true
   report.value = undefined
+  msg.value = ''
+  skippedCount.value = 0
   try {
-    const parsed = parseBoxText(incoming.value, { iqdoohMaxSkillLevel: iqdoohMaxSkillLevel.value })
+    const parsed = await parseBackup(incoming.value, iqdoohMaxSkillLevel.value)
     if (!parsed.pokemon.length) {
       msg.value = '没有可导入的宝可梦，请检查 JSON 格式与图鉴编号；盒子未修改'
       skippedCount.value = 0
       return
     }
     if (replace && !await confirmRemoval('确认覆盖盒子？当前盒子内的宝可梦将被替换。')) return
-    try { await box.importBackup(parsed.pokemon, replace) }
-    catch { msg.value = '备份或写入失败，请检查存储空间'; return }
+    if (!replace) {
+      const missing = missingFromBackup(box.pokemon, parsed)
+      if (missing.length) {
+        released.value = new Set()
+        review.value = { parsed, missing }
+        return
+      }
+    }
+    await saveImport(parsed, replace)
+  } catch {
+    msg.value = 'JSON 无法解析'
+  } finally { readingFile.value = false }
+}
+
+function toggleReleased(uid: string, event: Event) {
+  const next = new Set(released.value)
+  if ((event.target as HTMLInputElement).checked) next.add(uid)
+  else next.delete(uid)
+  released.value = next
+}
+
+async function confirmMerge() {
+  if (!review.value || readingFile.value) return
+  readingFile.value = true
+  try { await saveImport(review.value.parsed, false, released.value) }
+  finally { readingFile.value = false }
+}
+
+async function saveImport(parsed: Backup, replace: boolean, removed?: ReadonlySet<string>) {
+  try {
+    await box.importBackup(parsed.pokemon, replace, removed)
+    review.value = undefined
     report.value = parsed.migration
     const label = parsed.source === 'rae' ? 'RAE v4' : parsed.source === 'iqdooh' ? 'iqdooh' : parsed.source === 'sdrice' ? 'sdrice' : parsed.source === 'native' ? translateUi('本机') : translateUi('混合')
     msg.value = replace ? '已覆盖导入 {count} 只（{source}）' : '已合并导入 {count} 只（{source}）'
     messageValues.value = { count: parsed.pokemon.length, source: label }
     skippedCount.value = parsed.skipped
-  }
-  catch {
-    msg.value = 'JSON 无法解析'
-    skippedCount.value = 0
-  }
+  } catch { msg.value = '备份或写入失败，请检查存储空间' }
 }
 
 async function wipe() {
@@ -88,6 +127,25 @@ async function wipe() {
 <template>
     <article class="card stack">
       <h3>{{ translateUi("本机备份") }}</h3>
+      <section v-if="review" class="stack">
+        <strong>{{ translateUi('新文件中没有以下 {count} 只宝可梦。它们已放生吗？', { count: review.missing.length }) }}</strong>
+        <p class="muted">{{ translateUi('请只勾选已放生的宝可梦。合并时会从本机 Box 移除勾选的个体，未勾选的全部保留。') }}</p>
+        <div class="row">
+          <button class="btn sage" type="button" :disabled="readingFile" @click="confirmMerge">
+            {{ released.size ? translateUi('合并并移除 {count} 只', { count: released.size }) : translateUi('全部保留并合并') }}
+          </button>
+          <button class="btn ghost" type="button" :disabled="readingFile" @click="review = undefined">{{ translateUi('取消') }}</button>
+        </div>
+        <label v-for="row in review.missing" :key="row.uid" class="row">
+          <input type="checkbox" :checked="released.has(row.uid)" :disabled="readingFile" @change="toggleReleased(row.uid, $event)">
+          <span>
+            <strong>{{ row.shiny ? '★ ' : '' }}{{ gameText(speciesName(row.pokeId)) }} · Lv.{{ row.level }}</strong>
+            <span v-if="row.name && row.name !== speciesName(row.pokeId)"> · {{ row.name }}</span>
+            <span class="muted"> · {{ gameText(row.nature) }} · #{{ row.uid.slice(-6) }}</span>
+          </span>
+        </label>
+      </section>
+      <template v-else>
       <p class="muted">{{ translateUi("支持本机、sdrice、iqdooh 和 RAE v4 盒子备份。缺失字段可在 Box 中补全。") }}</p>
       <div class="field">
         <label>{{ translateUi("导出格式") }}</label>
@@ -106,7 +164,8 @@ async function wipe() {
         <button class="btn sage" type="button" :disabled="readingFile" @click="applyImport(false)">{{ translateUi("合并导入") }}</button>
         <button class="btn ghost" type="button" :disabled="readingFile" @click="applyImport(true)">{{ translateUi("覆盖导入") }}</button>
       </div>
-      <button class="btn ghost" type="button" @click="wipe">{{ translateUi("清空本机缓存 / 重置设置") }}</button>
+      <button class="btn ghost" type="button" :disabled="readingFile" @click="wipe">{{ translateUi("清空本机缓存 / 重置设置") }}</button>
+      </template>
       <p v-if="report" class="muted">{{ translateUi('待确认') }} {{ report.pending }} · {{ translateUi('引用冲突') }} {{ report.conflicts }}</p>
       <p v-if="msg"  class="amber">{{ translateUi(msg, messageValues) }}{{ skippedCount ? ' ' + translateUi('跳过 {count} 条', { count: skippedCount }) : '' }}</p>
     </article>

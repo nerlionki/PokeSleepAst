@@ -18,6 +18,19 @@ export function normalizeOcrMissing(raw: unknown): OcrMissingField[] {
 
 export type OcrSelections = Partial<Record<OcrMissingField, string>>
 
+// Keep the original uncertainty for backups and production checks. Only prompt
+// for fields the user needs to complete and can currently select.
+export function boxPendingFields(member: Pick<BoxPokemon, 'pokeId' | 'ocrMissing'>) {
+  const fields = normalizeOcrMissing(member.ocrMissing)
+  if (!fields.length) return fields
+  const poke = pokeById(member.pokeId)
+  return fields.filter(field => {
+    if (field.startsWith('ingredient')) return !!poke && !isAllRounder(poke)
+    if (field.startsWith('subskill')) return !isAllRounder(poke)
+    return true
+  })
+}
+
 export function ocrChoices(pokemon: BoxPokemon, field: OcrMissingField) {
   const poke = pokeById(pokemon.pokeId)
   if (field === 'nature') return NATURES.map((item) => ({ value: item.name, label: item.name }))

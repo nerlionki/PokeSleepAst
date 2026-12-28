@@ -9,24 +9,31 @@ import { useExchangePlans } from '../../stores/exchangePlans'
 import { catalogText, gameText, t } from '../../ui/i18n'
 import EventExchangeOffers from '../data/EventExchangeOffers.vue'
 import { confirmRemoval } from '#platform/confirm'
-import { canSwitchDataSource } from '#platform/dataSource'
+import { showPreviewFeatures } from '#platform/dataSource'
 
 const props = defineProps<{ shops: ExchangeShop[]; now: number; catalog: EventBundleCatalog | null }>()
 const store = useExchangePlans()
 const route = useRoute()
 const selected = ref('')
 const section = ref<'income' | 'spending'>('income')
-watch(() => props.shops.find(row => row.event.id === route.query.exchangeEvent)?.key, key => {
+if (showPreviewFeatures) watch(() => props.shops.find(row => row.event.id === route.query.exchangeEvent)?.key, key => {
   if (key) selected.value = key
 }, { immediate: true })
-const shop = computed(() => props.shops.find(row => row.key === selected.value) ?? props.shops[0])
-const shopKey = computed({ get: () => shop.value?.key ?? '', set: key => { selected.value = key } })
+const shop = computed(() => showPreviewFeatures
+  ? props.shops.find(row => row.key === selected.value) ?? props.shops[0]
+  : props.shops[0])
+const shopKey = computed({ get: () => shop.value?.key ?? '', set: key => { if (showPreviewFeatures) selected.value = key } })
 const plan = computed(() => shop.value && store.plans[shop.value.key] || emptyExchangePlan())
 const preview = computed(() => !!shop.value && !isExchangeOpen(shop.value, props.now))
 const planTime = computed(() => shop.value ? exchangePlanTime(shop.value, props.now) : props.now)
 const bundles = computed(() => shop.value ? exchangeBundles(shop.value, props.catalog, planTime.value) : [])
 const rewards = computed(() => shop.value ? exchangeRewards(shop.value, planTime.value) : [])
-const noCommunityGifts = computed(() => rewards.value.flatMap(group => group.rewards.filter(isNoCommunityGift)))
+const noCommunityGifts = computed(() => rewards.value.flatMap(group =>
+  group.rewards.filter(isNoCommunityGift).map(reward => ({ ...reward, week: group.week, opensAt: group.opensAt }))))
+const otherGroups = computed(() => rewards.value.map(group => ({
+  ...group, rewards: group.rewards.filter(reward => !isNoCommunityGift(reward)),
+})).filter(group => group.rewards.length))
+const hasOtherGifts = computed(() => otherGroups.value.some(group => group.kind === 'gift'))
 const days = computed(() => shop.value ? exchangeResearchDays(shop.value, planTime.value) : 0)
 const totals = computed(() => shop.value ? calculateExchangePlan(shop.value, plan.value, props.catalog, planTime.value) : undefined)
 onMounted(() => { void store.hydrate() })
@@ -46,12 +53,11 @@ function edit(change: (next: ExchangePlan) => void) {
 function field(name: 'researchDays' | 'researchPerDay' | 'communityPerDay', event: Event, limit?: number) {
   const input = event.target as HTMLInputElement
   const value = exchangeQuantity(input.value, limit)
-  edit(next => {
-    next[name] = value
-    if (name === 'communityPerDay' && value > 0) {
-      for (const gift of noCommunityGifts.value) delete next.rewards[gift.id]
-    }
-  })
+  edit(next => { next[name] = value })
+}
+function toggleMinor(event: Event) {
+  const checked = (event.target as HTMLInputElement).checked
+  edit(next => { next.isMinor = checked })
 }
 function quantity(kind: 'offers' | 'bundles', id: string, value: number) {
   edit(next => { next[kind][id] = value })
@@ -79,26 +85,12 @@ function updateGlobal(key: 'unlocked' | 'forecast' | 'claimed', event: Event) {
 const globalFields = [
   { key: 'unlocked', label: '已解锁未领取' }, { key: 'forecast', label: '预测新增' }, { key: 'claimed', label: '已领取（已计入库存）' },
 ] as const
-function changeStatus(reward: ExchangeReward, event: Event) {
-  const status = (event.target as HTMLSelectElement).value
-  edit(next => {
-    next.rewardStatus ??= {}
-    if (status === 'available' || status === 'claimed') next.rewardStatus[reward.id] = status
-    else delete next.rewardStatus[reward.id]
-    if (status === 'claimed') next.rewards[reward.id] = false
-    else if (status === 'available') {
-      next.rewards[reward.id] = true
-      if (isNoCommunityGift(reward)) next.communityPerDay = 0
-    }
-  })
-}
 function toggleReward(reward: ExchangeReward, event: Event) {
   setRewards([reward], (event.target as HTMLInputElement).checked)
 }
 function setRewards(rewards: readonly ExchangeReward[], checked: boolean) {
   edit(next => {
-    for (const reward of rewards) next.rewards[reward.id] = checked && next.rewardStatus?.[reward.id] !== 'claimed'
-    if (checked && rewards.some(isNoCommunityGift)) next.communityPerDay = 0
+    for (const reward of rewards) next.rewards[reward.id] = checked
   })
 }
 async function reset() {
@@ -109,36 +101,29 @@ async function reset() {
 
 <template>
   <section v-if="shop && totals" class="stack form-pane exchange-plan">
-    <label v-if="canSwitchDataSource && shops.length > 1" class="field">
+    <label v-if="showPreviewFeatures && shops.length > 1" class="field">
       <span>{{ t('选择兑换活动') }}</span>
       <select v-model="shopKey">
         <option v-for="row in shops" :key="row.key" :value="row.key">{{ activityName(row) }} · {{ currency(row) }}</option>
       </select>
     </label>
-    <h3>{{ activityName(shop) }} · {{ currency(shop) }}</h3>
+    <h3 v-else>{{ activityName(shop) }} · {{ currency(shop) }}</h3>
     <p v-if="preview" class="muted">{{ t('兑换预览按活动首日计算。') }}</p>
     <p v-if="shop.exchange.closesAt" class="muted">{{ t('兑换截止 {time}', { time: timestamp(shop.exchange.closesAt) }) }}</p>
     <p v-if="store.storageError" role="status">{{ t('兑换计划未能读取或保存') }}</p>
     <div v-if="store.ready" class="stack">
-      <div class="card exchange-columns" aria-live="polite">
-        <div>{{ t('预计收入') }} <strong>{{ totals.income }}</strong></div>
-        <div>{{ t('兑换花费') }} <strong>{{ totals.spent }}</strong></div>
-        <div>{{ t('预计剩余') }} <strong :class="{ amber: totals.remaining < 0 }">{{ totals.remaining }}</strong></div>
+      <div class="card stack" aria-live="polite">
+        <div class="exchange-amount-row"><span>{{ t('预计收入') }}</span><strong>{{ totals.income }}</strong></div>
+        <div class="exchange-amount-row"><span>{{ t('兑换花费') }}</span><strong>{{ totals.spent }}</strong></div>
+        <div class="exchange-amount-row"><span>{{ t('预计剩余') }}</span><strong :class="{ amber: totals.remaining < 0 }">{{ totals.remaining }}</strong></div>
       </div>
 
-      <div class="card exchange-columns">
-        <div>{{ t('可确定领取') }} <strong>{{ totals.breakdown.available }}</strong></div>
-        <div>{{ t('条件奖励') }} <strong>{{ totals.breakdown.conditional }}</strong></div>
-        <div>{{ t('预测新增') }} <strong>{{ totals.breakdown.projected }}</strong></div>
-        <div>{{ t('礼包收入') }} <strong>{{ totals.breakdown.paid }}</strong></div>
-        <div>{{ t('仅计库存与确定收入的缺口') }} <strong>{{ totals.breakdown.confirmedDeficit }}</strong></div>
-      </div>
-      <div v-if="section === 'income'" class="card stack">
-        <h3>{{ t('全服奖励（手动记录）') }} · {{ currency(shop) }}</h3>
-        <label v-for="field in globalFields" :key="field.key" class="exchange-amount-row">
-          {{ t(field.label) }}
-          <input type="number" min="0" :value="plan.globalRewards?.[field.key] ?? 0" @input="updateGlobal(field.key, $event)">
-        </label>
+      <div class="card stack">
+        <div class="exchange-amount-row"><span>{{ t('可确定领取') }}</span><strong>{{ totals.breakdown.available }}</strong></div>
+        <div class="exchange-amount-row"><span>{{ t('条件奖励') }}</span><strong>{{ totals.breakdown.conditional }}</strong></div>
+        <div class="exchange-amount-row"><span>{{ t('预测新增') }}</span><strong>{{ totals.breakdown.projected }}</strong></div>
+        <div class="exchange-amount-row"><span>{{ t('礼包收入') }}</span><strong>{{ totals.breakdown.paid }}</strong></div>
+        <div class="exchange-amount-row"><span>{{ t('仅计库存与确定收入的缺口') }}</span><strong>{{ totals.breakdown.confirmedDeficit }}</strong></div>
       </div>
       <div class="seg">
         <button type="button" :class="{ on: section === 'income' }" :aria-pressed="section === 'income'"
@@ -153,7 +138,7 @@ async function reset() {
           <div class="exchange-amount-row"><span>{{ t('当前持有') }}</span><strong>{{ exchangeQuantity(plan.owned) }}</strong></div>
           <div class="exchange-amount-row"><span>{{ t('其他预计收入') }}</span><strong>+{{ totals.bundleIncome }}</strong></div>
           <div class="exchange-amount-row"><span>{{ t('睡眠研究收入') }}</span><strong>+{{ totals.research }}</strong></div>
-          <div class="exchange-amount-row"><span>{{ t('社群研究收入') }}</span><strong>+{{ totals.communityResearch }}</strong></div>
+          <div v-if="!plan.isMinor" class="exchange-amount-row"><span>{{ t('社群研究收入') }}</span><strong>+{{ totals.communityResearch }}</strong></div>
           <template v-if="days">
             <div class="exchange-amount-row">
               <label for="exchange-research-days">{{ t('计划研究天数') }}</label>
@@ -163,11 +148,41 @@ async function reset() {
               <label for="exchange-sleep-per-day">{{ t('每日睡眠收入') }}</label>
               <div class="exchange-number-field"><input id="exchange-sleep-per-day" :value="plan.researchPerDay" type="number" min="0" step="1" @input="field('researchPerDay', $event)"></div>
             </div>
-            <div class="exchange-amount-row">
-              <label for="exchange-community-per-day">{{ t('每日社群收入') }}</label>
-              <div class="exchange-number-field"><input id="exchange-community-per-day" :value="plan.communityPerDay ?? 0" type="number" min="0" step="1" @input="field('communityPerDay', $event)"></div>
-            </div>
           </template>
+          <label v-if="days || noCommunityGifts.length" class="exchange-amount-row">
+            <span>{{ t('是否未成年') }}</span>
+            <input type="checkbox" :checked="plan.isMinor === true" @change="toggleMinor">
+          </label>
+          <div v-if="!plan.isMinor && days" class="exchange-amount-row">
+            <label for="exchange-community-per-day">{{ t('每日社群收入') }}</label>
+            <div class="exchange-number-field"><input id="exchange-community-per-day" :value="plan.communityPerDay ?? 0" type="number" min="0" step="1" @input="field('communityPerDay', $event)"></div>
+          </div>
+          <div v-if="plan.isMinor && noCommunityGifts.length" class="stack exchange-entry">
+            <div class="exchange-amount-row">
+              <strong>{{ t('限定赠礼') }}</strong>
+              <strong>+{{ totals.giftIncome }}</strong>
+            </div>
+            <div v-for="gift in noCommunityGifts" :key="gift.id" class="exchange-amount-row">
+              <label class="exchange-reward-label">
+                <input type="checkbox" :checked="!!plan.rewards[gift.id]" @change="toggleReward(gift, $event)">
+                <span>{{ t('第 {week} 周赠礼', { week: gift.week }) }}
+                  <span v-if="planTime < Date.parse(gift.opensAt)" class="muted">{{ t('{time} 开放', { time: timestamp(gift.opensAt) }) }}</span>
+                </span>
+              </label>
+              <strong>+{{ gift.quantity }}</strong>
+            </div>
+          </div>
+        </section>
+
+        <section v-if="shop.exchange.globalRewardSource" class="card stack">
+          <h3>{{ t('全服奖励（手动记录）') }} · {{ currency(shop) }}</h3>
+          <div v-for="field in globalFields" :key="field.key" class="exchange-amount-row">
+            <label :for="'exchange-global-' + field.key">{{ t(field.label) }}</label>
+            <div class="exchange-number-field">
+              <input :id="'exchange-global-' + field.key" type="number" min="0" step="1"
+                :value="plan.globalRewards?.[field.key] ?? 0" @input="updateGlobal(field.key, $event)">
+            </div>
+          </div>
         </section>
 
         <section v-if="bundles.length" class="card stack">
@@ -191,9 +206,9 @@ async function reset() {
           </div>
         </section>
 
-        <section v-if="rewards.length" class="card stack">
-          <h3>{{ t('任务与赠礼') }} · +{{ totals.rewardIncome }}</h3>
-          <div v-for="group in rewards" :key="group.id" class="stack exchange-entry">
+        <section v-if="otherGroups.length" class="card stack">
+          <h3>{{ t(hasOtherGifts ? '任务与赠礼' : '任务奖励') }} · +{{ totals.rewardIncome - totals.giftIncome }}</h3>
+          <div v-for="group in otherGroups" :key="group.id" class="stack exchange-entry">
             <div class="exchange-toolbar">
               <strong>{{ t(group.kind === 'mission' ? '第 {week} 周任务' : '第 {week} 周赠礼', { week: group.week }) }}</strong>
               <div class="row">
@@ -204,17 +219,10 @@ async function reset() {
             <span v-if="planTime < Date.parse(group.opensAt)" class="muted">{{ t('{time} 开放', { time: timestamp(group.opensAt) }) }}</span>
             <div v-for="reward in group.rewards" :key="reward.id" class="exchange-amount-row">
               <div class="exchange-reward-label">
-                <input type="checkbox" :aria-label="t(reward.label)" :disabled="plan.rewardStatus?.[reward.id] === 'claimed'" :checked="!!plan.rewards[reward.id]" @change="toggleReward(reward, $event)">
+                <input type="checkbox" :aria-label="t(reward.label)" :checked="!!plan.rewards[reward.id]" @change="toggleReward(reward, $event)">
                 <span>{{ t(reward.label) }}</span>
               </div>
-              <div>
-                <strong>+{{ reward.quantity }}</strong>
-                <select :value="plan.rewardStatus?.[reward.id] ?? 'planned'" @change="changeStatus(reward, $event)">
-                  <option value="planned">{{ t('条件奖励') }}</option>
-                  <option v-if="planTime >= Date.parse(group.opensAt)" value="available">{{ t('可确定领取') }}</option>
-                  <option value="claimed">{{ t('已领取（已计入库存）') }}</option>
-                </select>
-              </div>
+              <strong>+{{ reward.quantity }}</strong>
             </div>
           </div>
         </section>
@@ -228,8 +236,6 @@ async function reset() {
 </template>
 
 <style scoped>
-.exchange-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: .65rem; }
-.exchange-columns strong { display: block; }
 .exchange-toolbar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .5rem; }
 .exchange-entry { padding-top: .65rem; border-top: 1px solid var(--line); }
 .exchange-entry .stack { gap: .2rem; }

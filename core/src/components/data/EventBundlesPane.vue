@@ -2,6 +2,7 @@
   import { catalogText, gameText, t as translateUi } from '../../ui/i18n';
   import { localImage, publicImage } from '#platform/images';
   import { itemImage } from '../../calc/items';
+  import { pokemonInitial } from '../../ui/pokemonInitial';
   import { pokemonIconUrl } from '../../calc/raeImage';
   import { pokeById } from '../../calc/data';
   import FallbackImage from '../shared/FallbackImage.vue';
@@ -99,6 +100,7 @@
         return {
           entry,
           item,
+          pokemonId,
           avatar: pokemonId ? pokemonIconUrl(pokemonId) : '',
           icon,
           seedPokemon
@@ -186,17 +188,17 @@
       <div class="bundle-items">
         <div
           v-for="(
-            { entry, item, avatar, icon, seedPokemon }, index
+            { entry, item, pokemonId, avatar, icon, seedPokemon }, index
           ) in bundle.contents"
           :key="index"
           class="bundle-item"
         >
           <FallbackImage
-            v-if="avatar"
+            v-if="pokemonId"
             class="bundle-avatar"
             :src="avatar"
             alt=""
-            ><template #fallback><span /></template
+            ><template #fallback><span class="bundle-avatar image-fallback">{{ pokemonInitial(pokemonId ?? 0) }}</span></template
           ></FallbackImage>
           <FallbackImage v-if="icon" class="bundle-item-icon" :src="icon" alt=""
             ><template #fallback><span /></template

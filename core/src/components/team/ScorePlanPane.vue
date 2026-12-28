@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatExpectation } from '../../ui/expectation'
 import TimeField from '../shared/TimeField.vue'
 import Dialog from '#platform/Dialog.vue'
 import { gameText, t as translateUi } from '../../ui/i18n'
@@ -25,7 +26,7 @@ import { itemById, ITEM_ROLES } from '../../calc/itemCatalog'
 import { ISLANDS, islandById } from '../../calc/data'
 import { ingredientLabel, recipeById } from '../../calc/catalogIds'
 import { boxLabel } from '../../calc/boxFilter'
-import { defaultScoreOptions, normalizeScoreOptions, scoreBounds, scoreCandidates, scoreTime, validateScoreOptions, type ScoreOptions } from '../../calc/scorePlan'
+import { defaultScoreOptions, normalizeScoreOptions, scoreBounds, scoreCandidates, scoreTime, validateScoreOptions, type ScoreGoal, type ScoreOptions } from '../../calc/scorePlan'
 import PokeSprite from '../shared/PokeSprite.vue'
 import ScoreEnergyChart from './ScoreEnergyChart.vue'
 import ScoreRoster from './ScoreRoster.vue'
@@ -74,10 +75,28 @@ const request = () => ({ allGoals: true, timezoneOffsetMinutes: options.value.ca
 const { busy, error, notice, result: rawResult, progress, dirty, calculate, restore, pause, resume, canResume } = useScorePlan(request)
 const inputError = computed(() => loadError.value || validateScoreOptions(options.value, settings.scoreSettings) ||
   (options.value.fixed?.length || options.value.excluded?.length ? rosterError(request()) : ''))
+const goalOptions = [
+  { id: 'maximum', label: '极限冲分' },
+  { id: 'stable', label: '稳定冲分' },
+  { id: 'easy', label: '轻松冲分' },
+] as const
 const goal = computed({
   get: () => options.value.goal ?? 'maximum',
-  set: (value: NonNullable<ScoreOptions['goal']>) => { options.value.goal = value },
+  set: (value: ScoreGoal) => { options.value.goal = value },
 })
+const recommendations = computed(() => {
+  const solutions = rawResult.value?.solutions
+  if (!solutions?.length) return []
+  return goalOptions.map(({ id, label }) => {
+    const best = rankedSolutions(solutions, id)[0]!
+    return { id, label, mean: best.mean, variance: best.variance, p10: best.p10 ?? best.min,
+      swaps: formatExpectation(best.averageSwaps ?? 0) }
+  })
+})
+function showRecommendation(id: ScoreGoal) {
+  goal.value = id
+  selected.value = 0
+}
 const result = computed(() => {
   const raw = rawResult.value
   if (!raw) return null
@@ -124,7 +143,7 @@ const memberKinds = ['fixed', 'excluded'] as const
 const detailsOpen = ref(false)
 const goalHints = {
   maximum: '优先选择平均新增能量最高的方案。',
-  stable: '按新增能量的第10百分位排名，优先考虑低分表现。',
+  stable: '从平均总能量严格高于轻松冲分的方案中，选择新增能量方差最小的方案。轻松冲分均分最高时（含并列），直接沿用该方案。',
   easy: '在平均新增能量达到最佳方案95%的入围方案中，优先选择平均换队最少的方案。',
 }
 watch(query, () => { page.value = 0 })
@@ -188,11 +207,18 @@ const mealDistribution = computed(() => Object.entries(solution.value?.mealDistr
       count, percent: total ? (100 * samples / total).toFixed(1) : '0',
     })) }
 }))
-const percent = computed(() => Math.min(100, Math.floor(progress.value.completed / Math.max(1, progress.value.total) * 100)))
+// Baseline evaluation can still be running after the last scheduled control.
+const percent = computed(() => Math.min(busy.value ? 99 : 100, Math.floor(progress.value.completed / Math.max(1, progress.value.total) * 100)))
 const displayTime = (minute: number) => scoreTime(minute, translateUi)
 const boundLabel = computed(() => { const b = scoreBounds(options.value); return `${displayTime(b.start)} — ${b.end === 10320 ? translateUi('下周一 03:59') : displayTime(b.end)}` })
 const name = (uid: string) => { const p = box.pokemon.find(p => p.uid === uid); return p ? boxLabel(p) : uid }
 const number = (value: number) => Math.round(value).toLocaleString('zh-CN')
+function varianceText(value: number) {
+  if (!Number.isFinite(value)) return '—'
+  if (value > 0 && value < 1) return String(Number(value.toPrecision(3)))
+  return value.toLocaleString('zh-CN', { maximumFractionDigits: 2 })
+}
+const varianceLabel = (value: number) => translateUi('方差 {value}', { value: varianceText(value) })
 const foods = (bag: Record<string, number>) => Object.entries(bag).filter(([, count]) => count > 0).map(([key, count]) => `${gameText(ingredientLabel(key))} ×${count}`).join('、') || translateUi('无')
 const actions = computed(() => solution.value?.trace.actions.filter(a => Math.floor((a.minute - 240) / 1440) === actionDay.value) ?? [])
 const daySegments = computed(() => solution.value?.trace.segments.filter(s => s.start < (actionDay.value + 1) * 1440 + 240 && s.end > actionDay.value * 1440 + 240) ?? [])
@@ -250,7 +276,9 @@ onMounted(async () => {
 })
 watch(options, value => { if (ready.value && !loadError.value) void saveJson(optionsStorageKey, value) }, { deep: true })
 watch(baselineId, value => { if (ready.value && !loadError.value) void saveJson(baselineStorageKey, value) })
-watch(result, value => {
+watch([rawResult, goal], ([value, target], [previous, previousTarget]) => {
+  // Finishing the paired controls updates the same ranked plans in place.
+  if (value && previous && target === previousTarget) return
   selected.value = 0
   actionDay.value = value?.options.startDay ?? options.value.startDay
   if (!value) detailsOpen.value = false
@@ -306,9 +334,7 @@ function carriedLabel(slot: number) {
       <div class="field">
         <label for="score-goal">{{ translateUi('冲分目标') }}</label>
         <select id="score-goal" v-model="goal">
-          <option value="maximum">{{ translateUi('极限冲分') }}</option>
-          <option value="stable">{{ translateUi('稳定冲分') }}</option>
-          <option value="easy">{{ translateUi('轻松冲分') }}</option>
+          <option v-for="item in goalOptions" :key="item.id" :value="item.id">{{ translateUi(item.label) }}</option>
         </select>
         <p class="muted">{{ translateUi(goalHints[goal]) }}</p>
       </div>
@@ -418,18 +444,32 @@ function carriedLabel(slot: number) {
       <div class="row">
         <button v-if="canResume && !busy" class="btn" type="button" :disabled="!ready" @click="resume()">{{ translateUi('继续规划') }}</button>
         <button class="btn" type="button" :disabled="busy || !ready" @click="start">{{ busy ? translateUi("正在规划 {arg1}%", { arg1: String(percent) }) : canResume ? translateUi('重新规划') : translateUi("开始规划") }}</button>
+        <button v-if="busy && result" class="btn ghost" type="button" @click="pause">{{ translateUi('暂停规划') }}</button>
       </div>
-      <ProgressDialog :open="busy" :title="translateUi('正在计算冲分规划')" :progress="percent" stage="比较队伍与料理策略" :notice="notice"
+      <ProgressDialog :open="busy && !result" :title="translateUi('正在计算冲分规划')" :progress="percent" stage="比较队伍与料理策略" :notice="notice"
         :detail="translateUi('已完成 {done} / {total} 步', { done: progress.completed, total: progress.total })" cancellable :cancel-text="progress.completed ? '暂停规划' : '取消规划'" @cancel="pause" />
       <p v-if="notice" role="status" class="muted">{{ translateUi(notice) }}</p><p v-if="error" role="alert" class="amber">{{ translateUi(error) }}</p>
     </article>
     <div v-if="result && solution" class="stack score-results">
       <p v-if="dirty" class="amber" role="status">{{ translateUi("输入已变化，以下是上次规划结果，请重新规划。") }}</p>
       <article class="card stack" aria-live="polite">
+        <div>
+          <p class="muted">{{ translateUi('冲分目标') }} {{ translateUi('· 平均新增') }}</p>
+          <div class="score-goals" role="group" :aria-label="translateUi('冲分目标')">
+            <button v-for="item in recommendations" :key="item.id" class="score-goal" type="button"
+              :class="{ active: goal === item.id && selected === 0 }" :aria-pressed="goal === item.id && selected === 0"
+              @click="showRecommendation(item.id)">
+              <span class="score-goal-name">{{ translateUi(item.label) }}</span>
+              <strong class="score-goal-mean">{{ formatExpectation(item.mean) }}</strong>
+              <span class="score-goal-tail">{{ item.id === 'stable' ? varianceLabel(item.variance) : 'P10 ' + number(item.p10) }}</span>
+              <span class="score-goal-swaps">{{ translateUi('平均换队 {count} 次', { count: item.swaps }) }}</span>
+            </button>
+          </div>
+        </div>
         <div class="score-header">
           <div>
-            <p class="muted">{{ scoreLabel }}</p>
-            <strong class="score-total">{{ number(result.options.initialStrength + solution.mean) }}</strong>
+            <p class="muted">{{ scoreLabel }}<span v-if="selected"> · {{ translateUi('方案') }} {{ selected + 1 }}</span></p>
+            <strong class="score-total">{{ formatExpectation(result.options.initialStrength + solution.mean) }}</strong>
           </div>
           <button class="btn ghost" type="button" @click="detailsOpen = true">{{ translateUi("详情") }}</button>
         </div>
@@ -441,11 +481,12 @@ function carriedLabel(slot: number) {
       </article>
       <Dialog v-if="detailsOpen" variant="drawer" :title="translateUi('规划详情')" @close="detailsOpen = false">
         <article class="card stack">
-          <h3>{{ scoreLabel }} {{ number(result.options.initialStrength + solution.mean) }}</h3>
+          <h3>{{ scoreLabel }} {{ formatExpectation(result.options.initialStrength + solution.mean) }}</h3>
           <ScoreEnergyChart v-if="energyChart" :chart="energyChart" />
         </article>
         <article class="card stack">
           <h3>{{ translateUi("操作时间表") }}</h3>
+          <p class="muted">{{ translateUi('示例新增能量') }} {{ number(solution.trace.total) }}</p>
           <div class="field"><label for="score-action-day">{{ translateUi("查看日期") }}</label><select id="score-action-day" v-model.number="actionDay"><option v-for="(day, i) in ['周一','周二','周三','周四','周五','周六','周日','下周一结算']" :key="day" :value="i">{{ translateUi(day) }}</option></select></div>
           <div v-for="(segment, i) in daySegments" :key="`segment-${i}`" class="score-action stack">
             <p><strong>{{ displayTime(Math.max(segment.start, actionDay * 1440 + 240)) }} — {{ displayTime(Math.min(segment.end, (actionDay + 1) * 1440 + 240)) }}</strong> · {{ translateUi(segment.purpose) }}</p>
@@ -464,16 +505,24 @@ function carriedLabel(slot: number) {
           <p v-if="!actions.length" class="muted">{{ translateUi("这一天没有安排操作。") }}</p>
         </article>
         <article class="card stack">
-          <p>{{ translateUi('新增能量第10百分位 {energy} · 平均换队 {count} 次', { energy: number(solution.p10 ?? solution.min), count: (solution.averageSwaps ?? 0).toFixed(1) }) }}</p>
-          <p>{{ translateUi("初始") }} {{ number(result.options.initialStrength) }} {{ translateUi("＋ 平均新增") }} {{ number(solution.mean) }}</p>
+          <p v-if="goal === 'stable'">{{ translateUi('新增能量方差 {value} · 平均换队 {count} 次', { value: varianceText(solution.variance), count: formatExpectation(solution.averageSwaps ?? 0) }) }}</p>
+          <p v-else>{{ translateUi('新增能量第10百分位 {energy} · 平均换队 {count} 次', { energy: number(solution.p10 ?? solution.min), count: formatExpectation(solution.averageSwaps ?? 0) }) }}</p>
+          <p>{{ translateUi("初始") }} {{ number(result.options.initialStrength) }} {{ translateUi("＋ 平均新增") }} {{ formatExpectation(solution.mean) }}</p>
           <p class="muted">{{ solution.simulations }} {{ translateUi("次模拟的新增能量范围") }} {{ number(solution.min) }}–{{ number(solution.max) }}{{ translateUi("，标准差") }} {{ number(solution.deviation) }}{{ translateUi("。范围是本次样本的最小／最大值。") }}</p>
           <p v-if="result.baseline && (result.options.fixed?.length || result.options.excluded?.length)" class="muted">{{ translateUi('固定和排除仅影响推荐方案，对照队伍保持原有成员。') }}</p>
-          <p v-if="result.baseline" class="muted">{{ translateUi("我的队伍") }} · {{ result.baseline.name }} {{ translateUi("· 平均新增") }} {{ number(result.baseline.solution.mean) }}</p>
+          <p v-if="result.baseline" class="muted">{{ translateUi("我的队伍") }} · {{ result.baseline.name }} {{ translateUi("· 平均新增") }} {{ formatExpectation(result.baseline.solution.mean) }}</p>
           <p v-if="baselineDelta.length" class="muted">
-            <span v-for="entry in baselineDelta" :key="entry.label"> {{ translateUi(entry.label) }} {{ entry.value > 0 ? '+' : '' }}{{ number(entry.value) }}</span>
+            <span v-for="entry in baselineDelta" :key="entry.label"> {{ translateUi(entry.label) }} {{ entry.value > 0 ? '+' : '' }}{{ formatExpectation(entry.value) }}</span>
           </p>
-          <p class="muted">{{ translateUi("比较") }} {{ result.compared }} {{ translateUi("个方案，共") }} {{ result.simulations }} {{ translateUi("次模拟，用时") }} {{ (result.elapsedMs / 1000).toFixed(1) }} {{ translateUi("秒。") }}</p>
-          <div class="field"><label for="score-solution">{{ translateUi("比较其他方案") }}</label><select id="score-solution" v-model.number="selected"><option v-for="(s, i) in result.solutions" :key="i" :value="i">{{ translateUi("方案") }} {{ i + 1 }} {{ translateUi("· 平均新增") }} {{ number(s.mean) }}{{ result.options.goal === 'stable' ? ' · P10 ' + number(s.p10 ?? s.min) : result.options.goal === 'easy' ? ' · ' + translateUi('平均换队 {count} 次', {count: (s.averageSwaps ?? 0).toFixed(1)}) : '' }}</option></select></div>
+          <p v-if="busy" class="muted" role="status">{{ translateUi('正在规划 {arg1}%', { arg1: String(percent) }) }}</p>
+          <template v-else>
+            <p v-if="solution.sensitivity.length" class="muted">{{ translateUi('回退复核：') }}
+              <span v-for="row in solution.sensitivity" :key="row.rollback" class="score-control">{{ row.rollback }} {{ translateUi('· 平均新增') }} {{ formatExpectation(row.mean) }}</span>
+            </p>
+            <p v-if="solution.withoutDecay" class="muted">{{ translateUi('无技能衰退对照') }} {{ translateUi('· 平均新增') }} {{ formatExpectation(solution.withoutDecay.mean) }}</p>
+            <p class="muted">{{ translateUi("比较") }} {{ result.compared }} {{ translateUi("个方案，共") }} {{ result.simulations }} {{ translateUi("次模拟，用时") }} {{ (result.elapsedMs / 1000).toFixed(1) }} {{ translateUi("秒。") }}</p>
+          </template>
+          <div class="field"><label for="score-solution">{{ translateUi("比较其他方案") }}</label><select id="score-solution" v-model.number="selected"><option v-for="(s, i) in result.solutions" :key="i" :value="i">{{ translateUi("方案") }} {{ i + 1 }} {{ translateUi("· 平均新增") }} {{ formatExpectation(s.mean) }}{{ result.options.goal === 'stable' ? ' · ' + varianceLabel(s.variance) : result.options.goal === 'easy' ? ' · ' + translateUi('平均换队 {count} 次', {count: formatExpectation(s.averageSwaps ?? 0)}) : '' }}</option></select></div>
         </article>
         <article class="card stack">
           <p>{{ translateUi("优先") }} {{ priorityRecipes.map(id => gameText(recipeById(id)?.name ?? '当前可用料理')).join(' / ') }}{{ translateUi("；预留") }} {{ solution.policy.reserveMeals }} {{ translateUi("餐食材，白天至少间隔") }} {{ solution.policy.rotateMinutes }} {{ translateUi("分钟考虑轮换。") }}</p>
@@ -496,12 +545,31 @@ function carriedLabel(slot: number) {
 .score-basics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); }
 .score-details h4 { margin: 14px 0 0; }
 .score-sleep, .score-team, .score-action { padding: 12px 0; border-bottom: 1px solid var(--line); }
-.score-header { justify-content: space-between; display: flex; align-items: center; gap: 12px; }
+.score-goals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 8px; }
+.score-goal {
+  display: grid; gap: 4px; width: 100%; min-width: 0; padding: 10px 4px;
+  border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--ink-2);
+  color: var(--text); font-size: var(--font-12); line-height: 1.4; font-variant-numeric: tabular-nums;
+  text-align: center; white-space: normal; overflow-wrap: anywhere;
+}
+.score-goal.active { border-color: var(--sage); background: rgba(var(--sage-rgb), 0.1); }
+.score-goal.active .score-goal-name { color: var(--sage); }
+.score-goal-name { font-size: var(--font-14); font-weight: 600; }
+.score-goal-mean { font-size: var(--font-14); }
+.score-goal-tail, .score-goal-swaps { color: var(--muted); }
+.score-control { display: inline-block; margin-right: 12px; }
+.score-header { flex-wrap: wrap; justify-content: space-between; display: flex; align-items: center; gap: 12px; }
 .score-total { font-size: 28px; font-variant-numeric: tabular-nums; }
 .score-plan p { margin: 0; overflow-wrap: anywhere; }
 .score-choice { display: flex; align-items: center; gap: 8px; min-height: 44px; text-align: left; white-space: normal; }
 .score-check { display: flex; align-items: center; gap: 12px; min-height: 44px; min-width: 0; }
 .score-check-label { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 400px) {
+  .score-goals { grid-template-columns: minmax(0, 1fr); }
+  .score-goal { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 6px; padding: 8px 10px; text-align: left; }
+  .score-goal-swaps { grid-row: 2; grid-column: 1; }
+  .score-goal-mean, .score-goal-tail { text-align: right; }
+}
 @media (min-width: 900px) {
   .score-plan.has-results { grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); }
 }

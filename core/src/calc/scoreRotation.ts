@@ -1,6 +1,7 @@
 import { scoreBounds, scoreMealMinute, scoreSleeps, seededRandom, type ScorePolicy, type ScoreRequest } from './scorePlan'
 import { teamRestrictionError } from './teamRestrictions'
 import type { FastProfile } from './scoreOptimizer'
+import { proposalAttempts, scoreCandidatePools } from './scoreCandidatePools'
 
 type Bag = Record<number, number>
 type Team = string[]
@@ -11,6 +12,8 @@ export interface MealSlot {
   recipes: { r: { id: number, ingredients: readonly { id: number, count: number }[] }, energy: number }[]
 }
 export interface Forecast { income: Bag[], direct: number, changes: Record<number, Team> }
+type Dish = MealSlot['recipes'][number]['r']
+export type SelectFoodTeam = (recipe: Dish) => Team
 const key = (team: Team) => JSON.stringify([...team].sort())
 const add = (bag: Bag, id: number, n: number) => { bag[id] = (bag[id] ?? 0) + n }
 
@@ -49,10 +52,17 @@ export function rotationClock(request: ScoreRequest, slots: MealSlot[]) {
 
 export function forecastRotation(request: ScoreRequest, clock: ReturnType<typeof rotationClock>, layout: Layout,
   profiles: Map<string, FastProfile>, cap: number) {
+  return forecastChanges(request,clock,rotationChanges(request,clock,layout,cap),profiles)
+}
+
+// A different set of shift lengths need not change the actual lineup.
+// Compare the realized switches, including their absolute times, before
+// projecting production or re-solving the menu.
+function rotationChanges(request:ScoreRequest,clock:ReturnType<typeof rotationClock>,layout:Layout,
+  cap:number,keys=new WeakMap<Team,string>()) {
   const { start } = scoreBounds(request.options)
   const changes: Record<number, Team> = {}
   let current: Team = [], last = start, swaps = 0, day = -Infinity
-  const keys = new Map<Team,string>()
   let activeKey = ''
   for (const event of clock) {
     if (!event.node) continue
@@ -72,10 +82,10 @@ export function forecastRotation(request: ScoreRequest, clock: ReturnType<typeof
     changes[event.t] = team
     last = event.t
   }
-  return forecastChanges(request,clock,changes,profiles)
+  return changes
 }
 
-function forecastChanges(request: ScoreRequest, clock: ReturnType<typeof rotationClock>,
+export function forecastChanges(request: ScoreRequest, clock: ReturnType<typeof rotationClock>,
   changes: Forecast['changes'], profiles: Map<string, FastProfile>): Forecast {
   const {start,end} = scoreBounds(request.options)
   // A member staying through multiple collections contributes the same
@@ -86,7 +96,8 @@ function forecastChanges(request: ScoreRequest, clock: ReturnType<typeof rotatio
   function gather(uid: string, t: number) {
     const minutes = t-since.get(uid)!
     if (minutes <= 0) return
-    const rates = profiles.get(uid)!.ingredients
+    const member = profiles.get(uid)!
+    const rates = member.natural ?? member.ingredients
     for (const id in rates) add(available,+id,rates[+id]! * (minutes/1440))
     since.set(uid,t)
   }
@@ -114,37 +125,121 @@ function forecastChanges(request: ScoreRequest, clock: ReturnType<typeof rotatio
   return { direct, changes, income }
 }
 
+// Rank one repeated dish by the energy of servings available at their meal
+// deadlines. Slots already enforce category, activity, pot and planning bounds.
+export function rotationRecipe(slots: MealSlot[], income: Bag[], initial: Bag) {
+  const stock = { ...initial }
+  const scores = new Map<number, { dish: Dish, portions: number, energy: number }>()
+  for (const [i, slot] of slots.entries()) {
+    const gain = income[i]!
+    for (const id in gain) add(stock,+id,gain[+id]!)
+    for (const { r, energy } of slot.recipes) {
+      const row = scores.get(r.id)
+      const portions = (row?.portions ?? 0) + 1
+      if (!r.ingredients.every(x => (stock[x.id] ?? 0) >= portions*x.count)) continue
+      if (row) { row.portions = portions; row.energy += energy }
+      else scores.set(r.id, { dish: r, portions, energy })
+    }
+  }
+  let best: Dish | undefined, top = 0
+  for (const row of scores.values()) {
+    if (row.energy > top) { best = row.dish; top = row.energy }
+  }
+  return best
+}
+
+export function rotationDurations(step: number, parent: ScorePolicy) {
+  return [step, parent.rotateMinutes, 360]
+}
+
 // A cheap chronological objective for roster moves. Re-solve the full recipe
 // sequence for the winners; only actual simulations can qualify a plan.
-export function rotationSearch(request: ScoreRequest, slots: MealSlot[], profiles: Map<string, FastProfile>) {
+export function rotationSearch(request: ScoreRequest, slots: MealSlot[], profiles: Map<string, FastProfile>,
+  selectFoodTeam?: SelectFoodTeam, pools = scoreCandidatePools(request, profiles, slots)) {
   const clock = rotationClock(request, slots)
   const o = request.options
   const fixed = new Set(o.fixed)
-  const pool = [...profiles.keys()].filter(uid => !fixed.has(uid)).sort((a,b) => profiles.get(b)!.direct-profiles.get(a)!.direct)
   const box = new Map(request.box.map(p => [p.uid,p]))
   const high = o.precision === 'high'
   const step = o.collectMinutes
-  function value(f: Forecast, foodWeight: number) {
+  const { start } = scoreBounds(o)
+  const recipeByTeam = new Map<string, Dish | undefined>()
+  const suppliers = new Map<number, Team>()
+  function foodTarget(team: Team) {
+    const k = key(team)
+    if (!recipeByTeam.has(k)) {
+      // No supplier or future switch may help its own recipe qualify.
+      const current = forecastChanges(request,clock,{ [start]: team },profiles)
+      recipeByTeam.set(k,rotationRecipe(slots,current.income,o.bag))
+    }
+    return recipeByTeam.get(k)
+  }
+  function value(f: Forecast, foodWeight: number, target?: Dish) {
     const bag: Bag = { ...o.bag }
-    let meals = 0
+    let meals = 0, served = !target
     for (const [i, slot] of slots.entries()) {
       const gain = f.income[i]!
       for (const id in gain) add(bag,+id,gain[+id]!)
       const next = slot.recipes.find(({r}) => r.ingredients.every(x => (bag[x.id] ?? 0) >= x.count))
       if (!next) continue
+      served ||= next.r.id === target?.id
       meals += next.energy
       for (const x of next.r.ingredients) add(bag,x.id,-x.count)
     }
+    if (!served) return -Infinity
     return f.direct + meals * (1+request.settings.areaBonus) * foodWeight
   }
   return (parent: ScorePolicy, id: number, improved: Team) => {
     const cap = Math.min(o.maxSwaps ?? Infinity, parent.switchCap ?? Infinity)
     const original = parent.day[0]!
+    const target = cap > 0 && slots.length && selectFoodTeam ? foodTarget(original) : undefined
     const foods = o.meals.map((_,i) => parent.foodTeamByMeal?.[i] ?? parent.day.at(-1)!)
+    const primary = pools(parent.recipeId)
+    const mealPools = foods.map((_,i) => pools(parent.mealRecipeIds?.[i] ?? parent.recipeId))
     const nights = parent.sleep.flatMap((team,i) => [team,parent.sleepAfterCollect?.[i] ?? team])
     const base = { teams: [original,...foods,original,...nights], lengths: [step,step,step,0] }
-    const predict = (l: Layout) => forecastRotation(request,clock,l,profiles,cap)
+    // Layout mutations always replace whole arrays. Object IDs preserve
+    // member order and distinguish any newly sampled team. Limit the
+    // lookup to this parent, cap and clock (at most five short chains).
+    const keys = new WeakMap<Team,string>()
+    const teamsById = new Map<Team,number>()
+    const predictions = new Map<string,Forecast>()
+    const predict = (l:Layout) => {
+      const changes=rotationChanges(request,clock,l,cap,keys)
+      let signature=''
+      for (const minute in changes) {
+        const team=changes[+minute]!
+        let id=teamsById.get(team)
+        if (id===undefined) teamsById.set(team,id=teamsById.size)
+        signature+=minute+'='+id+';'
+      }
+      let prediction=predictions.get(signature)
+      if (!prediction) {
+        prediction=forecastChanges(request,clock,changes,profiles)
+        predictions.set(signature,prediction)
+      }
+      return prediction
+    }
     const results = [{ layout: base, forecast: predict(base) }]
+    // Compare keeping the current daytime team (duration zero) and short
+    // supplier shifts under the same night rules. Only a gain over the
+    // parent that actually serves the target earns a full menu solve.
+    if (target && selectFoodTeam) {
+      if (!suppliers.has(target.id)) suppliers.set(target.id,selectFoodTeam(target))
+      const food = suppliers.get(target.id)!
+      const teams = [original,food,food,food,original,...nights]
+      const durations = new Set(key(food) === key(original) ? [0] : [0,...rotationDurations(step,parent)])
+      let score = value(results[0]!.forecast,1)
+      let winner: typeof results[number] | undefined
+      for (const duration of durations) {
+        if (!duration && foods.every(team => team === original)) continue
+        const layout = { teams, lengths:[duration,duration,duration,0] }
+        const forecast = predict(layout)
+        const trial = value(forecast,1,target)
+        if (trial > score) { score = trial; winner = { layout, forecast } }
+      }
+      if (winner) results.push(winner)
+    }
     const starts = high ? 5 : 3
     for (let k=0; k<starts; k++) {
       const rand = seededRandom(o.seed + 65537*(id+1) + k*1009)
@@ -155,7 +250,7 @@ export function rotationSearch(request: ScoreRequest, slots: MealSlot[], profile
       let forecast = predict(layout)
       let score = value(forecast,foodWeight)
       let best = { layout,forecast,score }
-      const steps = high ? 48 : 24
+      const steps = proposalAttempts(high ? 48 : 24)
       for (let i=0; i<steps; i++) {
         const teams = [...layout.teams], lengths = [...layout.lengths]
         if (cap && rand() < 0.35) {
@@ -164,19 +259,22 @@ export function rotationSearch(request: ScoreRequest, slots: MealSlot[], profile
           const at = cap ? Math.floor(rand()*teams.length) : 0
           const team = [...teams[at]!]
           const movable = team.filter(uid => !fixed.has(uid))
-          if (!movable.length || !pool.length) continue
+          if (!movable.length) continue
           if (rand() < 0.2) teams[at] = pick(teams)
           else {
-            const uid = rand() < 0.5 ? pick(pool.slice(0,12)) : pick(pool)
-            if (team.includes(uid)) continue
-            team[team.indexOf(pick(movable))] = uid
+            const outgoing = pick(movable)
+            const uid = (mealPools[at-1] ?? primary).draw(rand, team, outgoing)
+            if (!uid) continue
+            team[team.indexOf(outgoing)] = uid
             if (teamRestrictionError(team.map(uid => box.get(uid)!))) continue
             teams[at] = team
           }
         }
         const candidate = { teams,lengths }
         const next = predict(candidate)
-        const n = value(next,foodWeight)
+        // Keep the acceptance draw even on a hit, so later proposals
+        // consume exactly the original sequence of random numbers.
+        const n = next===forecast ? score : value(next,foodWeight)
         const temperature = Math.max(1,score)*0.04*(1-i/steps)**2
         if (n > score || rand() < Math.exp((n-score)/temperature)) {
           layout = candidate; forecast = next; score = n
@@ -192,7 +290,7 @@ export function rotationSearch(request: ScoreRequest, slots: MealSlot[], profile
 // A separate challenger works backwards from the desired meals. The previous
 // inventory forecast is only a search signal; it never changes the live bag.
 export function planDailyRotation(request: ScoreRequest, slots: MealSlot[], profiles: Map<string,FastProfile>,
-  parent: ScorePolicy, base: Layout) {
+  parent: ScorePolicy, base: Layout, pools = scoreCandidatePools(request, profiles, slots)) {
   const clock = rotationClock(request,slots)
   const o = request.options
   const cap = Math.min(o.maxSwaps ?? Infinity,parent.switchCap ?? Infinity)
@@ -263,6 +361,7 @@ export function planDailyRotation(request: ScoreRequest, slots: MealSlot[], prof
       const window = clock.filter(e => e.node && !e.night && e.day === day && e.next === meal && e.t < slot.minute)
       if (!window.length) continue
       const maxMinutes = slot.minute-window[0]!.t
+      const donors = pools(targets.get(i)?.r.id ?? parent.recipeId).shortlist
       const replaced = new Set<string>()
       for (let n=0; n<team.length; n++) {
         let best = 0, incoming = '', at = -1
@@ -270,7 +369,8 @@ export function planDailyRotation(request: ScoreRequest, slots: MealSlot[], prof
           const outgoing = team[j]!
           if (fixed.has(outgoing) || replaced.has(outgoing)) continue
           const old = profiles.get(outgoing)!
-          for (const [uid,p] of profiles) {
+          for (const uid of donors) {
+            const p = profiles.get(uid)!
             if (team.includes(uid) || old.healer && !p.healer) continue
             let score = (p.direct-old.direct)*maxMinutes/1440
             let useful = false

@@ -9,7 +9,7 @@ import { cloneData } from '../../calc/dataClone'
 
 import ToggleField from '../shared/ToggleField.vue'
 import { computed, shallowRef, watch } from 'vue'
-import { NATURES, SUBSKILLS, pokeById } from '../../calc/data'
+import { NATURES, SUBSKILLS, pokeById, pokeCatalogById } from '../../calc/data'
 import { INGREDIENT_GATES, clearIngredientSlot, ingredientColumns, setIngredientChoice } from '../../calc/ingredients'
 import { applySilverSeed, silverSeedCandidates, stepGoldSeed, stepMemberEvolutions, stepSkillLevel, subskillLevelBonus, switchMemberEvolution, undoSilverSeed, SUBSKILL_GATES, type MemberDraft, type MemberTune } from '../../calc/member'
 import { evolutionDepth, evolutionStages } from '../../calc/evolution'
@@ -52,6 +52,7 @@ const silverOpen = shallowRef(components_team_MemberEditor_config_clientDefaults
 const silverChoices = computed(() => silverSeedCandidates(model.value.level, model.value.subskills))
 const skillBonus = computed(() => subskillLevelBonus(model.value.level, model.value.subskills))
 const poke = computed(() => pokeById(model.value.pokeId))
+const profile = computed(() => pokeCatalogById(model.value.pokeId))
 const mainSkill = computed(() => poke.value ? skillByPokedexName(poke.value.mainSkill, poke.value.id) : undefined)
 const mainSkillName = computed(() => mainSkill.value?.name ?? poke.value?.mainSkill ?? '')
 const stages = computed(() => evolutionStages(model.value.pokeId))
@@ -82,6 +83,7 @@ function patchTune(partial: Partial<MemberTune>) {
 }
 
 watch(() => [model.value.pokeId, model.value.tune.evolutions], () => {
+  if (!poke.value) return
   const evolutions = Math.min(maxEvolutions.value, Math.max(0, model.value.tune.evolutions))
   if (evolutions !== model.value.tune.evolutions) patchTune({ evolutions })
 }, { immediate: true })
@@ -162,11 +164,12 @@ function stepEvolution(delta: number) {
 
 <template>
   <div class="stack member-editor">
-    <div v-if="poke && visible('profile')" class="row">
-      <PokeSprite :id="poke.id" :name="poke.name" :shiny="props.shiny" :ribbon-hours="model.tune.ribbonHours" />
+    <div v-if="profile && visible('profile')" class="row">
+      <PokeSprite :id="profile.id" :name="profile.name" :shiny="props.shiny" :ribbon-hours="model.tune.ribbonHours" unknown-placeholder />
       <div>
-        <strong>{{ gameText(poke.name) }}</strong>
-        <p class="muted"><MainSkillIcon :id="mainSkill?.id" :name="mainSkillName" decorative /> {{ gameText(mainSkillName) }}</p>
+        <strong>{{ gameText(profile.name) }}</strong>
+        <p v-if="poke" class="muted"><MainSkillIcon :id="mainSkill?.id" :name="mainSkillName" decorative /> {{ gameText(mainSkillName) }}</p>
+        <p v-else class="muted">{{ gameText(profile.mainSkill) || '？' }}</p>
       </div>
     </div>
 
@@ -207,7 +210,7 @@ function stepEvolution(delta: number) {
       <input :value="model.tune.exp" type="number" :min="INPUT_LIMITS.model_tune_exp.min" @input="patchTune({ exp: Math.max(0, Number(($event.target as HTMLInputElement).value) || 0) })">
     </label>
 
-    <template v-if="visible('ingredients')">
+    <template v-if="poke && visible('ingredients')">
     <div class="ing-board">
       <section v-for="(col, colIndex) in board" :key="colIndex" class="ing-col">
         <h3>Lv {{ INGREDIENT_GATES[colIndex] }}</h3>
@@ -232,13 +235,13 @@ function stepEvolution(delta: number) {
     <p v-if="!panelTarget" class="muted">{{ translateUi("亮着的是当前食材组合。30 级点选决定第 2 槽，60 级点选决定第 3 槽。") }}{{ isAllRounder(poke) ? translateUi("Lv.1 必须选择食材，不能留空。") : translateUi("第 1 槽固定。") }}</p>
     </template>
 
-    <div v-if="visible('evolutions')" class="tune-row">
+    <div v-if="poke && visible('evolutions')" class="tune-row">
       <span>{{ translateUi("进化次数") }}</span>
       <button type="button" :disabled="model.tune.evolutions <= 0" @click="stepEvolution(-1)">−</button>
       <b>{{ model.tune.evolutions }}</b>
       <button type="button" :disabled="model.tune.evolutions >= maxEvolutions" @click="stepEvolution(1)">+</button>
     </div>
-    <div v-if="visible('seeds')" class="tune-row">
+    <div v-if="poke && visible('seeds')" class="tune-row">
       <span>{{ translateUi("金种子") }}</span>
       <button type="button" :disabled="model.tune.goldSeeds <= 0" @click="stepGold(-1)">−</button>
       <b>{{ model.tune.goldSeeds }}</b>
@@ -253,7 +256,7 @@ function stepEvolution(delta: number) {
         Lv.{{ SUBSKILL_GATES[choice.index] }} · {{ subName(choice.from) }} → {{ subName(choice.to) }}
       </button>
     </div>
-    <div v-if="visible('skill')" class="tune-row">
+    <div v-if="poke && visible('skill')" class="tune-row">
       <span>{{ translateUi("主技能") }}</span>
       <button type="button" @click="setSkill(model.skillLevel - 1)">−</button>
       <b>LV {{ model.skillLevel }} / {{ skillMax }}</b>

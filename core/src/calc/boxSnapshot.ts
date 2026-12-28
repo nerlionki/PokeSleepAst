@@ -3,7 +3,7 @@ import type { BoxPokemon, IngredientSlots, OcrMissingField } from '../types'
 import { NATURES, pokeById } from './data'
 import { INGREDIENT_GATES } from './ingredients'
 
-interface Selection { unlockLevel: number, ingredientId: number | null, unresolved?: boolean }
+interface Selection { unlockLevel: number, ingredientId: number | null, unresolved?: boolean, deferredIndex?: number }
 type Member = Pick<BoxPokemon, 'pokeId' | 'nature' | 'ingredientSlots' | 'ocrMissing'> & {
   ingredientSelections?: Selection[]
   natureId?: number
@@ -23,14 +23,29 @@ export function saveBox(pokemon: BoxPokemon[]) {
 
 export function saveMember<T extends Member>(item: T) {
   const lines = pokeById(item.pokeId)?.ingredients
-  const ingredientSelections = INGREDIENT_GATES.map((unlockLevel, i) => {
+  // A less complete snapshot cannot re-derive the stable IDs from slot positions.
+  const retained = !lines?.length ? item.ingredientSelections : undefined
+  const ingredientSelections = retained ?? INGREDIENT_GATES.map((unlockLevel, i) => {
     const slot = item.ingredientSlots[i]
     const ingredientId = slot == null ? null : lines?.[slot]?.id ?? null
     const pending = item.ocrMissing?.includes(('ingredient' + i) as OcrMissingField)
+    if (!lines?.length && slot != null) return { unlockLevel, ingredientId: null, deferredIndex: slot, unresolved: true }
     return { unlockLevel, ingredientId, ...(pending || slot !== null && ingredientId == null ? { unresolved: true } : {}) }
   })
   const natureId = NATURES.find(row => row.name === item.nature)?.id ?? natureIds.get(item.nature)
   return { ...item, natureId, ingredientSelections }
+}
+
+// Older clients kept the original V2 selection inside the conflict record
+// when a fallback catalog had no ingredient table for this species.
+function previousSelection(value: unknown, gate: number) {
+  const record = value as { previous?: number, choices?: Selection[] } | undefined
+  const choices = record?.choices
+  if (!Array.isArray(choices) || choices.length !== 1) return
+  const saved = choices[0]
+  if (saved?.unlockLevel === gate && saved.ingredientId != null && Number.isSafeInteger(saved.ingredientId)) {
+    return { saved, slot: record?.previous }
+  }
 }
 
 // Slot zero is a real choice. Never resolve an unknown ID using the current row position.
@@ -42,21 +57,43 @@ export function restorePokemon<T extends Member>(item: T, version: 1 | 2, lines 
   const missing = new Set(row.ocrMissing)
   const unresolved = { ...row.unresolvedSlots }
   const old = original?.[item.pokeId]
+  const deferred: Selection[] = []
   const slots = INGREDIENT_GATES.map((gate, i) => {
     const field = ('ingredient' + i) as OcrMissingField
-    const previous = row.ingredientSlots?.[i]
-    const choices = ingredientSelections?.filter(s => s.unlockLevel === gate)
-    const selected = choices?.length === 1 ? choices[0] : undefined
+    let previous: number | null | undefined = row.ingredientSlots?.[i]
+    let choices = ingredientSelections?.filter(s => s.unlockLevel === gate)
+    let selected = choices?.length === 1 ? choices[0] : undefined
+    if (version === 2 && selected?.unresolved && selected.ingredientId === null && previous == null) {
+      const prior = previousSelection(unresolved[gate], gate)
+      if (prior) {
+        selected = prior.saved
+        choices = [selected]
+        previous = prior.slot
+        if (!selected.unresolved) missing.delete(field)
+        delete unresolved[gate]
+      }
+    }
     const id = version === 2 ? selected?.ingredientId : previous === null ? null : previous == null ? undefined : old?.[previous]
+    if (!lines?.length) {
+      if (version === 2 && choices?.length) deferred.push(...choices)
+      else if (id !== undefined) deferred.push({ unlockLevel: gate, ingredientId: id })
+      else deferred.push({ unlockLevel: gate, ingredientId: null, unresolved: true })
+      return previous != null && Number.isSafeInteger(previous) && previous >= 0 ? previous : null
+    }
+    // Only explicit positional imports (sdrice, A/B/C) can defer an index.
+    if (version === 2 && id === null && selected?.deferredIndex != null &&
+        Number.isSafeInteger(selected.deferredIndex) && lines[selected.deferredIndex]) return selected.deferredIndex
     if (id === null && !selected?.unresolved) return null
-    const indices = lines?.flatMap((line, j) => line.id === id ? [j] : []) ?? []
+    const indices = lines.flatMap((line, j) => line.id === id ? [j] : [])
     if (selected?.unresolved) missing.add(field)
     if (indices.length === 1) return indices[0]!
     missing.add(field)
     unresolved[gate] ??= { previous, choices }
     return null
   }) as IngredientSlots
+  if (deferred.length) row.ingredientSelections = deferred
   if (Object.keys(unresolved).length) row.unresolvedSlots = unresolved
+  else delete row.unresolvedSlots
   if (natureId != null) {
     const name = Number.isSafeInteger(natureId) ? natureById.get(natureId) ?? names[natureId] : undefined
     if (!name || (row.nature && name !== row.nature && natureIds.has(row.nature))) {
@@ -65,6 +102,7 @@ export function restorePokemon<T extends Member>(item: T, version: 1 | 2, lines 
     } else row.nature = name
   }
   if (missing.size) row.ocrMissing = [...missing]
+  else delete row.ocrMissing
   return { ...row, ingredientSlots: slots }
 }
 

@@ -27,6 +27,7 @@
   import EnvironmentFields from '../shared/EnvironmentFields.vue';
   import { BERRIES, ISLANDS } from '../../calc/data';
   import { useBoxStore } from '../../stores/box';
+  import { boxPendingFields } from '../../calc/ocrCompletion';
   import { useSettingsStore } from '../../stores/settings';
   import { useProductionActivity } from '../../composables/useProductionActivity';
   import { ingredientRecipeCoverage } from '../../calc/recipes';
@@ -152,6 +153,7 @@
       ? overview.value.excludedBerries
       : overview.value.excludedIngredients
   );
+  const toComplete = computed(() => excluded.value.filter(member => boxPendingFields(member).length));
   const ingredientTiles = computed(() =>
     overview.value.ingredients.map(ingredient => ({
       ...ingredient,
@@ -280,9 +282,9 @@
         { id: 'ingredients', label: '食材产量' }
       ]"
     />
-    <div v-if="excluded.length" class="overview-warning">
+    <div v-if="toComplete.length" class="overview-warning">
       <p>
-        {{ excluded.length }}
+        {{ toComplete.length }}
         {{ translateUi('只个体缺少本项计算所需字段，暂未参与排名。') }}
       </p>
       <button
@@ -291,7 +293,7 @@
         @click="
           emit(
             'complete',
-            excluded.map(pokemon => pokemon.uid)
+            toComplete.map(pokemon => pokemon.uid)
           )
         "
       >

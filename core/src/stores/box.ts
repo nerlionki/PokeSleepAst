@@ -5,7 +5,8 @@ import { cloneData } from '../calc/dataClone'
 import { normalizeMewSkill } from '../calc/mew'
 import { newUid } from '../calc/uid'
 import { defineStore } from 'pinia'
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { pokeById } from '../calc/data'
 import { loadMigratable, migrateStore, verifiedWrite } from './migration'
 import { saveJson } from '../storage'
 import type { BoxPokemon } from '../types'
@@ -39,6 +40,9 @@ export type { BoxFile } from '../calc/boxSnapshot'
 export const useBoxStore = defineStore('box', () => {
   const pokemon = ref<BoxPokemon[]>((cloneData(stores_box_config_clientDefaults["pokemonInitial"]) as unknown as BoxPokemon[]))
   const ready = ref(stores_box_config_clientDefaults["readyInitial"])
+  // Manual calculation pickers need a production row. The Box and backups
+  // always use the full collection, including newer or partial species.
+  const withSpeciesData = computed(() => pokemon.value.filter(member => pokeById(member.pokeId)))
 
   async function hydrate() {
     const file = await loadMigratable<BoxFile>('box')
@@ -108,10 +112,11 @@ export const useBoxStore = defineStore('box', () => {
     pokemon.value = merged
   }
 
-  async function importBackup(list: BoxPokemon[], replace: boolean) {
+  async function importBackup(list: BoxPokemon[], replace: boolean, released?: ReadonlySet<string>) {
     if (!ready.value) throw new Error('Box not ready')
     const current = pokemon.value
-    const candidate = replace ? list : [...new Map([...current, ...list].map(item => [item.uid, item])).values()]
+    const retained = released?.size ? current.filter(item => !released.has(item.uid)) : current
+    const candidate = replace ? list : [...new Map([...retained, ...list].map(item => [item.uid, item])).values()]
     const next = saveBox(candidate)
     restoreBox(next)
     const original = saveBox(current)
@@ -136,5 +141,5 @@ export const useBoxStore = defineStore('box', () => {
     return saveBox(pokemon.value)
   }
 
-  return { pokemon, ready, hydrate, create, update, remove, replaceAll, merge, importBackup, exportFile }
+  return { pokemon, withSpeciesData, ready, hydrate, create, update, remove, replaceAll, merge, importBackup, exportFile }
 })

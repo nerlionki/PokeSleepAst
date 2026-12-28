@@ -78,7 +78,7 @@ export function berryProducerYield(settings: Settings, input: ProduceInput) {
   const helpingBonus = compareHelpingBonus(input.level, input.subskills, 0)
   const result = input.carryMode === 'normal'
     ? simulateTeam(settings, [input], helpingBonus, {
-      expectedProcs: true, fixedEnergy: input.wakeEnergy ?? 100, skipCooking: true,
+      expectedProcs: true, expectedNaturalYield: true, fixedEnergy: input.wakeEnergy ?? 100, skipCooking: true,
     }).members[0]!
     : produce(settings, input, helpingBonus, undefined, { skipCooking: true })
   const extra = teammateSkillBerries(input, result.skillProcs)

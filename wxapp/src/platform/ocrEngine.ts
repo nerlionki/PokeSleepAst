@@ -1,3 +1,4 @@
+import { OCR_SOURCE_ERROR } from '../../../core/src/calc/ocrResources'
 import { recognize, type OcrModel, type OcrSessions } from '../../../core/src/calc/ocrPipeline'
 export { recognize }
 export type { PixelImage } from '../../../core/src/calc/ocrVision'
@@ -34,7 +35,7 @@ async function prepareModel(name: string): Promise<string> {
     const restored = new Uint8Array(info.size)
     let offset = 0
     for (const chunk of info.chunks) {
-      const payload = await loadModelChunk(chunk.pack)
+      const payload = await loadModelChunk(chunk.pack).catch(() => { throw new Error(OCR_SOURCE_ERROR) })
       const bytes = fs.readFileSync(payload.path) as ArrayBuffer
       if (bytes.byteLength !== chunk.size) throw new Error('OCR 模型分包不完整，请重新编译小程序')
       restored.set(new Uint8Array(bytes), offset)

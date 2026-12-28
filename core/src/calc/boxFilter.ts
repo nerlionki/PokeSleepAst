@@ -1,7 +1,7 @@
 import runtimeParameters from '../data/runtime-parameters.resource'
 import extracted0 from '../data/client-defaults.resource'
 import { cloneData } from './dataClone'
-import { BERRIES, berryByType, INGREDIENTS, pokeById, SUBSKILLS } from './data'
+import { BERRIES, berryByType, INGREDIENTS, pokeCatalogById, SUBSKILLS } from './data'
 import { catalogSkillForPokemon, MAIN_SKILLS, skillByPokedexName } from './mainSkills'
 import { SUBSKILL_GATES } from './member'
 import { selectionList } from './multiChoice'
@@ -9,6 +9,8 @@ import { sleepTypeId, type PokemonSleepType, type PokemonSpecialty } from './pok
 import { specialtyHit } from './specialty'
 import { pokeHit } from './pokeSearch'
 import { ingredientKey } from './catalogIds'
+import type { SavedPokemon } from './boxSnapshot'
+import { INGREDIENT_GATES } from './ingredients'
 import type { BoxPokemon } from '../types'
 const boxFilter_config_extracted0 = extracted0.modules.boxFilter
 const boxFilter_slotOpen_runtimeParameters = runtimeParameters.modules.boxFilter.slotOpen.values
@@ -33,7 +35,7 @@ export interface BoxQuery {
 export const EMPTY_BOX_QUERY: BoxQuery = (cloneData(boxFilter_config_extracted0.EMPTY_BOX_QUERY) as unknown as BoxQuery)
 
 export function speciesName(pokeId: number): string {
-  return pokeById(pokeId)?.name ?? `#${pokeId}`
+  return pokeCatalogById(pokeId)?.name ?? `#${pokeId}`
 }
 
 export function boxLabel(pokemon: { pokeId: number, name?: string }): string {
@@ -52,13 +54,17 @@ interface Tagged {
   open: boolean
 }
 
-function ingredientTags(pokemon: BoxPokemon): Tagged[] {
-  const lines = pokeById(pokemon.pokeId)?.ingredients ?? []
-  return pokemon.ingredientSlots.flatMap((index, slot) => {
-    if (index == null) return []
-    const line = lines[index]
-    if (!line) return []
-    return [{ id: String(line.id), open: slotOpen(pokemon.level, slot) }]
+export function savedIngredientId(pokemon: Pick<SavedPokemon, 'ingredientSelections'>, level: number) {
+  const saved = pokemon.ingredientSelections?.filter(item => item.unlockLevel === level)
+  return saved?.length === 1 ? saved[0]?.ingredientId : undefined
+}
+
+function ingredientTags(pokemon: SavedPokemon): Tagged[] {
+  const lines = pokeCatalogById(pokemon.pokeId)?.ingredients
+  return INGREDIENT_GATES.flatMap((level, slot) => {
+    const index = pokemon.ingredientSlots[slot]
+    const id = savedIngredientId(pokemon, level) ?? (index == null ? undefined : lines?.[index]?.id)
+    return id == null ? [] : [{ id: String(id), open: slotOpen(pokemon.level, slot) }]
   })
 }
 
@@ -89,25 +95,24 @@ function selectedSpecialties(value: BoxQuery['specialty']) {
 }
 
 export function boxMatches(pokemon: BoxPokemon, query: BoxQuery): boolean {
-  const poke = pokeById(pokemon.pokeId)
-  if (!poke) return false
-  if (!pokeHit(poke, query.text, boxLabel(pokemon))) return false
+  const poke = pokeCatalogById(pokemon.pokeId)
+  if (!pokeHit(poke ?? { id: pokemon.pokeId, name: '' }, query.text, boxLabel(pokemon))) return false
   const berries = selectionList(query.berryType)
   const berryIds = berries.map(value => berryByType(value)?.id ?? Number(value))
-  if (berryIds.length && (poke.berryId == null || !berryIds.includes(poke.berryId))) return false
+  if (berryIds.length && (poke?.berryId == null || !berryIds.includes(poke.berryId))) return false
   const specialties = selectedSpecialties(query.specialty)
-  if (specialties.length && !specialties.some(value => specialtyHit(poke.specialty, value))) return false
+  if (specialties.length && !specialties.some(value => specialtyHit(poke?.specialty, value))) return false
   if (query.sleepTypes?.length && !query.sleepTypes.some(value => {
     const id = sleepTypeId(value)
-    return id !== undefined && id === sleepTypeId(poke.sleepType)
+    return id !== undefined && id === sleepTypeId(poke?.sleepType)
   })) return false
   // Existing callers can pass the old skill labels; resolve them before matching IDs.
   const skillIds = selectionList(query.mainSkill).map(value => skillByPokedexName(value)?.id ?? Number(value))
   if (skillIds.length) {
-    const skill = catalogSkillForPokemon(poke)
+    const skill = poke && catalogSkillForPokemon(poke)
     if (!skill || !skillIds.includes(skill.id)) return false
   }
-  if (!matchTagged(ingredientTags(pokemon), query.ingredients.map(value => ingredientKey(value) ?? value), query.ingredientLock, 'or')) return false
+  if (query.ingredients.length && !matchTagged(ingredientTags(pokemon), query.ingredients.map(value => ingredientKey(value) ?? value), query.ingredientLock, 'or')) return false
   if (!matchTagged(subskillTags(pokemon), query.subskills, query.subskillLock, query.subskillCombine)) return false
   return true
 }

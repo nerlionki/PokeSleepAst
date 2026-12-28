@@ -20,6 +20,7 @@ import { usePlanStore } from '../../stores/plans'
 import type { BoxPokemon } from '../../types'
 import PokePicker from '#platform/PokePicker.vue'
 import PokeSprite from '../shared/PokeSprite.vue'
+import BoxPickerFilter from '../pokemon/BoxPickerFilter.vue'
 const components_plan_CandyPane_config_clientDefaults = clientDefaults.modules.components_plan_CandyPane
 
 
@@ -32,7 +33,7 @@ const imported = ref(new Set<string>())
 const expandedRows = ref(new Set<string>())
 const draft = ref<CandyRow | null>(null)
 const draftStocks = ref<Partial<Record<string, number>>>({})
-const boxList = computed(() => [...box.pokemon].reverse())
+const boxList = computed(() => [...box.withSpeciesData].reverse())
 
 function openImport() {
   imported.value = new Set()
@@ -126,7 +127,7 @@ function missingOf(index: number) {
     <p v-if="active.missing" class="amber">{{ translateUi("缺糖") }} {{ active.missing.toLocaleString('zh-CN') }} {{ translateUi("颗") }}</p>
     <div class="row">
       <button class="btn" type="button" aria-haspopup="dialog" @click="addRow">{{ translateUi("新增宝可梦") }}</button>
-      <button class="btn" type="button" :disabled="!box.pokemon.length" @click="openImport">{{ translateUi("从 Box 导入") }}</button>
+      <button class="btn" type="button" :disabled="!box.withSpeciesData.length" @click="openImport">{{ translateUi("从 Box 导入") }}</button>
     </div>
     </div>
     <div ref="scrollArea" class="stack candy-list" @scroll="candyScroll.trackListScroll" :aria-label="translateUi('糖果增强宝可梦列表')" tabindex="0">
@@ -183,11 +184,13 @@ function missingOf(index: number) {
     </Dialog>
     <Dialog v-if="importing" :title="translateUi('从 Box 导入')" @close="importing = false">
         <p class="muted">{{ translateUi("带入等级、经验性格和升级还需 EXP，目标等级默认下一档。可连续点选多只。") }}</p>
-        <button v-for="p in boxList" :key="p.uid" class="data-row" type="button" @click="importFromBox(p)">
+      <BoxPickerFilter :pokemon="boxList" v-slot="{ rows }">
+        <button v-for="p in rows" :key="p.uid" class="data-row" type="button" @click="importFromBox(p)">
           <PokeSprite :id="p.pokeId" :name="boxLabel(p)" :shiny="p.shiny" :ribbon-hours="p.tune?.ribbonHours" />
           <span>{{ boxLabel(p) }} Lv.{{ p.level }} · {{ gameText(p.nature) }}</span>
           <span v-if="imported.has(p.uid)" class="chip">{{ translateUi("已加入") }}</span>
         </button>
+      </BoxPickerFilter>
       <template #footer>
         <button class="btn ghost" type="button" @click="importing = false">{{ translateUi("完成") }}</button>
       </template>

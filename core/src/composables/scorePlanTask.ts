@@ -6,6 +6,8 @@ import { clearKey, loadJson, saveJson } from '../storage'
 import { SCORE_RULE_VERSION, type ScoreCheckpoint } from '../calc/scorePlan'
 import { scoreFingerprint, scoreSearchProgress } from '../calc/scoreSearch'
 import type { ScoreMessage, ScoreRequest, ScoreResult } from '../calc/scorePlan'
+import type { MealPlanMessage, MealPlanRequest, MealPlanResult } from '../calc/mealPlan'
+import { resourceRevision } from '../resources/runtime'
 const composables_scorePlanTask_config_clientDefaults = clientDefaults.modules.composables_scorePlanTask
 
 export interface PlanningWorker<Request, Message> {
@@ -15,15 +17,20 @@ export interface PlanningWorker<Request, Message> {
   terminate(): void
 }
 export type ScoreWorker = PlanningWorker<ScoreRequest, ScoreMessage>
+type MealWorker = PlanningWorker<MealPlanRequest, MealPlanMessage>
 type PlanningMessage<Result> = { type: 'progress'; completed: number; total: number }
   | { type: 'result'; result: Result } | { type: 'error'; message: string } | { type: 'checkpoint' }
 
 const scoreKey = 'score-plan-checkpoint-v2'
 let pendingWrite = Promise.resolve()
+// A complete result includes every action and roster. Keep just the latest in
+// this session without charging those traces against the WeChat storage quota.
+let lastCompleted: { fingerprint: string, result: ScoreResult } | undefined
 
 export function createScorePlanTask(createWorker: (notice: (message: string) => void) => ScoreWorker | Promise<ScoreWorker>,
   currentInput: () => ScoreRequest) {
   const saved = shallowRef<ScoreCheckpoint | null>(null)
+  const preview = shallowRef<ScoreResult | null>(null)
   const fingerprint = computed(() => scoreFingerprint(currentInput()))
   const canResume = computed(() => !!saved.value && saved.value.fingerprint === fingerprint.value)
   let disposed = false
@@ -46,14 +53,20 @@ export function createScorePlanTask(createWorker: (notice: (message: string) => 
   const task = createPlanningTask<ScoreRequest, ScoreResult, ScoreMessage>(createWorker, currentInput, scoreFingerprint,
     message => {
       if (message.type === 'progress') {
+        if (message.preview) preview.value = message.preview
         const previous = saved.value
         saved.value = message.checkpoint
         if (!previous || previous.phase !== message.checkpoint.phase) persist(message.checkpoint)
         else if (flushTimer == null) flushTimer = setTimeout(() => persist(saved.value), 750)
       }
-      if (message.type === 'result') persist(null)
+      if (message.type === 'result') {
+        lastCompleted = { fingerprint: task.startedWith(), result: message.result }
+        persist(null)
+      }
       if (message.type === 'error' && saved.value) persist(saved.value, true)
     })
+  const result = computed(() => task.result.value ?? preview.value)
+  watch(task.busy, busy => { if (!busy) preview.value = null }, { flush: 'sync' })
   // A field change can still be queued when the user taps Start. Only cancel
   // if the running worker actually received different inputs.
   watch(() => task.busy.value ? fingerprint.value : null, key => {
@@ -91,19 +104,48 @@ export function createScorePlanTask(createWorker: (notice: (message: string) => 
   }
   async function restore() {
     await pendingWrite
-    try {
-      const entry = await loadJson<{ checkpoint: ScoreCheckpoint, paused: boolean } | null>(scoreKey, null)
-      if (disposed || !entry || task.busy.value || task.result.value) return
-      const checkpoint = entry.checkpoint
-      if (checkpoint?.version !== SCORE_RULE_VERSION || checkpoint.fingerprint !== scoreFingerprint(currentInput())) return
-      stopTimer()
+    const entry = await loadJson<{ checkpoint: ScoreCheckpoint, paused: boolean } | null>(scoreKey, null)
+      .catch(() => null)
+    if (disposed || task.busy.value || task.result.value) return
+    const checkpoint = entry?.checkpoint
+    // A newer paused or interrupted run takes precedence over an older result.
+    if (!entry || checkpoint?.version !== SCORE_RULE_VERSION || checkpoint.fingerprint !== fingerprint.value) {
+      if (lastCompleted?.result.version === SCORE_RULE_VERSION) task.restoreResult(lastCompleted)
+      return
+    }
+    stopTimer()
     saved.value = checkpoint
-      const { completed, total } = scoreSearchProgress(checkpoint)
-      task.progress.value = { completed, total }
-      if (!entry.paused) await resume()
-    } catch { /* A stale checkpoint must not block a fresh search. */ }
+    const { completed, total } = scoreSearchProgress(checkpoint)
+    task.progress.value = { completed, total }
+    if (!entry.paused) await resume()
   }
-  return { ...task, calculate, cancel, pause, resume, restore, canResume }
+  return { ...task, result, calculate, cancel, pause, resume, restore, canResume }
+}
+
+// Selecting team members does not invalidate the Box recommendation. Keep
+// one completed result per scope, in memory only, keyed by the worker input.
+const lastMeals: Partial<Record<MealPlanRequest['scope'], { fingerprint: string, result: MealPlanResult }>> = {}
+const mealFingerprint = (request: MealPlanRequest) => JSON.stringify([resourceRevision(), request])
+
+export function createMealPlanTask(createWorker: (notice: (message: string) => void) => MealWorker | Promise<MealWorker>,
+  currentInput: () => MealPlanRequest) {
+  const task = createPlanningTask<MealPlanRequest, MealPlanResult, MealPlanMessage>(createWorker, currentInput, mealFingerprint,
+    message => {
+      if (message.type === 'result') {
+        lastMeals[message.result.scope] = { fingerprint: task.startedWith(), result: message.result }
+      }
+    })
+  function restore() {
+    const cached = lastMeals[currentInput().scope]
+    if (!cached || !task.restoreResult(cached)) return false
+    task.error.value = ''
+    task.notice.value = ''
+    return true
+  }
+  async function calculate() {
+    if (!task.busy.value && !restore()) await task.calculate()
+  }
+  return { ...task, restore, calculate }
 }
 
 export function createPlanningTask<Request, Result, Message extends PlanningMessage<Result>>(
@@ -115,6 +157,12 @@ export function createPlanningTask<Request, Result, Message extends PlanningMess
   const result = shallowRef<Result | null>((composables_scorePlanTask_config_clientDefaults["resultInitial"] as unknown as Result | null)), progress = shallowRef(cloneData(composables_scorePlanTask_config_clientDefaults["progressInitial"]))
   let worker: PlanningWorker<Request, Message> | null = null, generation = composables_scorePlanTask_config_clientDefaults["generation"], lastFingerprint = composables_scorePlanTask_config_clientDefaults["lastFingerprint"]
   const dirty = computed(() => Boolean(result.value && lastFingerprint !== fingerprint(currentInput())))
+  function restoreResult(cached: { fingerprint: string, result: Result }) {
+    if (busy.value || cached.fingerprint !== fingerprint(currentInput())) return false
+    lastFingerprint = cached.fingerprint
+    result.value = cached.result
+    return true
+  }
   function stop() {
     generation++
     const previous = worker
@@ -145,5 +193,5 @@ export function createPlanningTask<Request, Result, Message extends PlanningMess
     } catch (cause) { if (active === generation) { error.value = cause instanceof Error ? cause.message : '无法启动规划'; stop() } }
   }
   onScopeDispose(stop)
-  return { busy, error, notice, result, progress, dirty, calculate, cancel, startedWith: () => lastFingerprint }
+  return { busy, error, notice, result, progress, dirty, calculate, cancel, restoreResult, startedWith: () => lastFingerprint }
 }

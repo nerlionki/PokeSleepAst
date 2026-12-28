@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatExpectation } from '../../ui/expectation'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { NATURES, POKEDEX, SUBSKILLS, pokeById } from '../../calc/data'
@@ -208,6 +209,9 @@ function percent(value: number) {
   return (pct > 0 && pct < 0.0001 ? pct.toExponential(2) : Number(pct.toPrecision(5))) + '%'
 }
 
+function expectedCatchesText(value: number) {
+  return Number.isFinite(value) ? formatExpectation(value) : t('不可达')
+}
 function count(value: number) {
   return Number.isFinite(value) ? Number(value.toFixed(1)).toLocaleString() : t('不可达')
 }
@@ -347,7 +351,7 @@ function lockedLevels(mask: number) {
         <span>{{ t('单次符合概率') }}</span><strong>{{ percent(result.segments[0]!.probability) }}</strong>
       </div>
       <div class="panel-result-row">
-        <span>{{ t('平均捕捉数量') }}</span><strong>{{ count(result.expectedCatches) }}</strong>
+        <span>{{ t('平均捕捉数量') }}</span><strong>{{ expectedCatchesText(result.expectedCatches) }}</strong>
       </div>
       <strong>{{ t('达到目标概率所需捕捉数量') }}</strong>
       <div v-for="item in result.milestones" :key="item.target" class="panel-result-row">

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { pokeCatalogById } from '../../calc/data'
 import { pokemonIconUrl } from '../../calc/raeImage'
+import { pokemonInitial } from '../../ui/pokemonInitial'
 import { gameText } from '../../ui/i18n'
 import FallbackImage from '../shared/FallbackImage.vue'
 
@@ -11,7 +12,7 @@ const name = (id: number) => gameText(pokeCatalogById(id)?.name ?? `#${id}`)
 <template>
   <div class="encounter-pokemon">
     <FallbackImage v-for="id in ids" :key="id" class="encounter-image" :src="pokemonIconUrl(id)" :alt="name(id)">
-      <template #fallback><span class="encounter-image image-fallback" role="img" :aria-label="name(id)">?</span></template>
+      <template #fallback><span class="encounter-image image-fallback" role="img" :aria-label="name(id)">{{ pokemonInitial(id) }}</span></template>
     </FallbackImage>
   </div>
 </template>

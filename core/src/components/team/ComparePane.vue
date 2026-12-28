@@ -35,6 +35,7 @@ import MemberEditor from './MemberEditor.vue'
 import PokeSprite from '../shared/PokeSprite.vue'
 import IngredientIcon from '../shared/IngredientIcon.vue'
 import SpeciesSheet from '../shared/SpeciesSheet.vue'
+import BoxPickerFilter from '../pokemon/BoxPickerFilter.vue'
 const components_team_ComparePane_config_clientDefaults = clientDefaults.modules.components_team_ComparePane
 
 
@@ -99,7 +100,7 @@ function nameOf(id: number) {
 function draftOf(uid: string): MemberDraft | null {
   const custom = customs.value.find((item) => item.uid === uid)
   if (custom) return custom
-  const owned = box.pokemon.find((item) => item.uid === uid)
+  const owned = box.withSpeciesData.find((item) => item.uid === uid)
   if (!owned) return null
   return memberDraftFromBox(owned)
 }
@@ -161,7 +162,7 @@ const editingPanel = computed({
 
 const rows = computed<CompareRow[]>(() => selected.value.map((uid): CompareRow | null => {
   const custom = customs.value.find((p) => p.uid === uid)
-  const boxP = box.pokemon.find((p) => p.uid === uid)
+  const boxP = box.withSpeciesData.find((p) => p.uid === uid)
   const source = custom ?? boxP
   if (!source) return null
   const tune = custom?.tune ?? boxP?.tune
@@ -309,11 +310,14 @@ function saveCustomToBox() {
     </div>
 
     <Dialog v-if="picking" :title="translateUi('加入比较')" @close="picking = false">
-        <button v-for="p in box.pokemon" :key="p.uid" class="data-row" type="button" @click="take(p.uid)">
+      <BoxPickerFilter :pokemon="box.withSpeciesData" v-slot="{ rows }">
+        <button v-for="p in rows" :key="p.uid" class="data-row" type="button" @click="take(p.uid)">
           <PokeSprite :id="p.pokeId" :name="boxLabel(p)" :shiny="p.shiny" :ribbon-hours="p.tune?.ribbonHours" />
           <span>{{ boxLabel(p) }} Lv.{{ p.level }} · {{ p.nature }}</span>
         </button>
+      </BoxPickerFilter>
         <p v-if="!box.pokemon.length" class="muted">{{ translateUi("盒子是空的，可以用自定义面板。") }}</p>
+        <p v-else-if="!box.withSpeciesData.length" class="muted">{{ translateUi("暂无满足条件的宝可梦") }}</p>
     </Dialog>
 
     <SpeciesSheet v-if="adding" @close="adding = false" @pick="addCustom" />

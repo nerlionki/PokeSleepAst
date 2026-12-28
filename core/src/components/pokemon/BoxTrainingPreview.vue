@@ -96,7 +96,8 @@ function deltaColor(value: number | null) {
 function signed(value: number | null) {
   if (value === null || !Number.isFinite(value)) return '—'
   const rounded = Number(value.toFixed(2))
-  return rounded === 0 ? '0' : (rounded > 0 ? '+' : '') + rounded.toLocaleString()
+  const sign = rounded > 0 ? '+' : rounded < 0 ? '-' : ''
+  return sign + formatOverviewAmount(Math.abs(rounded))
 }
 
 const skillName = (id: string) => gameText(SUBSKILLS.find(skill => skill.id === id)?.name ?? id)
@@ -237,7 +238,7 @@ const skillName = (id: string) => gameText(SUBSKILLS.find(skill => skill.id === 
               </div>
               <div v-if="result.carryBonus" class="training-yield-line">
                 <span>{{ t('副技能持有上限加成') }}</span>
-                <strong class="sage">{{ signed(result.carryBonus) }}</strong>
+                <strong class="sage">{{ result.carryBonus > 0 ? '+' : '' }}{{ result.carryBonus }}</strong>
               </div>
               <div v-for="metric in summary" :key="metric.key" class="training-yield-line">
                 <span>{{ t(metric.label) }}</span>

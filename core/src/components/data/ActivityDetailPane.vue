@@ -48,7 +48,7 @@
     && plannerShops.value.some(shop => shop.event.id === record.value?.id));
   function openExchangePlan() {
     if (!canPlanExchange.value || !record.value) return;
-    void router.push({ path: '/plan', query: { tab: 'exchange', exchangeEvent: record.value.id } });
+    void router.push({ path: '/plan', query: { tab: 'exchange', ...(showPreviewFeatures ? { exchangeEvent: record.value.id } : {}) } });
   }
   const encounterUps = computed(() => {
     const ups = meta?.activityArchive?.encounterUps;

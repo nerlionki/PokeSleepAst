@@ -6,7 +6,7 @@ import { useSplitPlanningResult } from '../../../core/src/composables/encounterP
 import { planningResultStorage } from './planningResultStorage'
 import { requireWorkerSupport } from './compatibility'
 import { workerErrorMessage } from './workerError'
-import { SPLIT_CHECKPOINT_VERSION, validateSplitOptions, type SplitCheckpoint, type SplitMessage, type SplitOptions } from '../../../core/src/calc/splitSleep'
+import { splitStateCount, SPLIT_CHECKPOINT_VERSION, validateSplitOptions, type SplitCheckpoint, type SplitMessage, type SplitOptions } from '../../../core/src/calc/splitSleep'
 
 interface SavedTask { resourceRevision?: string; options: SplitOptions, checkpoint?: SplitCheckpoint, progress: { completed: number, total: number } }
 export function useSplitSleep(options: Ref<SplitOptions>) {
@@ -53,7 +53,7 @@ export function useSplitSleep(options: Ref<SplitOptions>) {
         if (message.type === 'progress') progress.value = { completed: message.completed, total: message.total }
         else if (message.type === 'checkpoint') {
           snapshot.checkpoint = message.checkpoint
-          progress.value = { completed: message.checkpoint.completed, total: snapshot.options.targets.length * 100 * (snapshot.options.sleepType === 'all' ? 4 : 1) }
+          progress.value = { completed: message.checkpoint.completed, total: splitStateCount(snapshot.options) }
           if (Date.now() - persistedAt >= 1000) persist()
         } else if (message.type === 'result') { completed.complete(message.result, request); notice.value = ''; stop() }
         else { error.value = message.message; stop() }
