@@ -2,7 +2,7 @@ import type { FastProfile } from './scoreOptimizer'
 import type { ScorePolicy, ScoreRequest } from './scorePlan'
 import type { MealSlot } from './scoreRotation'
 import { scoreBounds } from './scorePlan'
-import { activityValues } from './activities'
+import { activityValues, snapshotActivity } from './activities'
 import { pokeById } from './data'
 import { exEffects } from './exEffects'
 import { effectiveSkillLevel } from './member'
@@ -117,7 +117,8 @@ const empty:Outcome[]=[{food:{},p:1}]
 // the incumbent, then project natural production to the meal in both cases.
 export function reliefRosters(request:ScoreRequest, profiles:Map<string,FastProfile>, pool:ScorePolicy[],
   slots:MealSlot[], limit:number):ScorePolicy[] {
-  const {options:o,settings}=request
+  const {options:o}=request
+  const settings = snapshotActivity(request.settings, 'week')
   if (!slots.length || !limit || o.maxSwaps===0) return []
   const {start,end}=scoreBounds(o)
   const window=Math.ceil(Math.max(o.minStay??0,o.collectMinutes)/o.collectMinutes)*o.collectMinutes

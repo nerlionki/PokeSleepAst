@@ -718,7 +718,7 @@ export function easyCandidates(solutions:RankedPlan[],request:ScoreRequest,profi
   if(!sources || !solutions[sources.easy]!.averageSwaps)return []
   const easy=solutions[sources.easy]!.policy
   const night=overnightCandidate(solutions,request,profiles,sources)
-  const candidates=night?[night]:[]
+  const candidates: ScorePolicy[] = night ? [night] : []
   const variant=easy.rotation ? simplifyRotation(easy,request) : overnightPolicy(easy,request,profiles)
   if(variant){
     const key=actionKey(variant,request)

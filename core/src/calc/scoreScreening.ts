@@ -77,7 +77,7 @@ export function orderChallengers(rows: ScoreTrial[], policies: ScorePolicy[],
         if (recipe) for (const item of recipe.ingredients)
           supply[item.id] = (supply[item.id] ?? 0) + (profile.ingredients[item.id] ?? 0)
       }
-      let portions = options.meals.length
+      let portions: number = options.meals.length
       if (recipe) for (const item of recipe.ingredients)
         portions = Math.min(portions, (supply[item.id] ?? 0) / item.count)
       best = Math.max(best, direct + portions * energy)

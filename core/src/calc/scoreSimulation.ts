@@ -1592,7 +1592,7 @@ export function simulateScore(request: ScoreRequest, policy: ScorePolicy, seed: 
         if (level.numeric) {
           for (const {id,limit,stride} of level.dimensions) key += Math.min(limit,stock[id]??0)*stride
         } else {
-          key += ',' + level.dimensions.map(({id})=>stock[id]??0).join(',')
+          key = String(key) + ',' + level.dimensions.map(({id})=>stock[id]??0).join(',')
         }
         const cached=level.memo.get(key)
         if (cached) return cached
