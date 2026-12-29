@@ -20,14 +20,14 @@ const swipe = useTabSwipe(tab, () => teamTabs.filter(option => features.enabled(
 
 <template>
   <view @touchstart.stop="swipe.touchStart" @touchend.stop="swipe.touchEnd" @touchcancel.stop="swipe.touchCancel" class="stack fixed-tab-view">
-    <GuideEntry page="team" :show-trigger="false" />
+    <div class="row v6-toolbar" style="justify-content: space-between"><h2>{{ translateUi('配队') }}</h2><GuideEntry page="team" /></div>
     <Dialog v-if="adjusting" :title="translateUi('配队加成设置')" @close="adjusting = false">
       <p class="muted">{{ translateUi("修改立即同步全局设置。") }}</p>
       <EnvironmentFields :value="settingsStore.settings" @change="settingsStore.setEnvironment" />
     </Dialog>
     <Segmented page-tabs class="plan-tabs" guide-id="guide-team-tabs" v-model="tab" :options="teamTabs" />
     <TabContent :reset-on="tab">
-      <div class="stack">
+      <div class="v6-section-stack">
         <button v-if="tab !== 'score'" class="btn ghost" type="button" aria-haspopup="dialog" @click="adjusting = true">{{ translateUi("配队加成设置") }}</button>
         <TeamsPane v-if="tab === 'team'" />
         <ComparePane v-else-if="tab === 'cmp'" />

@@ -29,7 +29,8 @@ defineProps<{
 .score-chart, .score-slice { display: flex; align-items: center; gap: 12px; }
 .score-chart { justify-content: space-evenly; flex-wrap: wrap; }
 .score-pie { width: 128px; height: 128px; border-radius: 50%; flex: none; }
-.score-legend { display: grid; gap: 10px; font-size: var(--font-13); }
+.score-legend { display: grid; flex: 1 1 150px; min-width: 0; max-width: 100%; gap: 10px; font-size: var(--font-13); overflow-wrap: anywhere; }
 .score-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.score-slice > div:last-child { min-width: 0; font-variant-numeric: tabular-nums; }
 .score-slice p { margin: 0; }
 </style>

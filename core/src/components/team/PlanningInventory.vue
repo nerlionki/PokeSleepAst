@@ -13,10 +13,12 @@ import { INPUT_RANGES } from '../../calc/inputRanges'
 import IngredientIcon from '../shared/IngredientIcon.vue'
 import ProgressDialog from '../shared/ProgressDialog.vue'
 
-const props = defineProps<{ disabled?: boolean; initiallyOpen?: boolean }>()
+const props = defineProps<{ disabled?: boolean; initiallyOpen?: boolean; hideTrigger?: boolean; externalOpen?: boolean }>()
 const bag = defineModel<Record<string, number>>('bag', { required: true })
 const unresolved = defineModel<Record<string, number> | undefined>('unresolved')
-const inventory = ref(props.initiallyOpen ?? false)
+const ownInventory = ref(props.initiallyOpen ?? false)
+// Meal planning positions its summary beside the settings and this editor beside the calculation conditions.
+const inventory = computed(() => props.hideTrigger ? Boolean(props.externalOpen) : ownInventory.value)
 const limits = INPUT_RANGES.ScorePlanPane.options_bag_ingredient_name
 
 const foodCount = computed(() => Object.values(bag.value).reduce((sum, n) => sum + (Number(n) || 0), 0))
@@ -104,8 +106,9 @@ function updateFood(id: number, event: Event) {
 
 <template>
   <div class="stack">
-    <button class="btn ghost" type="button" :aria-expanded="inventory" @click="inventory = !inventory">{{ translateUi("初始食材 ·") }} {{ foodCount }}/{{ limits.max }} {{ translateUi("个") }}</button>
-    <div v-if="inventory" class="stack">
+    <button v-if="!hideTrigger" class="btn ghost inventory-summary" type="button" :aria-expanded="inventory" @click="ownInventory = !ownInventory"><span class="inventory-summary-copy"><strong>{{ translateUi("初始食材") }}</strong><small class="muted">{{ foodCount }}/{{ limits.max }} {{ translateUi("个") }}</small></span><span aria-hidden="true">{{ inventory ? '⌃' : '›' }}</span></button>
+    <div v-if="inventory" class="v6-section-stack inventory-editor">
+      <h3 v-if="hideTrigger">{{ translateUi("初始食材") }}</h3>
       <p class="muted">{{ translateUi("填写规划开始时已经持有的数量。未填写按 0 处理，规划不会扣除保存的库存。") }}</p>
       <button class="btn ghost" type="button" :disabled="disabled || bagImporting || !!bagConflict" @click="importBag">{{ translateUi('导入背包食材') }}</button>
       <p v-if="missingResources" class="amber" role="alert">{{ translateUi(OCR_SOURCE_ERROR) }}</p>
@@ -127,7 +130,7 @@ function updateFood(id: number, event: Event) {
         </div>
       </div>
       <div class="score-foods">
-        <div v-for="ingredient in INGREDIENTS" :key="ingredient.id" class="field">
+        <div v-for="ingredient in INGREDIENTS" :key="ingredient.id" class="field inventory-food-row">
           <label :for="`score-food-${ingredient.id}`"><IngredientIcon :id="ingredient.id" :name="ingredient.name" small /> {{ gameText(ingredient.name) }}</label>
           <input :id="`score-food-${ingredient.id}`" :value="bag[ingredient.id]" type="number" :min="limits.min" :max="maxFood" :step="limits.step" inputmode="numeric" :disabled="disabled"
             :aria-describedby="bagUnreadable.includes(ingredient.id) ? `score-food-pending-${ingredient.id}` : undefined" @input="updateFood(ingredient.id, $event)">
@@ -148,8 +151,15 @@ function updateFood(id: number, event: Event) {
 </template>
 
 <style scoped>
-.score-foods { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr)); gap: 12px; }
-.score-foods label { display: flex; gap: 6px; align-items: center; }
+.inventory-summary { display: flex; width: 100%; min-height: 44px; align-items: center; justify-content: space-between; gap: 8px; text-align: start; }
+.inventory-summary-copy { display: grid; min-width: 0; gap: 3px; }
+.inventory-editor { min-width: 0; }
+.inventory-editor h3 { margin: 0; }
+.score-foods { display: grid; gap: 8px; }
+.inventory-food-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 84px); align-items: center; gap: 5px 10px; border-bottom: 1px solid var(--line); padding-bottom: 5px; }
+.inventory-food-row input { width: 100%; min-width: 0; text-align: end; font-variant-numeric: tabular-nums; }
+.inventory-food-row small { grid-column: 1 / -1; }
+.score-foods label { display: flex; gap: 6px; align-items: center; min-width: 0; overflow-wrap: anywhere; }
 .score-bag-choices { flex-wrap: wrap; }
 .score-bag-choices input { width: 7rem; max-width: 100%; }
 </style>

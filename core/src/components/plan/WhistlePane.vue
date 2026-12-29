@@ -75,7 +75,8 @@
 </script>
 
 <template>
-  <div class="stack form-pane">
+  <div class="v6-responsive-split form-pane v6-layout-wide">
+    <div class="v6-pane-main v6-section-stack">
     <article class="card stack">
       <h3>{{ translateUi('吹哨规划') }}</h3>
       <p class="muted">
@@ -157,12 +158,10 @@
           {{ translateUi('能量 · 吹哨后预计达到') }}
           {{ number(result.finalEnergy!) }}
         </p>
-        <p>
-          {{ translateUi('每哨树果能量') }}
-          <strong>{{ number(result.berryEnergy) }}</strong>
-          {{ translateUi('· 食材') }} {{ number(foodCount) }}
-          {{ translateUi('个') }}
-        </p>
+        <div class="whistle-results">
+          <div><span>{{ translateUi('每哨树果能量') }}</span><strong>{{ number(result.berryEnergy) }}</strong></div>
+          <div><span>{{ translateUi('每哨食材') }}</span><strong>{{ number(foodCount) }} {{ translateUi('个') }}</strong></div>
+        </div>
         <p class="muted">
           {{
             translateUi(
@@ -171,6 +170,9 @@
           }}
         </p>
       </article>
+    </template>
+    </div>
+    <div v-if="result" class="v6-pane-detail v6-section-stack">
       <article v-if="result.members.length" class="card stack">
         <h3>
           {{ translateUi('推荐队伍 ·') }} {{ result.members.length }}
@@ -259,11 +261,14 @@
           {{ gameText(item.name) }}：{{ translateUi(item.reason) }}
         </p>
       </article>
-    </template>
+    </div>
   </div>
 </template>
 
 <style scoped>
+  .whistle-results { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+  .whistle-results > div { display:grid; gap:4px; background:var(--ink-2); padding:10px; border-radius:8px; min-width:0; overflow-wrap:anywhere; }
+  .whistle-results span { color:var(--muted); font-size:var(--font-12); }
   .whistle-member {
     display: flex;
     align-items: center;

@@ -57,7 +57,7 @@ function toggleSkill(list: string[], value: string) {
 
 <style scoped>
 .panel-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: .5rem; align-items: end; }
-.panel-skill-tags button { gap: 6px; max-width: 100%; min-height: 40px; white-space: normal; text-align: left; }
+.panel-skill-tags button { gap: 6px; max-width: 100%; min-height: 44px; white-space: normal; text-align: left; }
 .panel-skill-tags button.on.rarity-gold { background: var(--rarity-gold); color: var(--on-accent); }
 .panel-skill-tags button.on.rarity-blue { background: var(--rarity-blue); color: var(--on-sage); }
 .panel-skill-tags button.on.rarity-white { background: var(--text); color: var(--ink); }

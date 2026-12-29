@@ -18,7 +18,7 @@ function toggleStar(star: number) {
 </script>
 
 <template>
-  <div :class="position == null ? 'stack' : 'plan-goal-top'">
+  <div :class="position == null ? 'stack' : 'v6-toolbar plan-goal-top catch-goal-fields'">
     <span v-if="position != null" class="muted">{{ position }}</span>
     <PokePicker v-model="goal.pokeId" :allowed-ids="eligibleIds" />
     <p v-if="!eligibleIds.includes(goal.pokeId)" class="muted">{{ translateUi("此目标暂不可参与抽选") }}</p>
@@ -41,3 +41,9 @@ function toggleStar(star: number) {
     >{{ star }}★<template v-if="!coverage.missing.includes(star)"> {{ translateUi("已发现") }}</template></button>
   </div>
 </template>
+
+<style scoped>
+.catch-goal-fields { display: flex; flex-wrap: wrap; align-items: center; min-width: 0; gap: 10px; }
+.catch-goal-fields > select { flex: 1 1 100px; min-width: 0; max-width: 100%; }
+.catch-goal-fields > :not(span):not(select) { flex: 2 1 180px; min-width: 0; max-width: 100%; }
+</style>

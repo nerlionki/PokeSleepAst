@@ -25,6 +25,8 @@ import MainSkillIcon from '../shared/MainSkillIcon.vue'
 import SubskillIcon from '../shared/SubskillIcon.vue'
 import type { MemberEditorField } from './memberEditorFields'
 import LevelSelector from '../shared/LevelSelector.vue'
+import { useDataPaneLayout } from '../../composables/useDataPaneLayout'
+import PokemonSpecialtyMark from '../shared/PokemonSpecialtyMark.vue'
 const components_team_MemberEditor_config_clientDefaults = clientDefaults.modules.components_team_MemberEditor
 
 
@@ -32,8 +34,9 @@ const natureMinted = computed({ get: () => model.value.natureMinted === true, se
 const model = defineModel<MemberDraft>({ required: true })
 const props = withDefaults(defineProps<{
   actions?: boolean, shiny?: boolean, ignore?: readonly MemberEditorField[]
-  panelTarget?: boolean, panelNatureAdvanced?: boolean
+  panelTarget?: boolean, panelNatureAdvanced?: boolean, boxLayout?: boolean
 }>(), { actions: true, shiny: false, ignore: () => [] })
+const { containerId, wide, layoutStyle } = props.boxLayout ? useDataPaneLayout() : { containerId: undefined, wide: shallowRef(false), layoutStyle: shallowRef(undefined) }
 const visible = (field: MemberEditorField) => !props.ignore.includes(field)
 const emit = defineEmits<{ copy: [], remove: [], confirm: [field: OcrMissingField] }>()
 
@@ -161,17 +164,18 @@ function stepEvolution(delta: number) {
 </script>
 
 <template>
-  <div class="stack member-editor">
-    <div v-if="profile && visible('profile')" class="row">
+  <div :id="boxLayout ? containerId : undefined" class="stack member-editor" :class="{ 'box-editor-layout': boxLayout, 'box-editor-wide': boxLayout && wide }" :style="boxLayout ? layoutStyle : undefined">
+    <div v-if="profile && visible('profile')" class="row editor-profile">
       <PokeSprite :id="profile.id" :name="profile.name" :shiny="props.shiny" :ribbon-hours="model.tune.ribbonHours" unknown-placeholder />
       <div>
         <strong>{{ gameText(profile.name) }}</strong>
+        <p v-if="boxLayout" class="row muted"><PokemonSpecialtyMark :specialty="profile.specialty" show-label />{{ gameText(profile.berryType) }}</p>
         <p v-if="poke" class="muted"><MainSkillIcon :id="mainSkill?.id" :name="mainSkillName" decorative /> {{ gameText(mainSkillName) }}</p>
         <p v-else class="muted">{{ gameText(profile.mainSkill) || '？' }}</p>
       </div>
     </div>
 
-    <section v-if="stages.length > 1 && visible('evolutionChain')" class="evo-chain" :aria-label="translateUi('进化链')">
+    <section v-if="stages.length > 1 && visible('evolutionChain')" class="evo-chain editor-chain" :aria-label="translateUi('进化链')">
       <h3>{{ translateUi("进化链") }}</h3>
       <div class="evo-stages">
         <template v-for="(stage, index) in stages" :key="index">
@@ -188,7 +192,7 @@ function stepEvolution(delta: number) {
       </div>
     </section>
 
-    <label v-if="poke && ownedSelectionSkill(poke.id) && visible('mewSkill')" class="field">
+    <label v-if="poke && ownedSelectionSkill(poke.id) && visible('mewSkill')" class="field editor-mew">
       <span>{{ gameText(ownedSelectionSkill(poke.id)?.name) }} {{ translateUi("· 当前习得技能") }}</span>
       <select :value="normalizeMewSkill(model.mewSkill)" @change="patch({ mewSkill: Number(($event.target as HTMLSelectElement).value) })">
         <option v-for="skill in MEW_SKILLS" :key="skill.id" :value="skill.id">{{ gameText(skill.name) }} · {{ (skill.rate * 100).toFixed(2) }}%</option>
@@ -197,20 +201,21 @@ function stepEvolution(delta: number) {
     </label>
 
     <LevelSelector
-      v-if="visible('level')"
+      v-if="visible('level')" class="editor-level"
       :label="translateUi('等级')"
       :model-value="model.level"
       :min="INPUT_LIMITS.model_level.min"
       :max="POKEMON_LEVEL_MAX"
       @update:model-value="setLevel"
     />
-    <label v-if="visible('exp')" class="field">
+    <div v-if="boxLayout && $slots.boxIdentity" class="editor-identity v6-section-stack"><slot name="boxIdentity" /></div>
+    <label v-if="visible('exp')" class="field editor-exp">
       <span>LV↑ EXP</span>
       <input :value="model.tune.exp" type="number" :min="INPUT_LIMITS.model_tune_exp.min" @input="patchTune({ exp: Math.max(0, Number(($event.target as HTMLInputElement).value) || 0) })">
     </label>
 
     <template v-if="poke && visible('ingredients')">
-    <div class="ing-board">
+    <div class="ing-board editor-ingredients">
       <section v-for="(col, colIndex) in board" :key="colIndex" class="ing-col">
         <h3>Lv {{ INGREDIENT_GATES[colIndex] }}</h3>
         <button v-if="panelTarget" type="button" class="ing-token" :class="{ on: model.ingredientSlots[colIndex] == null }" @click="model.ingredientSlots[colIndex] != null && chooseIngredient(colIndex, model.ingredientSlots[colIndex]!)">{{ translateUi('不限制') }}</button>
@@ -231,16 +236,16 @@ function stepEvolution(delta: number) {
         </div>
       </section>
     </div>
-    <p v-if="!panelTarget" class="muted">{{ translateUi("亮着的是当前食材组合。30 级点选决定第 2 槽，60 级点选决定第 3 槽。") }}{{ isAllRounder(poke) ? translateUi("Lv.1 必须选择食材，不能留空。") : translateUi("第 1 槽固定。") }}</p>
+    <p v-if="!panelTarget" class="muted editor-ingredient-help">{{ translateUi("亮着的是当前食材组合。30 级点选决定第 2 槽，60 级点选决定第 3 槽。") }}{{ isAllRounder(poke) ? translateUi("Lv.1 必须选择食材，不能留空。") : translateUi("第 1 槽固定。") }}</p>
     </template>
 
-    <div v-if="poke && visible('evolutions')" class="tune-row">
+    <div v-if="poke && visible('evolutions')" class="tune-row editor-evolutions">
       <span>{{ translateUi("进化次数") }}</span>
       <button type="button" :disabled="model.tune.evolutions <= 0" @click="stepEvolution(-1)">−</button>
       <b>{{ model.tune.evolutions }}</b>
       <button type="button" :disabled="model.tune.evolutions >= maxEvolutions" @click="stepEvolution(1)">+</button>
     </div>
-    <div v-if="poke && visible('seeds')" class="tune-row">
+    <div v-if="poke && visible('seeds')" class="tune-row editor-seeds">
       <span>{{ translateUi("金种子") }}</span>
       <button type="button" :disabled="model.tune.goldSeeds <= 0" @click="stepGold(-1)">−</button>
       <b>{{ model.tune.goldSeeds }}</b>
@@ -250,13 +255,13 @@ function stepEvolution(delta: number) {
       <b>{{ model.tune.silverSeeds }}</b>
       <button type="button" :disabled="!silverChoices.length || model.tune.silverSeeds >= 9" @click="silverOpen = !silverOpen">+</button>
     </div>
-    <div v-if="visible('seeds') && silverOpen" class="picker-opts">
+    <div v-if="visible('seeds') && silverOpen" class="picker-opts editor-seed-options">
       <button v-for="choice in silverChoices" :key="choice.index" type="button" @click="stepSilver(choice.index)">
         Lv.{{ SUBSKILL_GATES[choice.index] }} · {{ subName(choice.from) }} → {{ subName(choice.to) }}
       </button>
     </div>
     <LevelSelector
-      v-if="poke && visible('skill')"
+      v-if="poke && visible('skill')" class="editor-skill"
       :label="translateUi('主技能等级')"
       :model-value="model.skillLevel"
       :min="1"
@@ -264,7 +269,7 @@ function stepEvolution(delta: number) {
       @update:model-value="setSkill"
     />
 
-    <section v-if="visible('subskills')" class="stack subskill-section" :aria-label="translateUi('副技能')">
+    <section v-if="visible('subskills')" class="stack subskill-section editor-subskills" :aria-label="translateUi('副技能')">
       <p class="muted">{{ translateUi("副技能") }} {{ model.subskills.filter(Boolean).length }}{{ translateUi("/5 · 点击已选技能可移除") }}</p>
       <div class="picker-opts subskill-tags">
         <button v-for="item in subChoices" :key="item.id" type="button" class="chip" :class="[`rarity-${item.rarity}`, { on: model.subskills.includes(item.id) }]" :aria-pressed="model.subskills.includes(item.id)" @click="chooseSub(item.id)">
@@ -277,9 +282,9 @@ function stepEvolution(delta: number) {
     </section>
 
     <template v-if="visible('nature')">
-    <ToggleField v-if="!panelTarget" v-model="natureMinted" :label="translateUi('已使用净白薄荷（性格无加减成）')" />
-    <button class="btn ghost" type="button" @click="natureOpen = !natureOpen">{{ translateUi("性格 ·") }} {{ panelTarget && !model.nature ? translateUi(panelNatureAdvanced ? '高级条件' : '不限制') : gameText(model.nature) }}</button>
-    <div v-if="natureOpen" class="picker-opts">
+    <ToggleField v-if="!panelTarget" class="editor-nature" v-model="natureMinted" :label="translateUi('已使用净白薄荷（性格无加减成）')" />
+    <button class="btn ghost editor-nature" type="button" @click="natureOpen = !natureOpen">{{ translateUi("性格 ·") }} {{ panelTarget && !model.nature ? translateUi(panelNatureAdvanced ? '高级条件' : '不限制') : gameText(model.nature) }}</button>
+    <div v-if="natureOpen" class="picker-opts editor-nature">
       <button v-if="panelTarget" type="button" :class="{ on: !model.nature && !panelNatureAdvanced }" @click="patch({ nature: '' }); natureOpen = false">{{ translateUi('不限制') }}</button>
       <button v-for="nature in NATURES" :key="nature.name" type="button" :class="{ on: model.nature === nature.name }" @click="patch({ nature: nature.name }); natureOpen = false">
         {{ gameText(nature.name) }} {{ model.natureMinted ? '' : natureMark(nature.up, '↑') }} {{ model.natureMinted ? '' : natureMark(nature.down, '↓') }}
@@ -288,18 +293,18 @@ function stepEvolution(delta: number) {
 
     </template>
     <template v-if="visible('ribbon')">
-    <p class="muted">{{ translateUi("睡饱饱勋章 · 还能进化") }} {{ stagesLeft(model.pokeId) }} {{ translateUi("次") }}</p>
-    <div class="lv-row">
+    <p class="muted editor-ribbon">{{ translateUi("睡饱饱勋章 · 还能进化") }} {{ stagesLeft(model.pokeId) }} {{ translateUi("次") }}</p>
+    <div class="lv-row editor-ribbon">
       <button v-for="hours in RIBBON_HOURS" :key="hours" type="button" :class="{ on: selectedRibbon === hours }" @click="hours !== selectedRibbon && patchTune({ ribbonHours: hours })">
         {{ hours === 0 ? translateUi("无") : translateUi("{arg1}小时", { arg1: String(hours) }) }}
       </button>
     </div>
-    <p class="muted"><template v-if="visible('ribbonCarry')">{{ translateUi("持有 +") }}{{ ribbon.carry }}，</template>{{ ribbon.speedCut ? translateUi("帮忙间隔缩短 {arg1}%，帮忙速度变快", { arg1: String(Math.round(ribbon.speedCut * 100)) }) : translateUi("帮忙间隔不变") }}</p>
+    <p class="muted editor-ribbon"><template v-if="visible('ribbonCarry')">{{ translateUi("持有 +") }}{{ ribbon.carry }}，</template>{{ ribbon.speedCut ? translateUi("帮忙间隔缩短 {arg1}%，帮忙速度变快", { arg1: String(Math.round(ribbon.speedCut * 100)) }) : translateUi("帮忙间隔不变") }}</p>
     </template>
 
     <template v-if="visible('carryMode')">
-    <p class="muted">{{ translateUi("持有上限计算模式") }}</p>
-    <div class="seg seg-4">
+    <p class="muted editor-carry">{{ translateUi("持有上限计算模式") }}</p>
+    <div class="seg seg-4 editor-carry">
       <button v-for="mode in MODES" :key="mode.id" type="button" :class="{ on: model.tune.carryMode === mode.id }" @click="patchTune({ carryMode: mode.id })">{{ translateUi(mode.label) }}</button>
     </div>
 
@@ -312,6 +317,36 @@ function stepEvolution(delta: number) {
 </template>
 
 <style scoped>
+
+/* Box only: keep editable identity and species information before selected
+   ingredients and place tuning controls after the subskill choices. */
+.member-editor.box-editor-layout { display: flex; flex-direction: column; min-width: 0; gap: 10px; }
+.box-editor-layout > * { min-width: 0; order: 20; }
+.box-editor-layout .editor-profile { order: 1; }
+.box-editor-layout .editor-chain { order: 2; }
+.box-editor-layout .editor-level { order: 3; }
+.box-editor-layout .editor-identity { order: 4; }
+.box-editor-layout .editor-nature { order: 5; }
+.box-editor-layout .editor-mew { order: 6; }
+.box-editor-layout .editor-skill { order: 7; }
+.box-editor-layout .editor-ingredients { order: 8; }
+.box-editor-layout .editor-ingredient-help { order: 9; }
+.box-editor-layout .editor-subskills { order: 10; }
+.box-editor-layout .editor-exp { order: 11; }
+.box-editor-layout .editor-evolutions { order: 12; }
+.box-editor-layout .editor-seeds { order: 13; }
+.box-editor-layout .editor-seed-options { order: 14; }
+.box-editor-layout .editor-ribbon { order: 15; }
+.box-editor-layout .editor-carry { order: 16; }
+.box-editor-layout.box-editor-wide { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); grid-auto-flow: row dense; align-items: start; gap: 10px 14px; }
+.box-editor-wide .editor-profile, .box-editor-wide .editor-chain { grid-column: 1 / -1; }
+.box-editor-wide .editor-level, .box-editor-wide .editor-identity, .box-editor-wide .editor-nature,
+.box-editor-wide .editor-mew, .box-editor-wide .editor-skill, .box-editor-wide .editor-ingredients,
+.box-editor-wide .editor-ingredient-help { grid-column: 1; }
+.box-editor-wide .editor-subskills, .box-editor-wide .editor-exp, .box-editor-wide .editor-evolutions,
+.box-editor-wide .editor-seeds, .box-editor-wide .editor-seed-options, .box-editor-wide .editor-ribbon,
+.box-editor-wide .editor-carry { grid-column: 2; }
+
 .subskill-tags { display: flex; flex-wrap: wrap; gap: 8px; }
 .subskill-tags button { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: 40px; white-space: normal; text-align: left; }
 .subskill-tags button.on.rarity-gold { background: var(--rarity-gold); color: var(--on-accent); }

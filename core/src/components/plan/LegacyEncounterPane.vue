@@ -26,7 +26,7 @@ const tab = computed({
 </script>
 
 <template>
-  <div class="stack form-pane">
+  <div class="v6-section-stack v6-layout-wide">
     <Segmented v-model="tab" :options="options" />
     <CatchPane v-if="tab === 'catch'" />
     <BabyEfficiencyPane v-else-if="tab === 'baby'" />

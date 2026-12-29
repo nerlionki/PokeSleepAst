@@ -65,10 +65,10 @@
 </script>
 
 <template>
-  <section class="card stack split-result">
-    <div class="row result-heading">
+  <section class="card v6-section-stack split-result">
+    <div class="v6-section-stack result-heading">
       <h3>{{ translateUi(title) }}</h3>
-      <strong v-if="optimum.indices.length" class="sage">{{
+      <strong v-if="optimum.indices.length" class="sage result-value">{{
         mainValue
       }}</strong>
     </div>
@@ -200,6 +200,7 @@
     flex-wrap: wrap;
     gap: 8px;
   }
+  .result-value { font-size: var(--font-24, 24px); line-height: 1.25; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
   .outcome {
     border-top: 1px solid var(--line);
     padding-top: 16px;
@@ -216,11 +217,8 @@
   .sleep-row small {
     flex-basis: 100%;
   }
-  .benefits {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-    gap: 12px;
-  }
+  .benefits { display: flex; flex-wrap: wrap; gap: 12px; }
+  .benefits > .benefit { flex: 1 1 180px; min-width: 0; max-width: 100%; }
   .benefit {
     display: flex;
     flex-direction: column;
@@ -230,10 +228,5 @@
   }
   .benefit strong {
     font-variant-numeric: tabular-nums;
-  }
-  @media (max-width: 400px) {
-    .benefits {
-      grid-template-columns: 1fr;
-    }
   }
 </style>

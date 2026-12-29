@@ -14,7 +14,8 @@ import { usePanelPlans } from '../../stores/panelPlans'
 import { gameText, t } from '../../ui/i18n'
 import PokePicker from '#platform/PokePicker.vue'
 import Dialog from '#platform/Dialog.vue'
-import PanelSkillGroupFields from './PanelSkillGroupFields.vue'
+import PanelTargetConditionEditor from './PanelTargetConditionEditor.vue'
+import LevelSelector from '../shared/LevelSelector.vue'
 import type { PanelSkillGroup } from '../../calc/panelProbability'
 import type { NatureStat } from '../../types'
 import SubskillIcon from '../shared/SubskillIcon.vue'
@@ -36,6 +37,10 @@ const savingWish = ref(false)
 const wishFeedback = ref<'saved' | 'failed'>()
 const customNaturesOpen = ref(false)
 const draftGroup = ref<PanelSkillGroup | null>(null)
+const targetSection = ref<'ingredients' | 'groups' | 'nature' | null>(null)
+const targetTitles = { ingredients: '食材组合', groups: '副技能条件', nature: '性格过滤' } as const
+function closeGroup() { draftGroup.value = null }
+function toggleCustomNatures() { customNaturesOpen.value = !customNaturesOpen.value }
 let calculation = 0
 const pokemon = computed(() => pokeById(store.selected))
 const plan = computed(() => store.plans[store.selected])
@@ -222,7 +227,8 @@ function lockedLevels(mask: number) {
 </script>
 
 <template>
-  <div v-if="store.ready && plan" class="stack form-pane panel-probability">
+  <div v-if="store.ready && plan" class="v6-responsive-split form-pane v6-layout-wide panel-probability">
+    <section class="v6-pane-main v6-section-stack">
     <div class="field">
       <label>{{ t('选择宝可梦') }}</label>
       <PokePicker :model-value="store.selected" :allowed-ids="pokemonIds" editor-title="面板概率" @update:model-value="choose">
@@ -248,59 +254,10 @@ function lockedLevels(mask: number) {
           </div>
         </template>
         <template #editor>
-          <div class="stack panel-target-editor">
-            <section class="stack">
-              <strong>{{ t('食材组合') }}</strong>
-              <button type="button" class="btn" :class="{ ghost: plan.ingredients.length > 0 }"
-                :aria-pressed="!plan.ingredients.length" @click="plan.ingredients = []">{{ t('不限制') }}</button>
-              <div class="ingredient-choices">
-                <button v-for="spread in spreads" :key="spread.key" type="button" class="btn" :class="{ ghost: !plan.ingredients.includes(spread.key) }"
-                  :aria-pressed="plan.ingredients.includes(spread.key)" @click="toggle(plan.ingredients, spread.key)">
-                  {{ spread.key }} · {{ spread.slots.map(slot => gameText(slot.name)).join(' / ') }}
-                </button>
-              </div>
-            </section>
-            <section class="stack">
-              <strong>{{ t('副技能条件') }}</strong>
-              <ToggleField v-model="plan.allowUpgrade" label="计入副技能种子升级" />
-              <div v-for="(group, index) in plan.groups" :key="index" class="panel-group stack">
-                <PanelSkillGroupFields :group="group" />
-                <button type="button" class="btn ghost" @click="plan.groups.splice(index, 1)">{{ t('移除条件组') }}</button>
-              </div>
-              <button type="button" class="btn ghost" aria-haspopup="dialog" @click="addGroup">{{ t('添加条件组') }}</button>
-              <Dialog v-if="draftGroup" :title="t('添加条件组')" @close="draftGroup = null">
-                <PanelSkillGroupFields :group="draftGroup" />
-                <template #footer>
-                  <button type="button" class="btn sage" :disabled="!draftGroup.skills.length" @click="saveGroup">{{ t('完成') }}</button>
-                </template>
-              </Dialog>
-            </section>
-            <section class="stack">
-              <div class="panel-nature-heading">
-                <strong>{{ t('性格过滤') }}</strong>
-                <span class="muted">{{ activeNatures.size }} / {{ NATURES.length }}</span>
-              </div>
-              <div class="panel-nature-presets">
-                <button type="button" class="btn" :class="{ ghost: activeNatures.size !== NATURES.length }"
-                  @click="selectNatures(null)">{{ t('全部') }}</button>
-                <button v-for="{ label, boosted } in naturePresets" :key="label" type="button" class="btn"
-                  :class="{ ghost: activeNatures.size !== boosted.length || !boosted.every(name => activeNatures.has(name)) }"
-                  @click="selectNatures(boosted)">{{ t(label) }}↑</button>
-                <button v-for="{ label, reduced } in naturePresets" :key="'exclude-' + label" type="button" class="btn"
-                  :class="{ ghost: !activeNatures.size || reduced.some(name => activeNatures.has(name)) }"
-                  @click="excludeNatures(reduced)">{{ t('排除{stat}↓', { stat: t(label) }) }}</button>
-                <button type="button" class="btn" :class="{ ghost: activeNatures.size > 0 }"
-                  @click="selectNatures([])">{{ t('清空') }}</button>
-                <button type="button" class="btn panel-nature-custom" :class="{ ghost: !customNaturesOpen }"
-                  :aria-expanded="customNaturesOpen" @click="customNaturesOpen = !customNaturesOpen">{{ t('自定义') }}</button>
-              </div>
-              <div v-if="customNaturesOpen" class="row panel-choices">
-                <button v-for="nature in NATURES" :key="nature.name" type="button" class="btn"
-                  :class="{ ghost: !activeNatures.has(nature.name) }" :aria-pressed="activeNatures.has(nature.name)"
-                  @click="toggleNature(nature.name)">{{ gameText(nature.name) }}</button>
-              </div>
-            </section>
-          </div>
+          <PanelTargetConditionEditor :plan="plan" :spreads="spreads" :active-natures="activeNatures" :nature-presets="naturePresets"
+            :custom-natures-open="customNaturesOpen" :draft-group="draftGroup" :toggle="toggle" :select-natures="selectNatures"
+            :exclude-natures="excludeNatures" :toggle-nature="toggleNature" :add-group="addGroup" :save-group="saveGroup"
+            :close-group="closeGroup" :toggle-custom-natures="toggleCustomNatures" />
         </template>
         <template #editorFooter="{ close }">
           <button type="button" class="btn" @click="close">{{ t('完成') }}</button>
@@ -314,10 +271,19 @@ function lockedLevels(mask: number) {
         <option v-for="member in boxMembers" :key="member.uid" :value="member.uid">{{ boxLabel(member) }} · Lv.{{ member.level }}</option>
       </select>
     </label>
-    <div class="panel-grid">
-      <label class="field"><span>{{ t('当前友情等级') }}</span><input v-model.number="plan.friendship" type="number" :min="firstRandomFriendship" step="1"></label>
-      <label class="field"><span>{{ t('计划捕捉数量') }}</span><input v-model.number="plan.catches" type="number" min="1" step="1"></label>
-    </div>
+    <section class="card v6-section-stack">
+      <h3>{{ t('目标条件') }}</h3>
+      <button type="button" class="panel-target-row" @click="targetSection = 'ingredients'"><span><strong>{{ t('食材组合') }}</strong><span class="muted">{{ plan.ingredients.length ? plan.ingredients.join(' / ') : t('不限制') }}</span></span><span>›</span></button>
+      <button type="button" class="panel-target-row" @click="targetSection = 'groups'"><span><strong>{{ t('副技能条件') }}</strong><span class="muted">{{ selectedGroups.length ? selectedGroups.length : t('添加条件组') }}</span></span><span>›</span></button>
+      <ToggleField v-model="plan.allowUpgrade" label="计入副技能种子升级" />
+      <button type="button" class="panel-target-row" @click="targetSection = 'nature'"><span><strong>{{ t('性格过滤') }}</strong><span class="muted">{{ activeNatures.size === NATURES.length ? t('全部') : activeNatures.size + ' / ' + NATURES.length }}</span></span><span>›</span></button>
+    </section>
+    </section>
+    <section class="v6-pane-detail v6-section-stack">
+      <section class="card v6-section-stack">
+        <h3>{{ t('捕捉计划') }}</h3>
+        <LevelSelector v-model="plan.friendship" :min="firstRandomFriendship" :extend-by="100" :value-prefix="''" :label="t('当前友情等级')" :disabled="busy" />
+        <label class="field"><span>{{ t('计划捕捉数量') }}</span><input v-model.number="plan.catches" type="number" min="1" step="1"></label>
     <p v-if="firstRandomFriendship > 1" class="muted">{{ t('首只特殊宝可梦的性格和副技能固定，从第二只开始计算。') }}</p>
     <section class="stack">
       <strong>{{ t('锁金') }}</strong>
@@ -342,7 +308,9 @@ function lockedLevels(mask: number) {
     <p v-else-if="savedWish && !store.storageError" class="muted" role="status">{{ t('此物种已有招募心愿，可在 Box 查看。') }}</p>
     <p v-if="failed" class="amber" role="alert">{{ t('计算失败') }}</p>
     <p v-if="store.storageError && wishFeedback !== 'failed'" role="status">{{ t('面板概率设置未能读取或保存') }}</p>
-    <section v-if="result" class="panel-group stack" aria-live="polite">
+      </section>
+    <section v-if="result" class="card v6-section-stack" aria-live="polite">
+      <h3>{{ t('计算结果') }}</h3>
       <div class="panel-result-target stack">
         <span>{{ t('计划捕捉数量') }} · {{ plan.catches.toLocaleString() }}</span>
         <div>{{ t('至少获得一只的概率') }} <strong>{{ percent(result.cumulativeProbability) }}</strong></div>
@@ -358,12 +326,28 @@ function lockedLevels(mask: number) {
         <span>{{ percent(item.target) }}</span><strong>{{ count(item.catches) }}</strong>
       </div>
     </section>
+    <section v-else class="card stack">
+      <h3>{{ t('计算结果') }}</h3>
+      <div v-for="label in ['至少获得一只的概率', '单次符合概率', '平均捕捉数量', '达到目标概率所需捕捉数量']" :key="label" class="panel-result-row"><span>{{ t(label) }}</span><strong>—</strong></div>
+    </section>
+    </section>
+    <Dialog v-if="targetSection" :title="t(targetTitles[targetSection])" @close="targetSection = null">
+          <PanelTargetConditionEditor :plan="plan" :spreads="spreads" :active-natures="activeNatures" :nature-presets="naturePresets"
+            :custom-natures-open="customNaturesOpen" :draft-group="draftGroup" :toggle="toggle" :select-natures="selectNatures"
+            :exclude-natures="excludeNatures" :toggle-nature="toggleNature" :add-group="addGroup" :save-group="saveGroup"
+            :close-group="closeGroup" :toggle-custom-natures="toggleCustomNatures"  :only="targetSection" />
+
+      <template #footer><button type="button" class="btn sage" @click="targetSection = null">{{ t('完成') }}</button></template>
+    </Dialog>
     <ProgressDialog :open="busy" title="正在计算面板概率" :progress="progress" cancellable @cancel="cancel" />
   </div>
 </template>
 
 <style scoped>
 .panel-probability { min-width: 0; }
+.panel-target-row { display:flex; justify-content:space-between; align-items:center; min-height:44px; gap:8px; width:100%; text-align:left; background:var(--ink-2); border:1px solid var(--line); border-radius:8px; padding:8px; color:var(--text); }
+.panel-target-row > span:first-child { display:grid; gap:3px; min-width:0; overflow-wrap:anywhere; }
+.panel-target-row > span:last-child { flex:none; }
 .panel-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: .5rem; align-items: end; }
 .panel-target-editor { min-width: 0; padding: 2px 2px 12px; overflow-wrap: anywhere; }
 .ingredient-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }

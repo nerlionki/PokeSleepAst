@@ -238,12 +238,42 @@ export function useBoxPane() {
     query.ingredientLock = 'unlocked';
     query.subskillLock = 'unlocked';
     query.subskillCombine = 'and';
+    shinyOnly.value = false;
   }
 
-  const filtered = computed(() =>
-    [...box.pokemon].reverse().filter(pokemon => boxMatches(pokemon, query))
-  );
-  const activeFilters = computed(() => filterCount(query));
+  // Presentation state shared by both native entry pages, without touching saved Box data.
+  const view = shallowRef<'list' | 'detail'>('list');
+  const sort = shallowRef<'level-desc' | 'level-asc' | 'recent'>('level-desc');
+  const shinyOnly = shallowRef(false);
+  const currentUid = shallowRef<string | null>(null);
+  const detailOpen = shallowRef(false);
+  const filtered = computed(() => {
+    const list = [...box.pokemon].reverse().filter(pokemon =>
+      (!shinyOnly.value || pokemon.shiny === true) && boxMatches(pokemon, query)
+    );
+    if (sort.value !== 'recent') list.sort((a, b) =>
+      sort.value === 'level-desc' ? b.level - a.level : a.level - b.level
+    );
+    return list;
+  });
+  const current = computed(() => filtered.value.find(row => row.uid === currentUid.value));
+  const speciesCount = computed(() => new Set(box.pokemon.map(row => row.pokeId)).size);
+  const shinyCount = computed(() => box.pokemon.filter(row => row.shiny).length);
+  function showDetail(uid: string) {
+    currentUid.value = uid;
+    detailOpen.value = true;
+  }
+  function closeDetail() { detailOpen.value = false; }
+  function rotateSort() {
+    sort.value = sort.value === 'level-desc' ? 'level-asc' : sort.value === 'level-asc' ? 'recent' : 'level-desc';
+  }
+  function compareIndividual(uid: string) {
+    closeDetail();
+    void router.push({ path: '/team', query: { tab: 'cmp', uid } });
+  }
+  watch(current, value => { if (!value) closeDetail(); });
+
+  const activeFilters = computed(() => filterCount(query) + Number(shinyOnly.value));
   function toggleFilter(panel: typeof filterPanel.value) {
     filterPanel.value = filterPanel.value === panel ? 'none' : panel;
   }
@@ -269,6 +299,7 @@ export function useBoxPane() {
     advancedCount,
     sleepTypes,
     filtered,
+    view, sort, shinyOnly, current, speciesCount, shinyCount, detailOpen, showDetail, closeDetail, rotateSort, compareIndividual,
     box,
     activeFilters,
     ocrMsg,

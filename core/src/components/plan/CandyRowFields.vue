@@ -3,6 +3,7 @@ import { t as translateUi } from '../../ui/i18n'
 import { INPUT_RANGES } from '../../calc/inputRanges'
 import { CANDY_PRESETS as presets, evolutionLevels, type CandyRow } from '../../calc/candyPlan'
 import FormField from '../shared/FormField.vue'
+import LevelSelector from '../shared/LevelSelector.vue'
 
 const INPUT_LIMITS = INPUT_RANGES.CandyPane
 defineProps<{ row: CandyRow; stock: number }>()
@@ -15,19 +16,16 @@ function setRemaining(row: CandyRow, raw: string) {
 
 <template>
   <div class="stack">
-    <div class="row">
+    <div class="v6-section-stack">
       <FormField v-slot="{ id }" :label="translateUi('当前糖果')"><input :id="id" :value="stock" type="number" :min="INPUT_LIMITS.stockOf_row_pokeId.min" @change="emit('stock', Number(($event.target as HTMLInputElement).value))"></FormField>
       <FormField v-slot="{ id }" :label="translateUi('输入方式')"><select :id="id" v-model="row.method">
           <option value="target">{{ translateUi("目标等级") }}</option>
           <option value="manual">{{ translateUi("指定糖果") }}</option>
         </select></FormField>
     </div>
-    <div class="row">
-      <FormField v-slot="{ id }" :label="translateUi('当前等级')"><input :id="id" v-model.number="row.start" type="number" :min="INPUT_LIMITS.row_start.min" :max="INPUT_LIMITS.row_start.max"></FormField>
-      <div v-if="row.method === 'target'" class="field">
-        <label>{{ translateUi("目标等级") }}</label>
-        <input v-model.number="row.target" type="number" :min="INPUT_LIMITS.row_target.min" :max="INPUT_LIMITS.row_target.max">
-      </div>
+    <div class="v6-section-stack">
+      <LevelSelector v-model="row.start" :min="INPUT_LIMITS.row_start.min" :max="INPUT_LIMITS.row_start.max" :label="translateUi('当前等级')" />
+      <LevelSelector v-if="row.method === 'target'" v-model="row.target" :min="INPUT_LIMITS.row_target.min" :max="INPUT_LIMITS.row_target.max" :label="translateUi('目标等级')" />
       <div v-else class="field">
         <label>{{ translateUi("使用糖果") }}</label>
         <input v-model.number="row.use" type="number" :min="INPUT_LIMITS.row_use.min" :disabled="row.useAll">

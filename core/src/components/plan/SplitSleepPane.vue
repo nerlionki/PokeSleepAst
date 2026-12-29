@@ -257,7 +257,7 @@
   const curveSeries = computed(() => {
     const current = result.value;
     if (current?.options.precision !== 'medium' && current?.options.precision !== 'high') return [];
-    return current.metrics.map((metric, index) => {
+    const metrics = current.metrics.map((metric, index) => {
       const scores = new Map<number, number>();
       for (const candidate of current.candidates) {
         const score = candidate.sleeps[0]!.score;
@@ -268,8 +268,20 @@
         label: gameText(metricLabels.value[index]),
         points: [...scores].map(([x, value]) => ({ x, value })).sort((a, b) => a.x - b.x),
         unit
+
       };
     });
+    const composite = new Map<number, number>();
+    for (const candidate of current.candidates) {
+      if (candidate.sleeps.length !== 2 || candidate.score == null) continue;
+      const first = candidate.sleeps[0]!.score;
+      composite.set(first, Math.max(composite.get(first) ?? 0, candidate.score * 100));
+    }
+    return composite.size ? [{
+      label: translateUi('综合评分'),
+      points: [...composite].map(([x, value]) => ({ x, value })).sort((a, b) => a.x - b.x),
+      unit: '' as const
+    }, ...metrics] : metrics;
   });
   const zeroMetrics = computed(
     () =>
@@ -290,15 +302,7 @@
 </script>
 
 <template>
-  <div class="stack form-pane" :aria-busy="busy">
-    <button
-      class="btn ghost"
-      type="button"
-      :disabled="busy"
-      @click="activity.reset()"
-    >
-      {{ translateUi('恢复本面板自动活动设置') }}
-    </button>
+  <div class="v6-section-stack v6-layout-wide" :aria-busy="busy">
     <p class="muted">
       {{
         translateUi(
@@ -306,7 +310,9 @@
         )
       }}
     </p>
-    <article class="card stack">
+    <div class="v6-responsive-split">
+    <article class="card v6-pane-main v6-section-stack">
+      <h3>{{ translateUi("研究条件") }}</h3>
       <div class="split-fields">
         <div class="field">
           <label for="split-island">{{ translateUi('岛屿') }}</label
@@ -392,6 +398,9 @@
         </div>
         <p v-if="formError" class="amber" role="alert">{{ translateUi(formError) }}</p>
       </PlanningTargetDialog>
+    </article>
+    <article class="card v6-pane-detail v6-section-stack">
+      <h3>{{ translateUi("计算设置") }}</h3>
       <button
         class="btn ghost"
         type="button"
@@ -551,7 +560,16 @@
       >
         {{ translateUi('计算最佳方案') }}
       </button>
+    <button
+      class="btn ghost"
+      type="button"
+      :disabled="busy"
+      @click="activity.reset()"
+    >
+      {{ translateUi('恢复本面板自动活动设置') }}
+    </button>
     </article>
+    </div>
     <p v-if="error" class="amber" role="alert">{{ translateUi(error) }}</p>
     <p v-if="notice" class="muted" role="status">{{ translateUi(notice) }}</p>
     <template v-if="result">
@@ -599,19 +617,14 @@
           )
         }}
       </p>
+      <div class="v6-responsive-split">
+        <div class="v6-pane-main v6-section-stack">
       <SplitRecommendation
         :key="`${JSON.stringify(result.options)}-combined`"
         :title="translateUi('综合推荐')"
         :result="result"
         :metric-labels="metricLabels"
         :optimum="result.combined"
-      />
-      <SplitRecommendation
-        :key="`${JSON.stringify(result.options)}-whole`"
-        :title="translateUi('整觉对照 · 综合最优')"
-        :result="result"
-        :metric-labels="metricLabels"
-        :optimum="result.whole"
       />
       <PlanningResultCurve
         v-if="curveSeries.length"
@@ -620,6 +633,16 @@
         :fixed-energy="result.options.strength"
         :series="curveSeries"
       />
+        </div>
+        <div class="v6-pane-detail v6-section-stack">
+      <SplitRecommendation
+        :key="`${JSON.stringify(result.options)}-whole`"
+        :title="translateUi('整觉对照 · 综合最优')"
+        :result="result"
+        :metric-labels="metricLabels"
+        :optimum="result.whole"
+      />
+      <h3 v-if="resultGroups.length">{{ translateUi("各目标最优") }}</h3>
       <section v-for="group in resultGroups" :key="group.kind" class="stack">
         <h3>{{ translateUi(group.title) }}</h3>
         <template
@@ -639,6 +662,8 @@
           />
         </template>
       </section>
+        </div>
+      </div>
     </template>
     <ProgressDialog
       :open="busy"
@@ -660,11 +685,8 @@
 </template>
 
 <style scoped>
-  .split-fields {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 14px;
-  }
+  .split-fields { display: flex; flex-wrap: wrap; gap: 14px; }
+  .split-fields > .field { flex: 1 1 180px; min-width: 0; max-width: 100%; }
   .target-row {
     display: flex;
     align-items: center;
@@ -686,10 +708,5 @@
   .weight-row {
     border-top: 1px solid var(--line);
     padding-top: 14px;
-  }
-  @media (max-width: 400px) {
-    .split-fields {
-      grid-template-columns: 1fr;
-    }
   }
 </style>

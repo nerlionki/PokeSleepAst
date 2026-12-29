@@ -19,6 +19,12 @@ import MemberEditor from '../../generated/components/team/MemberEditor.vue';
 import OcrCompletionDialog from '../../generated/components/pokemon/OcrCompletionDialog.vue';
 import BoxTrainingPreview from '../../generated/components/pokemon/BoxTrainingPreview.vue';
 import BoxRecruitment from '../../generated/components/pokemon/BoxRecruitment.vue';
+import BoxIndividualDetail from '../../generated/components/pokemon/BoxIndividualDetail.vue'
+import BoxCompactTile from '../../generated/components/pokemon/BoxCompactTile.vue'
+import { computed } from 'vue'
+import { pokeCatalogById } from '../../../../core/src/calc/data'
+import PokemonSpecialtyMark from '../../generated/components/shared/PokemonSpecialtyMark.vue'
+import { useDataPaneLayout } from '../../../../core/src/composables/useDataPaneLayout'
 import { useBoxPane } from '../../../../core/src/composables/useBoxPane'
 import WxInput from '../../components/WxInput.vue'
 
@@ -39,6 +45,7 @@ const {
   advancedCount,
   sleepTypes,
   filtered,
+  view, sort, shinyOnly, current, speciesCount, shinyCount, detailOpen, showDetail, closeDetail, rotateSort, compareIndividual,
   box,
   activeFilters,
   ocrMsg,
@@ -58,6 +65,8 @@ const {
   saveCompletion,
   pauseCompletion,
 } = useBoxPane()
+const { containerId, width, wide, layoutStyle } = useDataPaneLayout()
+const compactStyle = computed(() => ({ gridTemplateColumns: 'repeat(' + (width.value > 0 && width.value < 328 ? 2 : 3) + ',minmax(0,1fr))' }))
 </script>
 
 <template>
@@ -81,7 +90,11 @@ const {
     @back="closeOverview"
     @complete="completeFromOverview"
   />
-  <view v-else class="stack box-pane" :inert="ocrBusy">
+  <view v-else :id="containerId" class="stack box-pane" :inert="ocrBusy">
+    <div class="card box-summary">
+      <h2>{{ translateUi('我的 Box') }}</h2>
+      <p><b>{{ box.pokemon.length }} {{ translateUi('只') }}</b> · {{ speciesCount }} {{ translateUi('种') }} · {{ translateUi('异色') }} {{ shinyCount }} {{ translateUi('只') }}</p>
+    </div>
     <div class="row">
       <button class="btn" type="button" @click="openOverview">
         {{ translateUi('Box 概览') }}
@@ -353,48 +366,56 @@ const {
         {{ translateUi('清除筛选') }}
       </button>
     </div>
-    <div class="box-cards">
-      <div v-for="pokemon in filtered" :key="pokemon.uid" class="card">
-        <PokemonPreview :pokemon="pokemon" class="box-preview">
-          <template #actions>
-            <button
-              v-if="boxPendingFields(pokemon).length"
-              class="btn"
-              type="button"
-              @click="resumeCompletion(pokemon)"
-            >
-              {{ translateUi('补全') }}
+    <div class="box-browse" :class="{ 'v6-responsive-split': wide }" :style="layoutStyle">
+      <div class="v6-pane-main v6-section-stack">
+        <div class="v6-toolbar box-browse-controls">
+          <button class="btn ghost" type="button" @click="rotateSort">
+            {{ translateUi(sort === 'recent' ? '默认' : '等级') }}{{ sort === 'level-desc' ? ' ↓' : sort === 'level-asc' ? ' ↑' : '' }}
+          </button>
+          <button class="btn ghost" type="button" :class="{ on: shinyOnly }" :aria-pressed="shinyOnly" @click="shinyOnly = !shinyOnly">
+            {{ translateUi('异色') }}
+          </button>
+          <div class="seg box-view-switch" data-swipe-ignore>
+            <button type="button" :class="{ on: view === 'list' }" :aria-pressed="view === 'list'" @click="view = 'list'">{{ translateUi('列表') }}</button>
+            <button type="button" :class="{ on: view === 'detail' }" :aria-pressed="view === 'detail'" @click="view = 'detail'">{{ translateUi('详情') }}</button>
+          </div>
+        </div>
+        <div v-if="view === 'list'" class="box-compact-grid" :style="compactStyle">
+          <BoxCompactTile v-for="pokemon in filtered" :key="pokemon.uid" :pokemon="pokemon" :active="current?.uid === pokemon.uid && detailOpen" @pick="showDetail(pokemon.uid)" />
+        </div>
+        <div v-else class="v6-card-grid box-detail-grid">
+          <section v-for="pokemon in filtered" :key="pokemon.uid" class="card box-detail-tile">
+            <button type="button" class="box-detail-select" :class="{ on: detailOpen && current?.uid === pokemon.uid }" @click="showDetail(pokemon.uid)">
+              <PokemonSpecialtyMark :specialty="pokeCatalogById(pokemon.pokeId)?.specialty" show-label />
+              <PokemonPreview :pokemon="pokemon" />
             </button>
-            <button class="btn ghost" type="button" @click="openEdit(pokemon)">
-              {{ translateUi('编辑') }}
-            </button>
-            <button
-              class="btn ghost"
-              type="button"
-              @click="removePokemon(pokemon.uid)"
-            >
-              {{ translateUi('删除') }}
-            </button>
-          </template>
-        </PokemonPreview>
+            <div class="v6-toolbar">
+              <button v-if="boxPendingFields(pokemon).length" class="btn ghost" type="button" @click="resumeCompletion(pokemon)">{{ translateUi('补全') }}</button>
+              <button class="btn ghost" type="button" @click="openEdit(pokemon)">{{ translateUi('编辑') }}</button>
+              <button class="btn ghost" type="button" @click="removePokemon(pokemon.uid)">{{ translateUi('删除') }}</button>
+            </div>
+          </section>
+        </div>
       </div>
+      <section v-if="wide" class="card v6-pane-detail v6-section-stack box-current">
+        <h3>{{ translateUi('当前个体') }}</h3>
+        <BoxIndividualDetail v-if="current && detailOpen" :pokemon="current" @edit="current && (closeDetail(), openEdit(current))" @compare="current && compareIndividual(current.uid)" @complete="current && (closeDetail(), resumeCompletion(current))" @remove="current && removePokemon(current.uid)" />
+        <p v-else class="muted">{{ translateUi('选择宝可梦查看详情') }}</p>
+      </section>
     </div>
+    <Dialog v-if="!wide && current && detailOpen && !editing && !completing" :title="translateUi('个体详情')" variant="drawer" @close="closeDetail">
+      <BoxIndividualDetail :pokemon="current" @edit="current && (closeDetail(), openEdit(current))" @compare="current && compareIndividual(current.uid)" @complete="current && (closeDetail(), resumeCompletion(current))" @remove="current && removePokemon(current.uid)" />
+    </Dialog>
     <SpeciesSheet v-if="picking" @close="picking = false" @pick="pickSpecies" />
-    <Dialog v-if="editing" :title="translateUi(editing.uid ? '编辑个体' : '新建个体')" @close="editing = null">
+    <Dialog v-if="editing" :title="translateUi(editing.uid ? '编辑个体' : '新建个体')" variant="drawer" @close="editing = null">
       <MemberEditor
         v-model="editing"
         :actions="false"
         :shiny="editing.shiny"
         @confirm="confirmEditingField"
-      />
-      <p v-if="editingPending" class="amber">
-        {{ translateUi('还有') }} {{ editingPending }}
-        {{
-          translateUi(
-            '项待确认；请点选对应字段。未修改的识别占位值仍会保留待补全标记。'
-          )
-        }}
-      </p>
+        box-layout
+      >
+        <template #boxIdentity>
       <div class="field">
         <label>{{ translateUi('名称') }}</label
         ><WxInput
@@ -409,6 +430,16 @@ const {
         ><WxInput v-model="editing.napping" type="checkbox" />
         {{ translateUi('寄放午睡岛') }}</label
       >
+        </template>
+      </MemberEditor>
+      <p v-if="editingPending" class="amber">
+        {{ translateUi('还有') }} {{ editingPending }}
+        {{
+          translateUi(
+            '项待确认；请点选对应字段。未修改的识别占位值仍会保留待补全标记。'
+          )
+        }}
+      </p>
       <template #footer>
         <button
           class="btn"
@@ -435,6 +466,21 @@ const {
 </template>
 
 <style>
+  .box-summary { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 6px 10px; }
+  .box-summary h2 { margin: 0; min-width: 0; }
+  .box-summary p { margin: 0; }
+  .box-browse { min-width: 0; }
+  .box-browse-controls { align-items: center; }
+  .box-browse-controls .btn, .box-pane .box-view-switch button { min-height: 44px; }
+  .box-compact-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; min-width: 0; }
+  .box-detail-grid { --v6-card-min-width: 300px; }
+  .box-detail-tile { min-width: 0; display: flex; gap: 8px; flex-direction: column; }
+  .box-detail-select { border: 1px solid transparent; border-radius: 8px; padding: 4px; min-width: 0; color: var(--text); text-align: left; background: transparent; width: 100%; }
+  .box-detail-select.on { border-color: var(--sage); }
+  .box-current { align-self: start; min-width: 0; }
+  .box-current h3 { margin: 0; }
+  .box-editor-fields { min-width: 0; }
+
   .box-pane .box-search {
     flex-wrap: nowrap;
   }

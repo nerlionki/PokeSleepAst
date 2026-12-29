@@ -18,6 +18,7 @@ exports.nativeCandyListScroll = function nativeCandyListScroll(source) {
     + source.slice(start, end).replace(' @scroll="candyScroll.trackListScroll"', '') + '</scroll-view></view>' + source.slice(end)
     + `\n<style scoped>
 .candy-list-viewport { flex: 1; height: 0; min-height: 0; min-width: 0; position: relative; overflow: hidden; }
+.candy-pane-wide .candy-list-viewport { height: auto; align-self: stretch; }
 .candy-list-scroll { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
 .candy-list { flex: none; overflow: visible; }
 </style>\n`

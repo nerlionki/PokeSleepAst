@@ -16,6 +16,7 @@ function blank(id?: number): MemberDraft {
 }
 const input = ref<MemberDraft>(blank())
 const selected = ref('')
+const editingInPicker = ref(false)
 const selectedMember = computed(() => box.withSpeciesData.find(member => member.uid === selected.value))
 const calculation = computed(() => {
   try { return { result: calculateSp(spInputFromMember(selectedMember.value ?? input.value)), error: '' } }
@@ -27,7 +28,8 @@ function choose(id: number) {
 }
 </script>
 <template>
-  <div class="stack form-pane">
+  <div class="v6-responsive-split form-pane v6-layout-wide">
+    <section class="v6-pane-main v6-section-stack">
     <h3>{{ translateUi("SP 计算") }}</h3>
     <label class="field">
       <span>{{ translateUi("从 Box 导入") }}</span>
@@ -38,7 +40,7 @@ function choose(id: number) {
     </label>
     <div v-if="!selectedMember" class="field">
       <span>{{ translateUi("选择宝可梦") }}</span>
-      <PokePicker :model-value="input.pokeId" editor-title="编辑个体" @update:model-value="choose">
+      <PokePicker :model-value="input.pokeId" editor-title="编辑个体" @update:model-value="choose" @pick="editingInPicker = true" @close="editingInPicker = false">
         <template #editor>
           <MemberEditor v-model="input" :ignore="SP_EDITOR_IGNORE" />
         </template>
@@ -47,7 +49,20 @@ function choose(id: number) {
         </template>
       </PokePicker>
     </div>
-    <SpResult v-if="calculation.result" :result="calculation.result" />
+    <SpResult v-if="calculation.result" :result="calculation.result" mode="summary" :name="individualName(selectedMember?.name, speciesName(selectedMember?.pokeId ?? input.pokeId))" />
     <p v-if="calculation.error" class="amber" role="alert">{{ translateUi(calculation.error) }}</p>
+    </section>
+    <section class="v6-pane-detail v6-section-stack">
+      <article v-if="!selectedMember && !editingInPicker" class="card v6-section-stack">
+        <h3>{{ translateUi('个体设置') }}</h3>
+        <MemberEditor v-model="input" :ignore="SP_EDITOR_IGNORE" />
+      </article>
+      <article v-else-if="selectedMember" class="card stack">
+        <h3>{{ translateUi('个体设置') }} · {{ translateUi('从 Box 导入') }}</h3>
+        <p>{{ individualName(selectedMember.name, speciesName(selectedMember.pokeId)) }} · Lv.{{ selectedMember.level }}</p>
+        <p>{{ translateUi('主技能等级') }} Lv.{{ calculation.result?.skillLevel ?? selectedMember.skillLevel }}</p>
+      </article>
+      <SpResult v-if="calculation.result" :result="calculation.result" mode="detail" />
+    </section>
   </div>
 </template>

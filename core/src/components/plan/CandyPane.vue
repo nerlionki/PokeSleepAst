@@ -8,7 +8,8 @@ import clientDefaults from '../../data/client-defaults.resource'
 
 import Dialog from '#platform/Dialog.vue'
 import CandyRowFields from './CandyRowFields.vue'
-import CandyBoostStats from '../shared/CandyBoostStats.vue'
+import { useDataPaneLayout } from '../../composables/useDataPaneLayout'
+const { containerId, wide } = useDataPaneLayout()
 import { newUid } from '../../calc/uid'
 import { computed, ref, shallowRef } from 'vue'
 import { storeToRefs } from 'pinia'
@@ -116,21 +117,39 @@ function missingOf(index: number) {
 </script>
 
 <template>
-  <div class="stack candy-pane">
+  <div :id="containerId" class="stack candy-pane v6-layout-wide" :class="{ 'candy-pane-wide': wide }">
     <div class="seg">
       <button type="button" :class="{ on: mode === 'christmas' }" @click="mode = 'christmas'">{{ translateUi("大型增强") }}</button>
         <button type="button" :class="{ on: mode === 'mini' }" @click="mode = 'mini'">{{ translateUi("迷你增强") }}</button>
     </div>
     <div class="stack candy-workspace">
     <div class="stack candy-toolbar">
-    <CandyBoostStats :costs="plans" :quota="Infinity" />
+    <section class="card stack candy-cost-summary">
+      <h3>{{ translateUi('培养花费') }}</h3>
+      <div v-for="cost in plans" :key="cost.mode" class="candy-cost-row">
+        <span>{{ translateUi(cost.mode === 'normal' ? '普通培养' : cost.mode === 'christmas' ? '大型增强' : '迷你增强') }}</span>
+        <strong>{{ cost.candies.toLocaleString('zh-CN') }} {{ translateUi('颗') }}</strong>
+        <span>{{ translateUi('梦碎') }} {{ cost.shards.toLocaleString('zh-CN') }}</span>
+      </div>
+    </section>
     <p v-if="active.missing" class="amber">{{ translateUi("缺糖") }} {{ active.missing.toLocaleString('zh-CN') }} {{ translateUi("颗") }}</p>
     <div class="row">
-      <button class="btn" type="button" aria-haspopup="dialog" @click="addRow">{{ translateUi("新增宝可梦") }}</button>
-      <button class="btn" type="button" :disabled="!box.withSpeciesData.length" @click="openImport">{{ translateUi("从 Box 导入") }}</button>
+      <button class="btn" type="button" aria-haspopup="dialog" :disabled="!!draft" @click="addRow">{{ translateUi("新增宝可梦") }}</button>
+      <button class="btn" type="button" :disabled="!!draft || !box.withSpeciesData.length" @click="openImport">{{ translateUi("从 Box 导入") }}</button>
     </div>
     </div>
     <div ref="scrollArea" class="stack candy-list" @scroll="candyScroll.trackListScroll" :aria-label="translateUi('糖果增强宝可梦列表')" tabindex="0">
+    <article v-if="draft && wide" class="card v6-section-stack">
+      <h3>{{ translateUi('新增宝可梦') }}</h3>
+      <PokePicker v-model="draft.pokeId" />
+      <CandyRowFields :row="draft" :stock="draftStocks[familyOf(draft.pokeId)] ?? stockOf(draft.pokeId)"
+        @stock="draftStocks[familyOf(draft.pokeId)] = $event" />
+      <div class="v6-toolbar">
+        <button class="btn sage" type="button" @click="saveRow">{{ translateUi('完成') }}</button>
+        <button class="btn ghost" type="button" @click="draft = null">{{ translateUi('取消') }}</button>
+      </div>
+    </article>
+    <template v-if="!draft || !wide">
     <article v-for="(row, index) in plan.candyRows" :key="row.id" class="card stack" :class="{ 'candy-row-collapsed': !expandedRows.has(row.id) }">
       <div class="candy-row-top">
         <template v-if="expandedRows.has(row.id)">
@@ -172,9 +191,10 @@ function missingOf(index: number) {
       </template>
     </article>
     <p v-if="!plan.candyRows.length" class="muted">{{ translateUi("新增宝可梦，填写目标等级或要花的糖果。") }}</p>
+    </template>
     </div>
     </div>
-    <Dialog v-if="draft" :title="translateUi('新增宝可梦')" @close="draft = null">
+    <Dialog v-if="draft && !wide" :title="translateUi('新增宝可梦')" @close="draft = null">
       <PokePicker v-model="draft.pokeId" />
       <CandyRowFields :row="draft" :stock="draftStocks[familyOf(draft.pokeId)] ?? stockOf(draft.pokeId)"
         @stock="draftStocks[familyOf(draft.pokeId)] = $event" />
@@ -210,4 +230,12 @@ function missingOf(index: number) {
 .candy-info-toggle.on { border-color: var(--amber); color: var(--amber); }
 .candy-delete { color: var(--rose); }
 .candy-info-toggle:focus-visible { outline: 2px solid var(--sage); outline-offset: 2px; }
+/* Native candy-list transform keeps the existing scroll-view viewport bounded. */
+.candy-pane-wide .candy-workspace { flex-direction: row; align-items: stretch; gap: var(--v6-layout-gap, 14px); }
+.candy-pane-wide .candy-toolbar { flex: 0 0 45%; min-width: 0; align-self: flex-start; }
+.candy-pane-wide .candy-list { min-width: 0; }
+.candy-cost-summary h3 { margin:0; }
+.candy-cost-row { display:grid; grid-template-columns:minmax(0,1.25fr) minmax(0,1fr) minmax(0,1fr); gap:6px; align-items:baseline; padding:8px 0; border-bottom:1px solid var(--line); overflow-wrap:anywhere; }
+.candy-cost-row > :not(:first-child) { text-align:right; font-variant-numeric:tabular-nums; }
+.candy-cost-row:last-child { border-bottom:0; }
 </style>

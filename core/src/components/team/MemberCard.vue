@@ -34,6 +34,7 @@ import { formatExpectation } from '../../ui/expectation'
   import PokeSprite from '../shared/PokeSprite.vue';
   import MainSkillIcon from '../shared/MainSkillIcon.vue';
   import SubskillIcon from '../shared/SubskillIcon.vue';
+  import PokemonSpecialtyMark from '../shared/PokemonSpecialtyMark.vue';
   const components_team_MemberCard_config_clientDefaults =
     clientDefaults.modules.components_team_MemberCard;
 
@@ -237,13 +238,16 @@ import { formatExpectation } from '../../ui/expectation'
 <template>
   <article v-if="poke" class="member-card">
     <header class="member-card-top">
-      <span class="member-type"
-        ><BerryIcon :name="poke.berry" />{{ gameText(poke.berryType) }}</span
-      >
-      <strong
-        >{{ individualName(label, poke.name) }} <em>#{{ poke.id }}</em></strong
-      >
-      <b>Lv {{ level }}</b>
+
+      <PokeSprite :id="poke.id" :name="poke.name" :ribbon-hours="props.ribbonHours" :shiny="shiny" />
+      <div class="member-title">
+        <strong>{{ gameText(poke.name) }} <em>#{{ poke.id }}</em></strong>
+        <div class="member-subtitle">
+          <span v-if="label && label !== poke.name">{{ individualName(label, poke.name) }} · </span><b>Lv.{{ level }}</b>
+          <PokemonSpecialtyMark :specialty="poke.specialty" show-label />
+          <span class="member-type"><BerryIcon :name="poke.berry" small />{{ gameText(poke.berryType) }}</span>
+        </div>
+      </div>
       <button
         v-if="!informationOnly"
         class="member-info-toggle"
@@ -265,14 +269,10 @@ import { formatExpectation } from '../../ui/expectation'
         {{ showIndividualInfo ? translateUi('收起') : translateUi('详情') }}
       </button>
     </header>
-    <PokeSprite
-      :id="poke.id"
-      :name="poke.name"
-      :ribbon-hours="props.ribbonHours"
-      :shiny="shiny"
-      large
-    />
     <div v-if="!informationOnly && !showIndividualInfo" class="member-summary">
+      <p v-if="showSummaryEnergy" class="member-line member-summary-total">
+        <span>{{ translateUi('总能量') }}</span><b>{{ totalEnergyLabel }}</b>
+      </p>
       <p
         v-if="poke.specialty === '树果型' || poke.specialty === '全部'"
         class="member-line berry"
@@ -321,9 +321,6 @@ import { formatExpectation } from '../../ui/expectation'
       >
         <span>{{ translateUi('技能触发') }}</span
         ><b>{{ result.skillProcs.toFixed(2) }} {{ translateUi('次') }}</b>
-      </p>
-      <p v-if="showSummaryEnergy" class="member-line quiet">
-        <span>{{ translateUi('总能量') }}</span><b>{{ totalEnergyLabel }}</b>
       </p>
     </div>
     <template v-else>
@@ -530,6 +527,15 @@ import { formatExpectation } from '../../ui/expectation'
 </template>
 
 <style scoped>
+
+.member-card-top { align-items: center; gap: 8px; min-width: 0; }
+.member-title { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 3px; overflow-wrap: anywhere; }
+.member-title strong { font-size: var(--font-14); }
+.member-subtitle { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; color: var(--muted); font-size: var(--font-12); line-height: 1.25; }
+.member-subtitle b { white-space: nowrap; }
+.member-summary-total { border: 1px solid var(--line); border-radius: 8px; background: var(--ink-2); padding: 10px 8px; }
+.member-summary-total b { color: var(--amber); font-variant-numeric: tabular-nums; }
+
   .member-subs { flex-wrap: wrap; }
   .member-subskill {
     display: inline-flex;

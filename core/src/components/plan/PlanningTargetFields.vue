@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useId } from 'vue'
 import PokePicker from '#platform/PokePicker.vue'
+import SegmentedControl from '../shared/SegmentedControl.vue'
 import { BABY_POKEMON_NAMES } from '../../calc/babyEfficiency'
 import type { CompletionSelectionMode } from '../../calc/completionEfficiency'
 import type { SleepStyleRow } from '../../calc/data'
@@ -19,6 +20,10 @@ const selectionMode = defineModel<CompletionSelectionMode>('selectionMode', { re
 const pokeId = defineModel<number>('pokeId', { required: true })
 const styleId = defineModel<SleepStyleRef | undefined>('styleId', { required: true })
 const fieldId = useId()
+const scopeOptions: readonly { id: CompletionSelectionMode; label: string }[] = [
+  { id: 'sleepdex', label: '根据睡姿图鉴 · 仅未收集' },
+  { id: 'free', label: '自由选择' },
+]
 </script>
 
 <template>
@@ -26,10 +31,7 @@ const fieldId = useId()
     <template v-if="styleTarget">
       <div class="field">
         <label :for="fieldId + '-scope'">{{ t('睡姿选择范围') }}</label>
-        <select :id="fieldId + '-scope'" v-model="selectionMode" :disabled="disabled">
-          <option value="sleepdex">{{ t('根据睡姿图鉴 · 仅未收集') }}</option>
-          <option value="free">{{ t('自由选择') }}</option>
-        </select>
+        <SegmentedControl :id="fieldId + '-scope'" v-model="selectionMode" :options="scopeOptions" :disabled="disabled" />
       </div>
       <p v-if="!allowedIds.length" class="muted">{{ t('暂无可选择的睡姿。可切换为自由选择，或在睡姿图鉴中取消勾选尚未收集的睡姿。') }}</p>
     </template>

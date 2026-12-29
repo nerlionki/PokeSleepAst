@@ -1,15 +1,12 @@
 <script setup lang="ts">
   import UiIconButton from '../shared/UiIconButton.vue'
-  import RangeSlider from '#platform/RangeSlider.vue';
+  import BoxOverviewBonusFields from './BoxOverviewBonusFields.vue';
+  import { useDataPaneLayout } from '../../composables/useDataPaneLayout';
   import Dialog from '#platform/Dialog.vue'
   import { gameText, t as translateUi } from '../../ui/i18n';
 
-  import { INPUT_RANGES } from '../../calc/inputRanges';
-  const INPUT_LIMITS = INPUT_RANGES.BoxOverview;
 
   import {
-    AREA_BONUS_MAX,
-    AREA_BONUS_MAX_PERCENT,
     clampAreaBonus
   } from '../../calc/areaBonus';
   import clientDefaults from '../../data/client-defaults.resource';
@@ -24,7 +21,6 @@
   import { loadJson, saveJson } from '../../storage';
   import { normalizeEx2Berries, canPickBerries } from '../../calc/defaults';
   import type { Settings } from '../../types';
-  import EnvironmentFields from '../shared/EnvironmentFields.vue';
   import { BERRIES, ISLANDS } from '../../calc/data';
   import { useBoxStore } from '../../stores/box';
   import { boxPendingFields } from '../../calc/ocrCompletion';
@@ -39,6 +35,7 @@
   const components_pokemon_BoxOverview_config_clientDefaults =
     clientDefaults.modules.components_pokemon_BoxOverview;
 
+  const { containerId, wide, layoutStyle } = useDataPaneLayout();
   const emit = defineEmits<{ back: []; complete: [uids: string[]] }>();
   const box = useBoxStore();
   const tab = shallowRef<'berries' | 'ingredients'>(
@@ -188,7 +185,7 @@
   }
 </script>
 <template>
-  <div class="stack box-overview">
+  <div :id="containerId" class="v6-section-stack box-overview">
     <div class="overview-heading">
       <div class="overview-heading-side">
         <UiIconButton icon="back" :label="translateUi('返回 Box')" @click="emit('back')" />
@@ -215,50 +212,9 @@
       v-model="activityEnabled"
       :label="translateUi('计入活动加成')"
     />
-    <Dialog v-if="adjusting" :title="translateUi('调整加成')" @close="adjusting = false">
-      <div class="bonus-fields">
-        <div
-          class="field"
-          data-swipe-ignore
-          @touchstart.stop
-          @touchend.stop
-          @touchcancel.stop
-        >
-          <label for="overview-area">{{ translateUi('营地加成（%）') }}</label
-          ><RangeSlider
-            id="overview-area"
-            v-model="bonuses.areaBonus"
-            :min="INPUT_LIMITS.overview_area.min"
-            :max="AREA_BONUS_MAX"
-            :step="INPUT_LIMITS.overview_area.step"
-          /><span class="muted"
-            >{{ Math.round(bonuses.areaBonus * 100)
-            }}{{ translateUi('%（上限') }} {{ AREA_BONUS_MAX_PERCENT }}%）</span
-          >
-        </div>
-      </div>
-      <label class="row"
-        ><input v-model="bonuses.goodCamp" type="checkbox" />{{
-          translateUi('优质露营券')
-        }}</label
-      >
-      <p class="muted">
-        {{
-          translateUi(
-            '保留个体自身的帮手奖励和缎带；帮手奖励最多叠加 5 层。加成仅用于本页。'
-          )
-        }}
-      </p>
-      <EnvironmentFields
-        :value="environment"
-        :activity-selection="calculationSettings.activity"
-        @change="setEnvironment"
-      />
-      <template #footer>
-        <button class="btn ghost" type="button" @click="resetBonuses">
-          {{ translateUi('恢复基础口径') }}
-        </button>
-      </template>
+    <Dialog v-if="adjusting && !wide" :title="translateUi('调整加成')" @close="adjusting = false">
+      <BoxOverviewBonusFields v-model:area="bonuses.areaBonus" v-model:good-camp="bonuses.goodCamp" :environment="environment" :activity-selection="calculationSettings.activity" @change="setEnvironment" />
+      <template #footer><button class="btn ghost" type="button" @click="resetBonuses">{{ translateUi('恢复基础口径') }}</button></template>
     </Dialog>
     <p v-if="customized" class="muted">
       {{ translateUi('营地加成') }}
@@ -275,6 +231,8 @@
           : ''
       }}
     </p>
+    <div :class="{ 'v6-responsive-split': wide && adjusting }" :style="layoutStyle">
+    <div class="v6-pane-main v6-section-stack">
     <Segmented
       v-model="tab"
       :options="[
@@ -311,7 +269,7 @@
           )
         }}
       </p>
-      <div v-if="rankedBerries.length" class="berry-rank-grid">
+      <div v-if="rankedBerries.length" class="berry-rank-grid v6-card-grid">
         <section
           v-for="berry in rankedBerries"
           :key="berry.id"
@@ -347,7 +305,7 @@
           )
         }}
       </p>
-      <div class="ingredient-grid">
+      <div class="ingredient-grid v6-card-grid">
         <button
           v-for="ingredient in ingredientTiles"
           :key="ingredient.key"
@@ -381,6 +339,13 @@
         </button>
       </div>
     </template>
+    </div>
+    <section v-if="wide && adjusting" class="card v6-pane-detail v6-section-stack">
+      <h3>{{ translateUi('调整加成') }}</h3>
+      <BoxOverviewBonusFields v-model:area="bonuses.areaBonus" v-model:good-camp="bonuses.goodCamp" :environment="environment" :activity-selection="calculationSettings.activity" @change="setEnvironment" />
+      <button class="btn ghost" type="button" @click="resetBonuses">{{ translateUi('恢复基础口径') }}</button>
+    </section>
+    </div>
     <Dialog v-if="selected" :title="gameText(selected.name) + translateUi('产量排名')"
       @close="selectedIngredientKey = null">
       <IngredientIcon :id="selected.imageId" :name="selected.name" :image-file="selected.imageFile" />
@@ -486,9 +451,9 @@
     white-space: nowrap;
   }
   .berry-rank-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
-    gap: 18px;
+    display: flex;
+    --v6-card-min-width: 340px;
+    --v6-card-gap: 14px;
   }
   .berry-heading {
     display: flex;
@@ -503,9 +468,9 @@
     margin-left: auto;
   }
   .ingredient-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 140px), 1fr));
-    gap: 12px;
+    display: flex;
+    --v6-card-min-width: 140px;
+    --v6-card-gap: 12px;
   }
   .ingredient-tile {
     display: flex;
@@ -534,14 +499,6 @@
   }
   .ingredient-tile:disabled {
     opacity: 0.6;
-  }
-  @media (max-width: 760px) {
-    .berry-rank-grid {
-      grid-template-columns: 1fr;
-    }
-    .ingredient-grid {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
   }
   @media (max-width: 400px) {
     .overview-heading h2 {

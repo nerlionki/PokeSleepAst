@@ -63,12 +63,14 @@ const duration = (time: number | null | undefined) => time == null ? t('7 天内
 
 <style scoped>
 .meal-candidate { padding: 12px 0; border-top: 1px solid var(--line); }
-.meal-candidate-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px; }
-.meal-identity { display: grid; min-width: 0; overflow-wrap: anywhere; }
+.meal-candidate-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.meal-candidate-head > .btn { min-height: 44px; flex: none; }
+.meal-identity { flex: 1 1 100px; display: grid; min-width: 0; overflow-wrap: anywhere; }
 .meal-candidate-meta, .meal-slot, .meal-candidate-food > span:first-child { display: flex; align-items: center; gap: 4px; }
 .meal-candidate-meta { flex-wrap: wrap; margin: 6px 0; gap: 6px 10px; font-size: var(--font-12); }
 .meal-slot.locked { opacity: .55; }
-.meal-candidate-food { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 8px; padding: 3px 0; font-variant-numeric: tabular-nums; }
+.meal-candidate-food { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto) minmax(0, 1fr); align-items: center; gap: 8px; padding: 3px 0; font-variant-numeric: tabular-nums; }
 .meal-candidate-food > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.meal-candidate-food strong { min-width: 0; text-align: end; overflow-wrap: anywhere; }
 .meal-candidate > p { margin: 6px 0 0; }
 </style>

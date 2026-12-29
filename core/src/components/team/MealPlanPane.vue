@@ -23,6 +23,8 @@ import ProgressDialog from '../shared/ProgressDialog.vue'
 import ToggleField from '../shared/ToggleField.vue'
 import MealCandidateRow from './MealCandidateRow.vue'
 import PlanningInventory from './PlanningInventory.vue'
+import { INPUT_RANGES } from '../../calc/inputRanges'
+import { useDataPaneLayout } from '../../composables/useDataPaneLayout'
 
 interface SavedPlan {
   bag: Record<string, number>
@@ -39,6 +41,10 @@ const { enabled: activityEnabled, settings: planningSettings, error: activityErr
 const storageKey = 'meal-plan-options-v1'
 const plan = ref<SavedPlan>({ bag: {}, recipeId: 0, autoSpace: true, team: [] })
 const ready = ref(false)
+const { containerId, layoutStyle } = useDataPaneLayout()
+const inventoryOpen = ref(false)
+const inventoryLimit = INPUT_RANGES.ScorePlanPane.options_bag_ingredient_name.max
+const inventoryCount = computed(() => Object.values(plan.value.bag).reduce((sum, n) => sum + (Number(n) || 0), 0))
 const loadError = ref(false)
 const selectionError = ref('')
 const choosingRecipe = ref(false)
@@ -153,19 +159,23 @@ function pick(id: number) {
 </script>
 
 <template>
-  <div class="stack meal-plan">
+  <div class="v6-layout-wide v6-section-stack meal-plan">
+    <div :id="containerId" :style="layoutStyle" class="v6-responsive-split meal-plan-layout">
+      <div class="v6-pane-main v6-section-stack">
     <section class="card stack">
       <h3>{{ t('设置') }}</h3>
-      <PlanningInventory v-model:bag="plan.bag" v-model:unresolved="plan.unresolvedBag" :disabled="!ready || busy" />
+      <button class="btn ghost meal-plan-inventory-summary" type="button" :aria-expanded="inventoryOpen" @click="inventoryOpen = !inventoryOpen">
+        <span class="meal-plan-inventory-copy"><strong>{{ t('初始食材') }}</strong><small class="muted">{{ inventoryCount }}/{{ inventoryLimit }} {{ t('个') }}</small></span>
+        <span aria-hidden="true">{{ inventoryOpen ? '⌃' : '›' }}</span>
+      </button>
       <ToggleField v-model="activityEnabled" label="计入活动加成" :disabled="busy" />
       <ToggleField v-model="plan.autoSpace" label="自动腾空间" :disabled="busy" />
       <p v-if="activityError" role="alert" class="amber">{{ t(activityError) }}</p>
       <p v-if="loadError" role="alert" class="amber">{{ t('料理规划设置未能读取或保存') }}</p>
-      <p class="muted">{{ t('全天产出即收 · 最多模拟 7 天 · 耗时取模拟中位数') }}</p>
-      <p class="muted">{{ t('预留一位队员回复活力，模拟忽略活力衰减。') }}</p>
     </section>
 
     <section class="card stack">
+      <h3>{{ t('目标料理') }}</h3>
       <button type="button" class="btn ghost meal-plan-recipe-button" :disabled="busy || !ready"
         :aria-expanded="choosingRecipe" @click="choosingRecipe = true">
         <template v-if="recipe">
@@ -200,6 +210,21 @@ function pick(id: number) {
       </div>
     </section>
 
+    <button type="button" class="btn" :disabled="!ready || busy || !hasEligible || !recipe || !team.length" @click="teamTask.calculate()">{{ t('计算耗时') }}</button>
+      </div>
+      <div class="v6-pane-detail v6-section-stack">
+        <section class="card stack meal-conditions">
+          <h3>{{ t('计算条件') }}</h3>
+          <div class="meal-condition-row"><span>{{ t('收取方式') }}</span><strong>{{ t('全天产出即收') }}</strong></div>
+          <div class="meal-condition-row"><span>{{ t('模拟上限') }}</span><strong>{{ t('7 天') }}</strong></div>
+          <div class="meal-condition-row"><span>{{ t('耗时统计') }}</span><strong>{{ t('中位数') }}</strong></div>
+          <p class="muted">{{ t('预留一位队员回复活力，模拟忽略活力衰减。') }}</p>
+        </section>
+        <section :class="{ 'card stack': inventoryOpen }">
+          <PlanningInventory v-model:bag="plan.bag" v-model:unresolved="plan.unresolvedBag" :disabled="!ready || busy" hide-trigger :external-open="inventoryOpen" />
+        </section>
+      </div>
+    </div>
     <section v-if="estimate || teamTask.error.value || teamTask.dirty.value" class="card stack">
       <h3>{{ t('计算结果') }}</h3>
       <p v-if="teamTask.error.value" role="alert" class="amber">{{ t(teamTask.error.value) }}</p>
@@ -236,7 +261,6 @@ function pick(id: number) {
         </div>
       </template>
     </section>
-    <button type="button" class="btn" :disabled="!ready || busy || !hasEligible || !recipe || !team.length" @click="teamTask.calculate()">{{ t('计算耗时') }}</button>
 
     <Dialog v-if="pickerOpen" variant="picker"
       :title="t(pickerTitle) + (choosingRecipe ? '' : ' · ' + teamCount)" @close="closePicker">
@@ -265,6 +289,12 @@ function pick(id: number) {
 </template>
 
 <style scoped>
+.meal-plan, .meal-plan-layout > .v6-pane-main, .meal-plan-layout > .v6-pane-detail { min-width: 0; }
+.meal-plan-inventory-summary { display: flex; width: 100%; gap: 8px; min-height: 44px; align-items: center; justify-content: space-between; text-align: start; }
+.meal-plan-inventory-copy { display: grid; min-width: 0; gap: 3px; }
+.meal-conditions h3, .meal-conditions p { margin: 0; }
+.meal-condition-row { display: flex; align-items: baseline; justify-content: space-between; gap: 5px 12px; flex-wrap: wrap; padding: 7px 0; border-bottom: 1px solid var(--line); }
+.meal-condition-row strong { min-width: 0; text-align: end; overflow-wrap: anywhere; }
 .meal-plan-between { justify-content: space-between; flex-wrap: wrap; }
 .meal-plan-recipe-button { display: flex; align-items: center; gap: 8px; min-height: 44px; text-align: start; }
 .meal-plan-recipe-arrow { margin-left: auto; }

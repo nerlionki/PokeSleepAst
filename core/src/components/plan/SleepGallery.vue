@@ -3,7 +3,7 @@
 
   import clientDefaults from '../../data/client-defaults.resource';
 
-  import { computed, ref, shallowRef } from 'vue';
+  import { computed, ref, shallowRef, watch } from 'vue';
   import {
     selectionList,
     toggleChoice,
@@ -26,6 +26,15 @@
   import PokeSprite from '../shared/PokeSprite.vue';
   import BerryIcon from '../shared/BerryIcon.vue';
   import { resetPageScroll } from '#platform/pageScroll';
+  import { useDataPaneLayout } from '../../composables/useDataPaneLayout';
+  import { useContainerWidth } from '#platform/containerWidth';
+  import { v6CardColumns } from '../../ui/responsive';
+  import { useAppearanceStore } from '../../stores/appearance';
+  const { containerId, wide, layoutStyle } = useDataPaneLayout();
+  const cards = useContainerWidth();
+  const appearance = useAppearanceStore();
+  const cardsColumns = computed(() => cards.width.value > 0 ? v6CardColumns(cards.width.value, Math.ceil(140 * Math.max(1, Number.parseFloat(appearance.variables['--font-16'] ?? '16') / 16)), 8) : 2);
+  watch([wide, () => appearance.variables], () => { void cards.refresh(); }, { flush: 'post' });
   const components_plan_SleepGallery_config_clientDefaults =
     clientDefaults.modules.components_plan_SleepGallery;
 
@@ -37,6 +46,9 @@
   const islandIds = new Set(ISLANDS.map(island => island.id));
   const pokeOf = new Map(POKEDEX.map(poke => [poke.id, poke]));
   const island = ref<string[]>([]);
+  const mapsExpanded = shallowRef(false);
+  const showCollectionHelp = shallowRef(false);
+  const visibleMaps = computed(() => mapsExpanded.value ? ISLANDS : ISLANDS.filter((item, index) => index < 2 || island.value.includes(item.id)));
   const rankLabels = { 普通: '普通{level}', 超级: '超级{level}', 高级: '高级{level}', 大师: '大师{level}' };
   function unlockRankLabel(style: SleepStyleRow) {
     const index = styleUnlockRequirement(style.island as IslandId, style);
@@ -170,6 +182,11 @@
     resetPageScroll();
   }
 
+  function changePage(delta: number) {
+    page.value = Math.min(pages.value - 1, Math.max(0, Math.min(page.value, pages.value - 1) + delta));
+    resetPageScroll();
+  }
+
   function pickIsland(id: string) {
     if (id === 'all') island.value = [];
     else
@@ -199,42 +216,14 @@
     stars.value = [];
     view.value = 'all';
     panel.value = 'none';
+    mapsExpanded.value = false;
     resetPage();
   }
 </script>
 
 <template>
-  <div class="stack">
-    <article class="card stack">
-      <h3>{{ translateUi('睡姿图鉴墙') }}</h3>
-      <p class="muted">
-        {{
-          translateUi(
-            '用图鉴立绘铺成照片墙，不抓取游戏内睡姿照片。默认每一张都已选中，表示这些睡姿都收集过。点卡片可以取消或重新选中。反选后，亮着的都是还没收集到的睡姿。'
-          )
-        }}
-      </p>
-    </article>
-    <div class="field">
-      <label>{{ translateUi('地图') }}</label>
-      <div class="picker-opts">
-        <button
-          type="button"
-          :class="{ on: !island.length }"
-          @click="pickIsland('all')"
-        >
-          {{ translateUi('全部地图') }}</button
-        ><button
-          v-for="item in ISLANDS"
-          :key="item.id"
-          type="button"
-          :class="{ on: island.includes(item.id) }"
-          @click="pickIsland(item.id)"
-        >
-          {{ gameText(item.name) }}
-        </button>
-      </div>
-    </div>
+  <div :id="containerId" class="v6-responsive-split gallery-v6" :style="layoutStyle">
+    <div class="v6-pane-main v6-section-stack gallery-controls">
     <div class="field">
       <label>{{ translateUi('宝可梦') }}</label>
       <div class="row gallery-search">
@@ -242,15 +231,34 @@
           :value="nameQuery"
           :placeholder="translateUi('宝可梦名称')"
           @input="setName(($event.target as HTMLInputElement).value)"
-        /><button class="btn ghost" type="button" @click="resetFilters">
-          {{ translateUi('重置') }}
-        </button>
+        />
       </div>
     </div>
-    <div class="seg seg-4">
+    <div class="field">
+      <label>{{ translateUi('地图') }}</label>
+      <div class="picker-opts">
+        <button
+          type="button"
+          :class="{ on: !island.length }" :aria-pressed="!island.length"
+          @click="pickIsland('all')"
+        >
+          {{ translateUi('全部地图') }}</button
+        ><button
+          v-for="item in visibleMaps"
+          :key="item.id"
+          type="button"
+          :class="{ on: island.includes(item.id) }" :aria-pressed="island.includes(item.id)"
+          @click="pickIsland(item.id)"
+        >
+          {{ gameText(item.name) }}
+        </button>
+        <button v-if="ISLANDS.length > 2" type="button" :aria-expanded="mapsExpanded" @click="mapsExpanded = !mapsExpanded">{{ translateUi('更多') }}{{ mapsExpanded ? ' ⌃' : ' ⌄' }}</button>
+      </div>
+    </div>
+    <div class="picker-filters gallery-stars">
       <button
         type="button"
-        :class="{ on: !stars.length }"
+        :class="{ on: !stars.length }" :aria-pressed="!stars.length"
         @click="
           stars = [];
           resetPage();
@@ -262,7 +270,7 @@
         v-for="n in starOptions"
         :key="n"
         type="button"
-        :class="{ on: stars.includes(n) }"
+        :class="{ on: stars.includes(n) }" :aria-pressed="stars.includes(n)"
         @click="
           toggleChoice(stars, n, starOptions);
           resetPage();
@@ -271,10 +279,10 @@
         ★{{ n }}
       </button>
     </div>
-    <div class="seg seg-3">
+    <div class="seg seg-3 gallery-mode">
       <button
         type="button"
-        :class="{ on: view === 'all' }"
+        :class="{ on: view === 'all' }" :aria-pressed="view === 'all'"
         @click="
           view = 'all';
           resetPage();
@@ -284,7 +292,7 @@
       </button>
       <button
         type="button"
-        :class="{ on: view === 'found' }"
+        :class="{ on: view === 'found' }" :aria-pressed="view === 'found'"
         @click="
           view = 'found';
           resetPage();
@@ -292,7 +300,7 @@
       >
         {{ translateUi('已发现') }}
       </button>
-      <button type="button" :class="{ on: view === 'missing' }" @click="invert">
+      <button type="button" :class="{ on: view === 'missing' }" :aria-pressed="view === 'missing'" @click="invert">
         {{ translateUi('反选') }}
       </button>
     </div>
@@ -302,22 +310,23 @@
         :class="{ on: panel === 'type' || berryType.length > 0 }"
         @click="togglePanel('type')"
       >
-        {{ translateUi('属性') }}
+        {{ translateUi('属性') }}⌄
       </button>
       <button
         type="button"
         :class="{ on: panel === 'spec' || specialty.length > 0 }"
         @click="togglePanel('spec')"
       >
-        {{ translateUi('类型') }}
+        {{ translateUi('类型') }}⌄
       </button>
       <button
         type="button"
         :class="{ on: panel === 'sleep' || sleepType.length > 0 }"
         @click="togglePanel('sleep')"
       >
-        {{ translateUi('睡眠类型') }}
+        {{ translateUi('睡眠类型') }}⌄
       </button>
+      <button type="button" @click="resetFilters">{{ translateUi('重置') }}</button>
     </div>
     <div v-if="panel === 'type'" class="picker-opts">
       <button
@@ -380,26 +389,51 @@
       {{ filtered.length }} {{ translateUi('个睡姿 · 第') }}
       {{ Math.min(page + 1, pages) }}/{{ pages }} {{ translateUi('页') }}
     </p>
-    <div class="style-wall">
+    <div class="row gallery-pager">
+      <button
+        class="btn ghost"
+        type="button"
+        :disabled="page <= 0"
+        @click="changePage(-1)"
+      >
+        {{ translateUi('上一页') }}
+      </button>
+      <button
+        class="btn ghost"
+        type="button"
+        :disabled="Math.min(page, pages - 1) >= pages - 1"
+        @click="changePage(1)"
+      >
+        {{ translateUi('下一页') }}
+      </button>
+    </div>
+    <article class="card stack">
+      <h3 v-if="wide">{{ translateUi('收集记录') }}</h3>
+      <button v-else type="button" class="btn ghost gallery-help-button" :aria-expanded="showCollectionHelp" @click="showCollectionHelp = !showCollectionHelp">{{ translateUi('收集记录') }}<span aria-hidden="true">{{ showCollectionHelp ? '⌃' : '›' }}</span></button>
+      <p v-if="wide || showCollectionHelp" class="muted">
+        {{
+          translateUi(
+            '用图鉴立绘铺成照片墙，不抓取游戏内睡姿照片。默认每一张都已选中，表示这些睡姿都收集过。点卡片可以取消或重新选中。反选后，亮着的都是还没收集到的睡姿。'
+          )
+        }}
+      </p>
+    </article>
+    </div>
+    <div class="v6-pane-detail v6-section-stack gallery-results">
+    <div :id="cards.containerId" class="style-wall gallery-card-grid" :style="{ gridTemplateColumns: 'repeat(' + cardsColumns + ', minmax(0, 1fr))' }">
       <button
         v-for="{ style, mapStyle, id, islands, key } in slice"
         :key="key"
         type="button"
         class="style-card"
         :class="{ on: view === 'missing' ? !foundKeys.has(id) : foundKeys.has(id) }"
-        @click="planStore.toggleStyle(id)"
+        :aria-pressed="foundKeys.has(id)" @click="planStore.toggleStyle(id)"
       >
+        <div class="gallery-card-top"><b>★{{ style.stars }}</b><span class="gallery-found-mark" :class="{ found: foundKeys.has(id) }">{{ foundKeys.has(id) ? '✓' : '○' }}</span></div>
         <PokeSprite :id="style.pokeId" :name="style.name" />
         <strong>{{ gameText(style.name) }}</strong>
-        <span
-          >★{{ style.stars
-          }}{{ style.styleName ? ` · ${sleepStyleText(style)}` : '' }}</span
-        >
-        <span v-if="sleepReward(style)" class="style-rewards"
-          >EXP {{ sleepReward(style)?.researchExp }} {{ translateUi('· 梦碎') }}
-          {{ sleepReward(style)?.shards }} {{ translateUi('· 糖果') }}
-          {{ sleepReward(style)?.candy }}</span
-        >
+        <span>{{ style.styleName ? sleepStyleText(style) : '？' }}</span>
+        <div v-if="sleepReward(style)" class="gallery-rewards"><span>EXP {{ sleepReward(style)?.researchExp }} {{ translateUi('· 梦碎') }} {{ sleepReward(style)?.shards }}</span><span>{{ translateUi('· 糖果').replace(/^·\s*/, '') }} {{ sleepReward(style)?.candy }}</span></div>
         <em v-if="!mapStyle || mapStyle.limited" class="amber">{{
           translateUi('活动限定睡姿')
         }}</em>
@@ -407,37 +441,45 @@
         <em v-if="island.length && mapStyle">{{ translateUi('解锁等级 · {rank}', { rank: unlockRankLabel(mapStyle) }) }}</em>
       </button>
     </div>
-    <div class="row">
+    <div class="row gallery-pager">
       <button
         class="btn ghost"
         type="button"
         :disabled="page <= 0"
-        @click="page -= 1"
+        @click="changePage(-1)"
       >
         {{ translateUi('上一页') }}
       </button>
       <button
         class="btn ghost"
         type="button"
-        :disabled="page >= pages - 1"
-        @click="page += 1"
+        :disabled="Math.min(page, pages - 1) >= pages - 1"
+        @click="changePage(1)"
       >
         {{ translateUi('下一页') }}
       </button>
     </div>
+    </div>
   </div>
 </template>
-
 <style scoped>
-  .gallery-search {
-    flex-wrap: nowrap;
-  }
-  .gallery-search > input {
-    flex: 1;
-    min-width: 0;
-    width: 0;
-  }
-  .gallery-search > button {
-    flex-shrink: 0;
-  }
+.gallery-v6 { align-items: flex-start; }
+.gallery-controls, .gallery-results { min-width: 0; }
+.gallery-search { flex-wrap: nowrap; }
+.gallery-search > input { flex: 1; min-width: 0; width: 0; }
+.gallery-controls .picker-filters button,
+.gallery-controls .picker-opts button,
+.gallery-mode button,
+.gallery-pager button { min-height: 44px; }
+.gallery-pager { display: flex; flex-wrap: wrap; gap: 8px; }
+.gallery-pager button { flex: 1 1 100px; }
+.gallery-card-grid { width: 100%; min-width: 0; gap: 8px; }
+.gallery-card-grid .style-card { min-width: 0; width: 100%; border: 1px solid var(--line); border-radius: var(--radius-control); }
+.gallery-card-grid .style-card.on { outline: none; border-color: var(--sage); }
+.gallery-card-top { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+.gallery-card-top b { color: var(--amber); }
+.gallery-found-mark { width: 22px; height: 22px; border-radius: 6px; border: 1px solid var(--line); display: inline-flex; align-items: center; justify-content: center; font-size: 14px; }
+.gallery-found-mark.found { background: var(--sage); color: var(--ink); border-color: var(--sage); }
+.gallery-help-button { display: flex; align-items: center; justify-content: space-between; min-height: 44px; }
+.gallery-rewards { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
 </style>

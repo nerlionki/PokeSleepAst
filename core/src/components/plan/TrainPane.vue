@@ -9,12 +9,14 @@
   import { useActivities } from '../../composables/useActivities';
   import { CANDY_BOOSTS, candyBoostPolicy } from '../../calc/candyPlan';
   import FormField from '../shared/FormField.vue';
+  import LevelSelector from '../shared/LevelSelector.vue';
   import { computed, shallowRef, watch } from 'vue';
   import { storeToRefs } from 'pinia';
   import {
     NATURES,
     NEUTRAL_NATURE,
     POKEDEX,
+    XP_TABLE,
     natureByName
   } from '../../calc/data';
   import {
@@ -28,6 +30,7 @@
   const components_plan_TrainPane_config_clientDefaults =
     clientDefaults.modules.components_plan_TrainPane;
 
+  const levelRangeMax = Math.max(...XP_TABLE.filter(row => Number.isFinite(row.exp)).map(row => row.level));
   const box = useBoxStore();
   const uid = shallowRef(
     components_plan_TrainPane_config_clientDefaults['uidInitial']
@@ -163,7 +166,8 @@
 </script>
 
 <template>
-  <div class="stack form-pane train-pane">
+  <div class="v6-responsive-split form-pane v6-layout-wide train-pane">
+    <div class="v6-pane-main v6-section-stack">
     <FormField v-slot="{ id }" :label="translateUi('从 Box 带入')"
       ><select :id="id" v-model="uid">
         <option value="">{{ translateUi('不使用 Box') }}</option>
@@ -187,11 +191,8 @@
           {{ translateUi('天') }}</strong
         >
       </div>
-      <p class="muted">
-        {{ translateUi('总需求 EXP') }}
-        {{ result.needExp.toLocaleString('zh-CN') }}
-      </p>
-      <div class="train-fields train-totals">
+      <div class="train-totals">
+        <div><span class="muted">{{ translateUi('总需求 EXP') }}</span><strong>{{ result.needExp.toLocaleString('zh-CN') }}</strong></div>
         <div>
           <span class="muted">{{ translateUi('所需糖果') }}</span
           ><strong
@@ -208,13 +209,9 @@
 
     <section class="card stack train-section">
       <h3>{{ translateUi('等级与经验') }}</h3>
-      <div class="train-fields">
-        <FormField v-slot="{ id }" :label="translateUi('当前等级')"
-          ><input :id="id" v-model.number="from" type="number"
-        /></FormField>
-        <FormField v-slot="{ id }" :label="translateUi('目标等级')"
-          ><input :id="id" v-model.number="to" type="number"
-        /></FormField>
+      <div class="v6-section-stack">
+        <LevelSelector v-model="from" :min="1" :max="levelRangeMax" :label="translateUi('当前等级')" />
+        <LevelSelector v-model="to" :min="1" :max="levelRangeMax" :label="translateUi('目标等级')" />
       </div>
       <div class="train-fields">
         <FormField v-slot="{ id }" :label="translateUi('距下级剩余 EXP')"
@@ -274,6 +271,8 @@
       </div>
     </section>
 
+    </div>
+    <div class="v6-pane-detail v6-section-stack">
     <section class="card stack train-section">
       <h3>{{ translateUi('经验来源') }}</h3>
       <label class="train-toggle"
@@ -404,6 +403,7 @@
         }}</strong>
       </div>
     </article>
+    </div>
   </div>
 </template>
 
@@ -431,6 +431,7 @@
   .train-summary-line {
     flex-wrap: wrap;
   }
+  .train-totals { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
   .train-totals > div {
     display: flex;
     flex-direction: column;

@@ -31,6 +31,9 @@ import PokeSprite from '../shared/PokeSprite.vue'
 import ScoreEnergyChart from './ScoreEnergyChart.vue'
 import ScoreRoster from './ScoreRoster.vue'
 import PlanningInventory from './PlanningInventory.vue'
+import ToggleField from '../shared/ToggleField.vue'
+import { useDataPaneLayout } from '../../composables/useDataPaneLayout'
+const { containerId, layoutStyle } = useDataPaneLayout()
 const components_team_ScorePlanPane_config_clientDefaults = clientDefaults.modules.components_team_ScorePlanPane
 
 
@@ -308,9 +311,11 @@ function carriedLabel(slot: number) {
 </script>
 
 <template>
-  <div class="stack score-plan" :class="{ 'has-results': result && solution }">
+  <div class="v6-layout-wide v6-section-stack score-plan">
+    <div :id="containerId" :style="layoutStyle" class="v6-responsive-split score-input-layout">
+      <div class="v6-pane-main v6-section-stack">
     <article class="card stack score-inputs">
-      <h3>{{ translateUi("冲分规划") }}</h3>
+      <h3>{{ translateUi("本周环境") }}</h3>
       <p>{{ translateUi("安排本周的队伍轮换、睡眠和料理，比较平均总能量。") }}</p>
       <div class="row score-basics">
         <div class="field">
@@ -329,22 +334,23 @@ function carriedLabel(slot: number) {
           </select>
         </div>
       </div>
-      <label class="score-check"><input v-model="goodCamp" type="checkbox">{{ translateUi("优质露营券") }}</label>
+      <ToggleField v-model="goodCamp" label="优质露营券" />
       <p class="muted">{{ environment }} · Box {{ box.pokemon.length }} {{ translateUi("只") }}</p>
+    </article>
+    <article class="card stack score-inputs">
+      <h3>{{ translateUi('冲分目标') }}</h3>
       <div class="field">
-        <label for="score-goal">{{ translateUi('冲分目标') }}</label>
+        <label for="score-goal">{{ translateUi('目标') }}</label>
         <select id="score-goal" v-model="goal">
           <option v-for="item in goalOptions" :key="item.id" :value="item.id">{{ translateUi(item.label) }}</option>
         </select>
         <p class="muted">{{ translateUi(goalHints[goal]) }}</p>
       </div>
       <div v-for="kind in memberKinds" :key="kind" class="stack">
-        <div class="row">
-          <button class="btn ghost" type="button" :disabled="!ready || (kind === 'fixed' && (options.fixed?.length ?? 0) >= 4)" @click="openPicker(kind)">
-            {{ translateUi(kind === 'fixed' ? '固定成员' : '排除成员') }} ＋
-          </button>
-          <span class="muted">{{ options[kind]?.length ?? 0 }}{{ kind === 'fixed' ? ' / 4' : '' }}</span>
-        </div>
+        <button class="btn ghost score-selection-summary" type="button" :disabled="!ready || (kind === 'fixed' && (options.fixed?.length ?? 0) >= 4)" @click="openPicker(kind)">
+          <span>{{ translateUi(kind === 'fixed' ? '固定成员' : '排除成员') }}</span>
+          <span class="muted">＋ {{ options[kind]?.length ?? 0 }}{{ kind === 'fixed' ? ' / 4' : '' }}</span>
+        </button>
         <button v-for="uid in options[kind]" :key="uid" type="button" class="btn ghost score-choice" @click="removeChoice(kind, uid)">
           {{ chosenName(uid) }} ×
         </button>
@@ -368,13 +374,17 @@ function carriedLabel(slot: number) {
           </div>
         </div>
       </Dialog>
-      <p>{{ boundLabel }}</p>
+    </article>
+      </div>
+      <div class="v6-pane-detail v6-section-stack">
+    <article class="card stack score-inputs">
+      <h3 class="score-bound">{{ boundLabel }}</h3>
       <div class="row score-basics">
         <div class="field"><label for="score-initial">{{ translateUi("卡比兽初始能量") }}</label><input id="score-initial" v-model.number="options.initialStrength" type="number" :min="INPUT_LIMITS.score_initial.min" :step="INPUT_LIMITS.score_initial.step" inputmode="numeric"></div>
       </div>
       <PlanningInventory v-model:bag="options.bag" v-model:unresolved="options.unresolvedBag" :disabled="!ready" :initially-open="components_team_ScorePlanPane_config_clientDefaults.inventoryInitial" />
       <p v-if="!foodCount" class="muted">{{ translateUi("尚无初始食材，早餐只能使用开始后实际收取的产物。") }}</p>
-      <button class="btn ghost" type="button" aria-haspopup="dialog" @click="advanced = true">{{ translateUi("详细设置") }}{{ advancedChanged ? " " + translateUi("· 已调整") : '' }}</button>
+      <button class="btn ghost score-selection-summary" type="button" aria-haspopup="dialog" @click="advanced = true"><span>{{ translateUi("详细设置") }}{{ advancedChanged ? " " + translateUi("· 已调整") : '' }}</span><span aria-hidden="true">›</span></button>
       <Dialog v-if="advanced" :title="translateUi('详细设置')" @close="advanced = false">
         <div class="stack score-details">
         <h4>{{ translateUi("规划周期与操作") }}</h4>
@@ -450,7 +460,9 @@ function carriedLabel(slot: number) {
         :detail="translateUi('已完成 {done} / {total} 步', { done: progress.completed, total: progress.total })" cancellable :cancel-text="progress.completed ? '暂停规划' : '取消规划'" @cancel="pause" />
       <p v-if="notice" role="status" class="muted">{{ translateUi(notice) }}</p><p v-if="error" role="alert" class="amber">{{ translateUi(error) }}</p>
     </article>
-    <div v-if="result && solution" class="stack score-results">
+      </div>
+    </div>
+    <div v-if="result && solution" class="v6-section-stack score-results">
       <p v-if="dirty" class="amber" role="status">{{ translateUi("输入已变化，以下是上次规划结果，请重新规划。") }}</p>
       <article class="card stack" aria-live="polite">
         <div>
@@ -539,15 +551,19 @@ function carriedLabel(slot: number) {
 </template>
 
 <style scoped>
-.score-plan { min-width: 0; width: 100%; max-width: 720px; margin-left: auto; margin-right: auto; align-items: start; }
-.score-plan.has-results { max-width: none; gap: 16px; }
-.score-inputs, .score-results { min-width: 0; }
-.score-basics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); }
+.score-plan, .score-input-layout, .score-inputs, .score-results { width: 100%; min-width: 0; }
+.score-input-layout > .v6-pane-main, .score-input-layout > .v6-pane-detail { min-width: 0; }
+.score-basics { display: grid; grid-template-columns: minmax(0, 1fr); }
+.score-inputs h3 { margin: 0; overflow-wrap: anywhere; }
+.score-bound { font-variant-numeric: tabular-nums; }
+.score-selection-summary { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 44px; text-align: start; gap: 8px; }
+.score-selection-summary > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.score-selection-summary > span:last-child { flex: none; font-variant-numeric: tabular-nums; }
 .score-details h4 { margin: 14px 0 0; }
 .score-sleep, .score-team, .score-action { padding: 12px 0; border-bottom: 1px solid var(--line); }
-.score-goals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 8px; }
+.score-goals { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .score-goal {
-  display: grid; gap: 4px; width: 100%; min-width: 0; padding: 10px 4px;
+  display: grid; flex: 1 1 150px; gap: 4px; min-width: 0; max-width: 100%; padding: 10px 4px;
   border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--ink-2);
   color: var(--text); font-size: var(--font-12); line-height: 1.4; font-variant-numeric: tabular-nums;
   text-align: center; white-space: normal; overflow-wrap: anywhere;
@@ -564,13 +580,5 @@ function carriedLabel(slot: number) {
 .score-choice { display: flex; align-items: center; gap: 8px; min-height: 44px; text-align: left; white-space: normal; }
 .score-check { display: flex; align-items: center; gap: 12px; min-height: 44px; min-width: 0; }
 .score-check-label { min-width: 0; overflow-wrap: anywhere; }
-@media (max-width: 400px) {
-  .score-goals { grid-template-columns: minmax(0, 1fr); }
-  .score-goal { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 6px; padding: 8px 10px; text-align: left; }
-  .score-goal-swaps { grid-row: 2; grid-column: 1; }
-  .score-goal-mean, .score-goal-tail { text-align: right; }
-}
-@media (min-width: 900px) {
-  .score-plan.has-results { grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); }
-}
+.score-goal { min-height: 44px; }
 </style>

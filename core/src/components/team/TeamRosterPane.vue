@@ -28,6 +28,8 @@ import Dialog from '#platform/Dialog.vue'
   import PokeSprite from '../shared/PokeSprite.vue';
   import SpeciesSheet from '../shared/SpeciesSheet.vue';
   import MemberCard from './MemberCard.vue';
+  import PokemonSpecialtyMark from '../shared/PokemonSpecialtyMark.vue';
+  import { useDataPaneLayout } from '../../composables/useDataPaneLayout';
   import MemberEditor from './MemberEditor.vue';
   const components_team_TeamRosterPane_config_clientDefaults =
     clientDefaults.modules.components_team_TeamRosterPane;
@@ -37,6 +39,7 @@ import Dialog from '#platform/Dialog.vue'
     { editorOnly: false, productionOnly: false }
   );
 
+  const { containerId, wide, layoutStyle } = useDataPaneLayout();
   const LEVELS = cloneData(
     components_team_TeamRosterPane_config_clientDefaults['LEVELS']
   );
@@ -80,6 +83,7 @@ import Dialog from '#platform/Dialog.vue'
     name: string;
   }
 
+  const memberInfoOpen = shallowRef<string | null>(null);
   const members = computed(() =>
     roster.slots.map((uid): SlotMember | null => {
       if (!uid) return null;
@@ -243,7 +247,40 @@ import Dialog from '#platform/Dialog.vue'
 </script>
 
 <template>
-  <div class="stack">
+  <div :id="containerId" class="v6-section-stack">
+    <div :class="{ 'v6-responsive-split': wide && !props.editorOnly && !props.productionOnly }" :style="layoutStyle">
+    <div class="v6-pane-main v6-section-stack">
+    <section v-if="!props.productionOnly" class="v6-section-stack roster-edit">
+      <article v-for="(member, idx) in members" :key="idx" class="card roster-editor-slot">
+        <span class="chip">#{{ idx + 1 }}</span>
+        <template v-if="member">
+          <div class="row roster-editor-member">
+            <PokeSprite :id="member.pokeId" :name="boxLabel(member)" :shiny="member.shiny" :ribbon-hours="member.tune.ribbonHours" />
+            <div class="roster-editor-name">
+              <strong>{{ individualName(member.name, pokeById(member.pokeId)?.name) }}</strong>
+              <PokemonSpecialtyMark :specialty="pokeById(member.pokeId)?.specialty" show-label />
+              <span v-if="member.napping" class="muted">{{ translateUi('（午睡岛）') }}</span>
+            </div>
+            <b>Lv.{{ member.level }}</b>
+          </div>
+          <div class="v6-toolbar roster-editor-actions">
+            <button class="btn ghost" type="button" :aria-expanded="memberInfoOpen === member.uid" @click="memberInfoOpen = memberInfoOpen === member.uid ? null : member.uid">{{ translateUi(memberInfoOpen === member.uid ? '收起' : '详情') }}</button>
+            <button class="btn ghost" type="button" @click="editing = member.uid">{{ translateUi('编辑') }}</button>
+            <button class="btn ghost" type="button" @click="copySlot(idx)">{{ translateUi('复制') }}</button>
+            <button class="btn ghost" type="button" @click="removeSlot(idx)">{{ translateUi('移除') }}</button>
+          </div>
+          <MemberCard v-if="memberInfoOpen === member.uid" information-only :environment="calculationSettings" :poke-id="member.pokeId" :level="member.level" :nature="member.nature" :nature-minted="member.natureMinted" :subskills="member.subskills" :ingredient-slots="member.ingredientSlots" :skill-level="member.skillLevel" :mew-skill="member.mewSkill" :shiny="member.shiny" :ribbon-hours="member.tune.ribbonHours" :label="boxLabel(member)" />
+        </template>
+        <template v-else>
+          <div class="v6-toolbar roster-editor-actions">
+            <button class="btn" type="button" @click="picking = idx">＋ {{ translateUi('从盒子') }}</button>
+            <button class="btn ghost" type="button" @click="adding = idx">＋ {{ translateUi('自定义') }}</button>
+          </div>
+        </template>
+      </article>
+    </section>
+    <section v-if="!props.editorOnly" class="card v6-section-stack">
+    <h3>{{ translateUi('产量设置') }}</h3>
     <ToggleField
       v-if="!props.editorOnly"
       v-model="activityEnabled"
@@ -253,7 +290,7 @@ import Dialog from '#platform/Dialog.vue'
       {{ teamError || roster.error }}{{ translateUi('请调整队伍后计算。') }}
     </p>
     <template v-if="!props.editorOnly && result">
-      <LevelSelector v-model="level" :levels="LEVELS" allow-original />
+      <LevelSelector v-model="level" :levels="LEVELS" allow-original :label="translateUi('统一等级')" />
       <div class="seg seg-2">
         <button
           type="button"
@@ -270,6 +307,11 @@ import Dialog from '#platform/Dialog.vue'
           {{ translateUi('每周') }}
         </button>
       </div>
+    </template>
+    </section>
+    </div>
+    <div v-if="!props.editorOnly" class="v6-pane-detail v6-section-stack">
+    <template v-if="result">
       <div class="seg seg-3">
         <button
           type="button"
@@ -307,18 +349,10 @@ import Dialog from '#platform/Dialog.vue'
         <div class="big amber">
           {{ formatExpectation(result.totalEnergy) }}
         </div>
-        <p>
-          {{ translateUi('树果') }}
-          {{ formatExpectation(result.berryEnergy) }}
-          {{ translateUi('· 料理') }}
-          {{ formatExpectation(result.cookEnergy) }}
-          {{ translateUi('· 技能') }}
-          {{ formatExpectation(result.skillEnergy) }}
-        </p>
-        <p class="muted">
-          {{ translateUi('帮手奖励') }} {{ result.helpingBonus }}
-          {{ translateUi('层') }}
-        </p>
+        <div class="member-line"><span>{{ translateUi('树果') }}</span><b>{{ formatExpectation(result.berryEnergy) }}</b></div>
+        <div class="member-line"><span>{{ translateUi('料理') }}</span><b>{{ formatExpectation(result.cookEnergy) }}</b></div>
+        <div class="member-line"><span>{{ translateUi('技能') }}</span><b>{{ formatExpectation(result.skillEnergy) }}</b></div>
+        <div class="member-line"><span>{{ translateUi('帮手奖励') }}</span><b>{{ result.helpingBonus }} {{ translateUi('层') }}</b></div>
         <p class="muted">
           {{
             translateUi(
@@ -328,14 +362,8 @@ import Dialog from '#platform/Dialog.vue'
         </p>
       </article>
     </template>
-    <div class="slot-grid">
-      <article
-        v-for="(member, idx) in members"
-        v-show="!props.productionOnly || member"
-        :key="idx"
-        class="slot-card roster-slot"
-        :class="{ rich: member }"
-      >
+    <div v-if="result" class="v6-section-stack roster-result-members">
+      <article v-for="(member, idx) in members" v-show="member" :key="idx" class="card">
         <template v-if="member">
           <MemberCard
             :environment="calculationSettings"
@@ -353,22 +381,7 @@ import Dialog from '#platform/Dialog.vue'
             :ribbon-hours="member.tune.ribbonHours"
             :helping-bonus="result.helpingBonus"
             :label="boxLabel(member)"
-          />
-          <MemberCard
-            v-else-if="props.editorOnly"
-            information-only
-            :environment="calculationSettings"
-            :poke-id="member.pokeId"
-            :level="member.level"
-            :nature="member.nature"
-            :nature-minted="member.natureMinted"
-            :subskills="member.subskills"
-            :ingredient-slots="member.ingredientSlots"
-            :skill-level="member.skillLevel"
-            :mew-skill="member.mewSkill"
             :shiny="member.shiny"
-            :ribbon-hours="member.tune.ribbonHours"
-            :label="boxLabel(member)"
           />
           <p v-else class="muted">
             {{ individualName(member.name, pokeById(member.pokeId)?.name)
@@ -378,34 +391,9 @@ import Dialog from '#platform/Dialog.vue'
                 : ' ' + translateUi('在午睡岛，不计入产量。')
             }}
           </p>
-          <div v-if="!props.productionOnly" class="row">
-            <button
-              class="btn ghost"
-              type="button"
-              @click="editing = member.uid"
-            >
-              {{ translateUi('编辑') }}
-            </button>
-            <button class="btn ghost" type="button" @click="copySlot(idx)">
-              {{ translateUi('复制') }}
-            </button>
-            <button class="btn ghost" type="button" @click="removeSlot(idx)">
-              {{ translateUi('移除') }}
-            </button>
-          </div>
-        </template>
-        <template v-else-if="!props.productionOnly">
-          <span class="slot-empty">{{ translateUi('空') }}</span>
-          <button class="btn" type="button" @click="picking = idx">
-            {{ translateUi('从盒子') }}
-          </button>
-          <button class="btn ghost" type="button" @click="adding = idx">
-            {{ translateUi('自定义') }}
-          </button>
         </template>
       </article>
     </div>
-
     <template v-if="!props.editorOnly && result && view === 'detail'">
       <article class="card stack">
         <h3>{{ translateUi('食材袋') }}</h3>
@@ -457,6 +445,9 @@ import Dialog from '#platform/Dialog.vue'
       </p>
     </article>
 
+    </div>
+    </div>
+    <p v-if="props.editorOnly && (teamError || roster.error)" class="amber" role="alert">{{ teamError || roster.error }}{{ translateUi('请调整队伍后计算。') }}</p>
     <Dialog v-if="picking !== null" :title="translateUi('放入槽位') + ' ' + (picking + 1)" @close="picking = null">
         <p v-if="roster.error" class="amber" role="alert">
           {{ translateUi(roster.error) }}
@@ -495,7 +486,7 @@ import Dialog from '#platform/Dialog.vue'
       @pick="pickSpecies"
     />
 
-    <Dialog v-if="editingDraft"
+    <Dialog v-if="editingDraft" variant="drawer"
       :title="translateUi(editing?.startsWith('custom-') ? '自定义面板' : '编辑个体')" @close="editing = null">
       <MemberEditor
         v-model="editingDraft"
@@ -530,3 +521,14 @@ import Dialog from '#platform/Dialog.vue'
     </Dialog>
   </div>
 </template>
+
+<style scoped>
+.roster-editor-slot { min-width: 0; display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
+.roster-editor-slot > .chip { align-self: flex-start; }
+.roster-editor-member { min-width: 0; flex-wrap: nowrap; gap: 8px; align-items: center; }
+.roster-editor-member > b { flex: 0 0 auto; }
+.roster-editor-name { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; overflow-wrap: anywhere; }
+.roster-editor-actions { min-width: 0; }
+.roster-editor-actions > button { flex: 1 1 72px; min-height: 44px; }
+.roster-result-members > .card { min-width: 0; }
+</style>

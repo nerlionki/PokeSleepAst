@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { ref } from 'vue'
+import ToggleField from '../../generated/components/shared/ToggleField.vue'
+const moreResearch = ref(false)
 import { computed } from 'vue'
 import { formatSleepLength, gameText, t as translateUi } from '../../../../core/src/ui/i18n'
 import { INPUT_RANGES } from '../../../../core/src/calc/inputRanges'
@@ -81,9 +84,10 @@ const precisionOptions = computed(() => [
 </script>
 
 <template>
-  <view class="stack form-pane" :aria-busy="busy">
-    <p class="muted">{{ translateUi('特殊加成') }}</p>
-    <div class="lv-row">
+  <view class="v6-section-stack form-pane v6-layout-wide sleep-v6-pane" :aria-busy="busy">
+    <section class="v6-section-stack sleep-v6-section card">
+      <h3>{{ translateUi('特殊加成') }}</h3>
+    <div class="lv-row sleep-v6-event-options">
       <button
         v-for="bonus in EVENT_BONUSES"
         :key="bonus.mult"
@@ -95,39 +99,17 @@ const precisionOptions = computed(() => [
         {{ translateUi(bonus.label) }}
       </button>
     </div>
-    <article class="card stack">
-      <p class="sleep-brief">
-        <button
-          type="button"
-          :disabled="busy"
-          :class="{ on: overviewWhole }"
-          @click="manualWhole = !overviewWhole"
-        >
-          {{ overviewWhole ? translateUi('不拆分') : translateUi('拆分') }}
-        </button>
-        <span>
-          {{ translateUi('每日满睡眠') }}
-          {{ formatSleepLength(sleepMinutes(overviewScore))
-          }}{{ translateUi('，可捕捉') }} {{ shown }}{{ translateUi('只，') }}
-          {{ overviewScore }}{{ translateUi('分，获得') }}
-          {{ Math.round(dp).toLocaleString('zh-CN')
-          }}{{ translateUi('睡意之力，掉') }} {{ energyLost(overviewScore)
-          }}{{ translateUi('点活力') }}
-        </span>
-      </p>
-      <p v-if="!overviewWhole && overviewSplitHelps" class="muted">
-        {{ translateUi('第一觉') }}
-        {{ formatSleepLength(sleepMinutes(overview.best.a)) }}（{{
-          overview.best.a
-        }}
-        {{ translateUi('分）') }}{{ overview.best.first }}
-        {{ translateUi('只， 第二觉') }}
-        {{ formatSleepLength(sleepMinutes(overview.best.b)) }}（{{
-          overview.best.b
-        }}
-        {{ translateUi('分）') }}{{ overview.best.second }}
-        {{ translateUi('只') }}
-      </p>
+    </section>
+    <div class="v6-responsive-split">
+      <div class="v6-pane-main v6-section-stack">
+        <article class="card v6-section-stack sleep-v6-section">
+          <h3>{{ translateUi('每日满睡眠') }} · {{ overviewScore }}{{ translateUi('分') }}</h3>
+          <p class="sleep-v6-overview-stat">{{ translateUi('可捕捉') }} {{ shown }} {{ translateUi('只') }}</p>
+          <p class="muted">{{ formatSleepLength(sleepMinutes(overviewScore)) }} · {{ Math.round(dp).toLocaleString('zh-CN') }} {{ translateUi('睡意之力') }} · {{ translateUi('掉') }} {{ energyLost(overviewScore) }} {{ translateUi('点活力') }}</p>
+      <div v-if="!overviewWhole && overviewSplitHelps" class="sleep-v6-slots">
+        <p>{{ translateUi('第一觉') }} · {{ overview.best.a }} {{ translateUi('分') }}<span>{{ formatSleepLength(sleepMinutes(overview.best.a)) }} · {{ overview.best.first }} {{ translateUi('只') }}</span></p>
+        <p>{{ translateUi('第二觉') }} · {{ overview.best.b }} {{ translateUi('分') }}<span>{{ formatSleepLength(sleepMinutes(overview.best.b)) }} · {{ overview.best.second }} {{ translateUi('只') }}</span></p>
+      </div>
       <p v-else-if="!overviewWhole" class="muted">
         {{ translateUi('这个岛屿每日 100 分下拆分不会多抓，按一觉睡满计算。') }}
       </p>
@@ -145,7 +127,14 @@ const precisionOptions = computed(() => [
         {{ nextCatch.need.toLocaleString('zh-CN') }} {{ translateUi('能量') }}
       </p>
       <p v-else class="muted">{{ translateUi('这个睡意之力已经到 8 只。') }}</p>
-    </article>
+
+          <div class="sleep-brief sleep-v6-split-select">
+            <button type="button" :disabled="busy" :class="{ on: !overviewWhole }" :aria-pressed="!overviewWhole" @click="manualWhole = false">{{ translateUi('拆分') }}</button>
+            <button type="button" :disabled="busy" :class="{ on: overviewWhole }" :aria-pressed="overviewWhole" @click="manualWhole = true">{{ translateUi('不拆分') }}</button>
+          </div>
+        </article>
+        <section class="card v6-section-stack sleep-v6-section">
+          <h3>{{ translateUi('本次模拟') }}</h3>
     <div class="field">
       <label>{{ translateUi('岛屿') }}</label>
       <WxSelect :disabled="busy" v-model="island" :options="islandOptions" />
@@ -181,6 +170,10 @@ const precisionOptions = computed(() => [
         :min="INPUT_LIMITS.plan_snorlaxStrength.min"
       />
     </div>
+        </section>
+      </div>
+      <section class="v6-pane-detail card v6-section-stack sleep-v6-section">
+        <h3>{{ translateUi('研究设置') }}</h3>
     <div class="field">
       <label>{{ translateUi('本日研究次数') }}</label
       ><WxSelect :disabled="busy" v-model.number="researchSession" :options="researchOptions" />
@@ -195,11 +188,7 @@ const precisionOptions = computed(() => [
         :max="INPUT_LIMITS.researchedBefore.max"
       />
     </div>
-    <label class="row"
-      ><WxInput :disabled="busy" v-model="specialEncountered" type="checkbox" />{{
-        translateUi('本日实际遇到特殊UP宝可梦')
-      }}</label
-    >
+    <ToggleField v-model="specialEncountered" label="本日实际遇到特殊UP宝可梦" :disabled="busy" />
     <div v-if="!whole" class="field">
       <label>{{
         translateUi('第一觉薰香额外遭遇只数（不含露营券、特殊UP）')
@@ -219,27 +208,20 @@ const precisionOptions = computed(() => [
         )
       }}
     </p>
+    <button type="button" class="btn ghost sleep-v6-details-button" :aria-expanded="moreResearch" @click="moreResearch = !moreResearch">{{ translateUi('睡眠类型、露营券与薰香') }} {{ moreResearch ? '⌃' : '›' }}</button>
+    <section v-show="moreResearch" class="v6-section-stack">
     <div class="field">
       <label>{{ translateUi('睡眠类型') }}</label>
       <WxSelect :disabled="busy" v-model="plan.sleepType" :options="sleepTypeOptions" />
     </div>
     <PlanCampTicket v-model="campTicketMode" :disabled="busy" />
-    <label class="row"
-      ><WxInput :disabled="busy" v-model="focusIncense" type="checkbox" />
-      {{ translateUi('专注薰香（研究 EXP ×2）') }}</label
-    >
-    <label class="row"
-      ><WxInput :disabled="busy" v-model="luckIncense" type="checkbox" />
-      {{ translateUi('幸运薰香（研究梦碎 ×2）') }}</label
-    >
+    <ToggleField v-model="focusIncense" label="专注薰香（研究 EXP ×2）" :disabled="busy" />
+    <ToggleField v-model="luckIncense" label="幸运薰香（研究梦碎 ×2）" :disabled="busy" />
     <label v-if="!whole && (focusIncense || luckIncense)" class="field">
       <span>{{ translateUi('薰香使用时段') }}</span>
       <WxSelect v-model.number="incenseSession" :disabled="busy" :options="incenseOptions" />
     </label>
-    <label class="row"
-      ><WxInput :disabled="busy" v-model="otherTypes" type="checkbox" />
-      {{ translateUi('活动期间遇到一些其他类型宝可梦') }}</label
-    >
+    <ToggleField v-model="otherTypes" label="活动期间遇到一些其他类型宝可梦" :disabled="busy" />
     <p class="muted">
       {{ gameText(ISLANDS.find(i => i.id === island)?.name)
       }}{{ translateUi('评级') }} {{ rank
@@ -252,7 +234,8 @@ const precisionOptions = computed(() => [
         )
       }}
     </p>
-    <article class="expect-board">
+    </section>
+    <div class="v6-section-stack">
       <div class="field">
         <label for="sleep-precision">{{ translateUi('计算精度') }}</label>
         <WxSelect id="sleep-precision" v-model="plan.sleepPrecision" :disabled="busy" :options="precisionOptions" />
@@ -267,6 +250,18 @@ const precisionOptions = computed(() => [
           {{ busy ? translateUi('正在模拟…') : translateUi(sampled ? '计算 4000 次' : '计算睡姿') }}
         </button>
       </div>
+      <p v-if="!seenTotal" class="muted">{{ translateUi('每只独立抽选闪光 · 全体适用模拟概率') }} {{ (shinyRate * 100).toFixed(2) }}%</p>
+      <p v-if="simulationError" class="amber" role="alert">
+        {{ simulationError }}
+      </p>
+      <p v-if="notice" class="muted" role="status">{{ translateUi(notice) }}</p>
+      <p v-if="sampled && !seenTotal && !busy" class="muted">{{ translateUi('点一次单独模拟 4000 次当前方案。再点会换一批结果，不会和上一次加在一起。') }}</p>
+      </div>
+      </section>
+    </div>
+    <article v-if="seenTotal" class="card v6-section-stack sleep-v6-reward">
+      <h3>{{ translateUi(whole ? '整觉' : '拆分方案') }}<template v-if="sampled"> · {{ BATCH.toLocaleString('zh-CN') }} {{ translateUi('次') }}</template></h3>
+      <strong class="sleep-v6-overview-stat">{{ translateUi(sampled ? '共遇到' : '期望') }} {{ sampled ? seenTotal.toLocaleString('zh-CN') : expectedCount(seenTotal) }} {{ translateUi('只') }}</strong>
       <p class="muted">
         {{ translateUi('每只独立抽选闪光 · 全体适用模拟概率') }}
         {{ (shinyRate * 100).toFixed(2) }}%<template v-if="seenTotal">
@@ -275,28 +270,7 @@ const precisionOptions = computed(() => [
           {{ translateUi('只') }}</template
         >
       </p>
-      <p v-if="simulationError" class="amber" role="alert">
-        {{ simulationError }}
-      </p>
-      <p v-if="notice" class="muted" role="status">{{ translateUi(notice) }}</p>
-      <p v-if="sampled && seenTotal" class="muted">
-        {{ translateUi('本次模拟') }} {{ BATCH.toLocaleString('zh-CN') }}
-        {{ translateUi('次')
-        }}{{ whole ? translateUi('整觉') : translateUi('拆分方案')
-        }}{{ translateUi('，共遇到') }} {{ seenTotal.toLocaleString('zh-CN') }}
-        {{
-          translateUi(
-            '只。预期只数 = 这只遇到的数量 / 全部遇到的数量。再点一次会重新算，不会累加。'
-          )
-        }}
-      </p>
-      <p v-else-if="sampled && !busy" class="muted">
-        {{
-          translateUi(
-            '点一次单独模拟 4000 次当前方案。再点会换一批结果，不会和上一次加在一起。'
-          )
-        }}
-      </p>
+      <p v-if="sampled" class="muted">{{ translateUi('点一次单独模拟 4000 次当前方案。再点会换一批结果，不会和上一次加在一起。') }}</p>
       <div v-if="seenTotal" class="sleep-reward-summary">
         <p>
           <span>{{ translateUi('每次方案平均研究 EXP') }}</span
@@ -334,11 +308,9 @@ const precisionOptions = computed(() => [
       </div>
       <div
         v-if="resultTab === 'candies' && candies.length"
-        class="sleep-candy-summary"
+        class="sleep-candy-summary v6-card-grid"
       >
-        <p class="muted">
-          {{ translateUi('每次方案平均糖果（同一进化链合并）') }}
-        </p>
+        <h3 style="flex-basis:100%">{{ translateUi('每次方案平均糖果（同一进化链合并）') }}</h3>
         <div
           v-for="candy in candies"
           :key="candy.pokeId"
@@ -346,7 +318,7 @@ const precisionOptions = computed(() => [
         >
           <PokeSprite :id="candy.pokeId" :name="candy.name" />
           <span>{{ gameText(candy.name) }}</span
-          ><strong>{{ average(candy.average) }}</strong>
+          ><strong>{{ average(candy.average) }} {{ translateUi('颗') }}</strong>
         </div>
       </div>
       <p
@@ -357,22 +329,20 @@ const precisionOptions = computed(() => [
       </p>
       <div
         v-if="resultTab === 'encounters' && board.length"
-        class="expect-list"
+        class="expect-list v6-card-grid"
       >
+        <h3 style="flex-basis:100%">{{ translateUi('遭遇明细') }}</h3>
         <div
           v-for="item in board"
           :key="`${item.pokeId}-${item.shiny}`"
           class="expect-line"
         >
           <PokeSprite :id="item.pokeId" :name="item.name" :shiny="item.shiny" />
-          <strong
-            >{{ gameText(item.name) }}<ShinyMark v-if="item.shiny"
-          /></strong>
-          <span class="muted"
-            >{{ translateUi(sampled ? '遇到' : '期望') }}
-            {{ sampled ? item.count.toLocaleString('zh-CN') : expectedCount(item.count) }}</span
-          >
-          <b>{{ item.percent.toFixed(2) }}%</b>
+          <div class="sleep-v6-row-name">
+            <strong>{{ gameText(item.name) }}<ShinyMark v-if="item.shiny" /></strong>
+            <span class="muted">{{ translateUi(sampled ? '占本批遭遇' : '占比') }} {{ item.percent.toFixed(2) }}%</span>
+          </div>
+          <b>{{ sampled ? item.count.toLocaleString('zh-CN') : expectedCount(item.count) }} {{ translateUi('只') }}</b>
         </div>
       </div>
     </article>
@@ -394,3 +364,32 @@ const precisionOptions = computed(() => [
     />
   </view>
 </template>
+
+<style>
+
+.sleep-v6-pane { min-width: 0; }
+.sleep-v6-pane h3, .sleep-v6-pane p { margin: 0; }
+.sleep-v6-section { padding: 12px; }
+.sleep-v6-event-options { display:flex; flex-wrap:wrap; gap:6px; min-width:0; }
+.sleep-v6-event-options button { flex:1 1 76px; min-width:0; min-height:44px; white-space:normal; overflow-wrap:anywhere; }
+.sleep-v6-overview-stat { font-size:var(--font-26, 26px); font-weight:700; color:var(--sage); }
+.sleep-v6-slots { display:grid; gap:4px; }
+.sleep-v6-split-select { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px; }
+.sleep-v6-split-select button { min-height:44px; min-width:0; white-space:normal; }
+.sleep-v6-reward { width:100%; min-width:0; }
+.sleep-v6-reward .expect-list, .sleep-v6-reward .sleep-candy-summary { --v6-card-min-width: 300px; }
+.sleep-v6-reward .expect-line { grid-template-columns:36px minmax(0,1fr) auto; gap:8px; padding:8px 0; border-bottom:1px solid var(--line); }
+.sleep-v6-row-name { min-width:0; display:grid; gap:4px; overflow-wrap:anywhere; }
+.sleep-v6-row-name .muted { font-size:var(--font-12); }
+.sleep-v6-reward .sleep-candy-line { padding:8px 0; border-bottom:1px solid var(--line); }
+.sleep-v6-reward b, .sleep-v6-reward strong { font-variant-numeric:tabular-nums; }
+.sleep-v6-setting-toggle { display:flex; align-items:center; justify-content:space-between; min-height:44px; flex-wrap:nowrap; gap:8px; }
+.sleep-v6-setting-toggle > span { min-width:0; overflow-wrap:anywhere; }
+.sleep-v6-details-button { width:100%; min-height:44px; text-align:left; white-space:normal; }
+
+.sleep-v6-reward .expect-list.v6-card-grid,.sleep-v6-reward .sleep-candy-summary.v6-card-grid { display:flex; }
+</style>
+
+<style>
+.sleep-v6-slots p { display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:4px 8px; padding:6px 0; border-bottom:1px solid var(--line); }
+</style>

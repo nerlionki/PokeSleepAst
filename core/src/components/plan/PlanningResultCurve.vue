@@ -61,13 +61,14 @@ function moveInspection(offset: number) {
 </script>
 
 <template>
-  <section v-if="plot" class="card stack">
+  <section v-if="plot" class="card v6-section-stack planning-curve-card">
     <h3>{{ t(axis === 'energy' ? '能量曲线' : '拆觉分数曲线') }}</h3>
     <p v-if="fixedEnergy != null" class="muted">{{ t('卡比兽能量') }} {{ fixedEnergy.toLocaleString() }}</p>
     <select v-if="series.length > 1" v-model.number="selection" :aria-label="t('已计算点走势')">
       <option v-for="(item, index) in series" :key="index" :value="index">{{ item.label }}</option>
     </select>
     <p v-else-if="active?.label" class="muted">{{ active.label }}</p>
+    <strong class="planning-curve-highlight">{{ valueText(inspected?.point.value ?? plot.peak.value) }}</strong>
     <div class="planning-curve" role="group" :aria-label="t('已计算点走势')">
       <div v-for="(step, index) in plot.steps" :key="index">
         <div class="planning-curve-horizontal" :style="step.horizontal" />
@@ -109,7 +110,10 @@ function moveInspection(offset: number) {
 </template>
 
 <style scoped>
+.planning-curve-card { min-width: 0; overflow-wrap: anywhere; }
+.planning-curve-highlight { text-align: right; color: var(--sage); font-size: var(--font-18); font-variant-numeric: tabular-nums; }
 .planning-curve {
+  min-width: 0;
   position: relative;
   height: 140px;
   margin: 0 5px;
@@ -164,6 +168,8 @@ function moveInspection(offset: number) {
   display: flex;
   justify-content: space-between;
   gap: 8px;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
 }
 .planning-curve-reading, .planning-curve-values, .planning-curve-nav {
   display: flex;

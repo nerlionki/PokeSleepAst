@@ -1,5 +1,9 @@
 <script setup lang="ts">
 import Dialog from '#platform/Dialog.vue'
+import { formatExpectation } from '../../ui/expectation'
+import type { SkillEffect } from '../../calc/skillModelTypes'
+import PokemonSpecialtyMark from '../shared/PokemonSpecialtyMark.vue'
+import { useDataPaneLayout } from '../../composables/useDataPaneLayout'
 import { gameText, t as translateUi } from '../../ui/i18n'
 import { editorMemberFields, MEMBER_PRESETS } from '../../calc/memberPresets'
 
@@ -60,11 +64,14 @@ interface CompareRow {
   bonus: number
   r: ProduceResult
   berryBurst: boolean
+  showSummaryEnergy: boolean
+  shiny?: boolean
   showSummarySkill: boolean
   naturalIngredientCount: number
   coverage: Array<{ key: string; id: number; name: string; percent: number }>
 }
 
+const { containerId, wide, layoutStyle } = useDataPaneLayout()
 const LEVELS = cloneData(components_team_ComparePane_config_clientDefaults["LEVELS"])
 
 const box = useBoxStore()
@@ -160,6 +167,10 @@ const editingPanel = computed({
   set: (value: MemberDraft | null) => { if (value) updateEditing(value) },
 })
 
+function directlyCharges(effects: readonly SkillEffect[]): boolean {
+  return effects.some(effect => effect.op === 'charge' || directlyCharges(effect.effects ?? []))
+}
+
 const rows = computed<CompareRow[]>(() => selected.value.map((uid): CompareRow | null => {
   const custom = customs.value.find((p) => p.uid === uid)
   const boxP = box.withSpeciesData.find((p) => p.uid === uid)
@@ -205,13 +216,15 @@ const rows = computed<CompareRow[]>(() => selected.value.map((uid): CompareRow |
     bonus,
     r,
     berryBurst,
+    showSummaryEnergy: berryBurst || species?.specialty === '树果型' || skill?.model.classification === 'charge' || directlyCharges(skill?.model.effects ?? []),
+    shiny: boxP?.shiny,
     showSummarySkill: berryBurst || skill?.model.berryRanking === 'support' || skill?.name === '料理成功S',
     naturalIngredientCount: Object.values(amounts).reduce((sum, count) => sum + count, 0),
     coverage,
   }
 }).filter((row): row is CompareRow => row !== null))
 
-const bestRows = computed(() => {
+const comparisonGroups = computed(() => {
   const groups = new Map<string, Array<{ uid: string; value: number }>>()
   for (const row of rows.value) {
     const specialty = pokeById(row.pokeId)?.specialty
@@ -232,8 +245,12 @@ const bestRows = computed(() => {
     group.push({ uid: row.uid, value })
     groups.set(groupKey, group)
   }
+  return groups
+})
+
+const bestRows = computed(() => {
   const best = new Set<string>()
-  for (const group of groups.values()) {
+  for (const group of comparisonGroups.value.values()) {
     if (group.length < 2) continue
     const peak = Math.max(...group.map(row => row.value))
     if (peak <= 0) continue
@@ -241,6 +258,18 @@ const bestRows = computed(() => {
   }
   return best
 })
+
+
+const byUid = computed(() => new Map(rows.value.map(row => [row.uid, row])))
+const groupedRows = computed(() => [...comparisonGroups.value].map(([key, group]) => ({
+  key,
+  label: key === '全部' ? '全能型' : key,
+  valueLabel: key === '树果型' ? '树果能量' : key === '食材型' ? '帮忙食材' : key === '技能型' ? '技能触发' : '总能量',
+  rows: group.map(item => ({ ...item, row: byUid.value.get(item.uid)! }))
+})))
+const energyRows = computed(() => rows.value.filter(row => row.showSummaryEnergy).map(row => ({
+  row, energy: produceEnergy(row.r)
+})))
 
 function take(uid: string) {
   if (!selected.value.includes(uid)) selected.value = [...selected.value, uid]
@@ -259,15 +288,17 @@ function saveCustomToBox() {
 </script>
 
 <template>
-  <div class="stack">
+  <div :id="containerId" class="v6-section-stack">
+    <section class="card v6-section-stack">
     <ToggleField v-model="activityEnabled" :label="translateUi('计入活动加成')" />
-    <LevelSelector v-model="level" :levels="LEVELS" allow-original />
+    <LevelSelector v-model="level" :levels="LEVELS" allow-original :label="translateUi('统一等级')" />
     <div class="seg">
       <button type="button" :class="{ on: settings.period === 'day' }" @click="settings.period = 'day'">{{ translateUi("每日") }}</button>
       <button type="button" :class="{ on: settings.period === 'week' }" @click="settings.period = 'week'">{{ translateUi("每周") }}</button>
     </div>
     <p class="muted">{{ translateUi("并排比较个体产量，同一行里最高的数字会高亮。按全天满活力计算；自身有帮手奖励时按 5 层。") }}</p>
-    <div class="cmp-board">
+    </section>
+    <div class="cmp-board v6-card-grid compare-cards">
       <article v-for="row in rows" :key="row.uid" class="card cmp-col">
         <MemberCard
           :environment="calculationSettings"
@@ -281,7 +312,8 @@ function saveCustomToBox() {
           :mew-skill="row.mewSkill"
           :result="row.r"
           :show-summary-skill="row.showSummarySkill"
-          :show-summary-energy="row.berryBurst"
+          :show-summary-energy="row.showSummaryEnergy"
+          :shiny="row.shiny"
           :carry-mode="row.carryMode"
           :ribbon-hours="row.ribbonHours"
           :wake-energy="100"
@@ -309,6 +341,34 @@ function saveCustomToBox() {
       </article>
     </div>
 
+
+    <div v-if="groupedRows.length" :class="{ 'v6-responsive-split': wide && energyRows.length }" :style="layoutStyle">
+      <section class="v6-pane-main v6-section-stack">
+        <article v-for="group in groupedRows" :key="group.key" class="card v6-section-stack">
+          <h3>{{ gameText(group.label) }} · {{ translateUi(group.valueLabel) }}</h3>
+          <div v-for="item in group.rows" :key="item.uid" class="compare-group-member">
+            <PokeSprite :id="item.row.pokeId" :name="item.row.name" :shiny="item.row.shiny" />
+            <div class="compare-group-text">
+              <strong>{{ gameText(item.row.name) }}</strong>
+              <PokemonSpecialtyMark :specialty="pokeById(item.row.pokeId)?.specialty" show-label />
+              <span>{{ translateUi(group.valueLabel) }} {{ formatExpectation(item.value) }}<template v-if="group.key === '食材型'"> {{ translateUi('个') }}</template><template v-if="group.key === '技能型'"> {{ translateUi('次') }}</template></span>
+            </div>
+            <span v-if="bestRows.has(item.uid)" class="chip">{{ translateUi('最高') }}</span>
+          </div>
+        </article>
+      </section>
+      <section v-if="energyRows.length" class="v6-pane-detail v6-section-stack">
+        <article v-for="entry in energyRows" :key="entry.row.uid" class="card v6-section-stack">
+          <h3>{{ gameText(entry.row.name) }} · {{ translateUi(settings.period === 'week' ? '每周' : '每日') }}{{ translateUi('能量') }}</h3>
+          <div class="member-line"><span>{{ translateUi('树果能量') }}</span><b>{{ formatExpectation(entry.row.r.berryEnergy) }}</b></div>
+          <div class="member-line"><span>{{ translateUi('食材能量') }}</span><b>{{ entry.energy.unknownFoodEnergy ? translateUi('还未公布') : formatExpectation(entry.energy.ingredientEnergy) }}</b></div>
+          <div v-if="entry.row.r.cooking" class="member-line"><span>{{ translateUi('实际料理期望') }}</span><b>{{ formatExpectation(entry.energy.foodEnergy) }}</b></div>
+          <div class="member-line"><span>{{ translateUi('技能能量') }}</span><b>{{ formatExpectation(entry.row.r.skillEnergy) }}</b></div>
+          <div class="member-line"><strong>{{ translateUi('总能量') }}</strong><b>{{ entry.energy.unknownFoodEnergy ? translateUi('还未公布') : formatExpectation(entry.energy.totalEnergy) }}</b></div>
+        </article>
+      </section>
+    </div>
+
     <Dialog v-if="picking" :title="translateUi('加入比较')" @close="picking = false">
       <BoxPickerFilter :pokemon="box.withSpeciesData" v-slot="{ rows }">
         <button v-for="p in rows" :key="p.uid" class="data-row" type="button" @click="take(p.uid)">
@@ -322,7 +382,7 @@ function saveCustomToBox() {
 
     <SpeciesSheet v-if="adding" @close="adding = false" @pick="addCustom" />
 
-    <Dialog v-if="editingPanel"
+    <Dialog v-if="editingPanel" variant="drawer"
       :title="translateUi(customs.some(item => item.uid === editing) ? '自定义面板' : '编辑个体')" @close="editing = null">
       <MemberEditor v-model="editingPanel" @copy="duplicateEditing" @remove="remove(editing ?? '')" />
       <template #footer>
@@ -334,6 +394,13 @@ function saveCustomToBox() {
 </template>
 
 <style scoped>
+
+.compare-cards { --v6-card-min-width: 340px; align-items: stretch; }
+.compare-cards > .cmp-col { min-width: 0; text-align: left; }
+.compare-group-member { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
+.compare-group-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; overflow-wrap: anywhere; }
+.compare-group-member .chip { flex: 0 0 auto; }
+
 .compare-coverage {
   border-top: 1px solid var(--line);
   padding-top: 8px;
