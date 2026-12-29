@@ -1957,7 +1957,7 @@ textarea {
 }
 
 
-page{padding:0;box-sizing:border-box;font-size:var(--font-16);min-height:100vh;background:var(--ink);background-image:none} view,text,button,input,picker,textarea{box-sizing:border-box} .page{width:100%;min-width:0;max-width:100%;box-sizing:border-box;padding-left:16px;padding-right:16px;padding-bottom:12px} .wx-control{display:block;width:100%;max-width:100%;min-width:0;box-sizing:border-box;font-size:var(--font-16);color:var(--text)} .wx-input{height:44px;line-height:24px;padding:10px 12px} .wx-select{padding:10px 12px;min-height:44px;background:var(--ink-2);border:1px solid var(--line);border-radius:12px;overflow-wrap:anywhere} .wx-inline{display:inline-flex;align-items:center;gap:4px;min-width:0} .wx-sub-ico{background:transparent;mask-image:none;-webkit-mask-image:none} .wx-textarea{padding:10px 12px} image{display:inline-block} button{line-height:1.5;margin:0} textarea{width:100%;min-height:100px} .source-link{color:var(--sage);margin-right:12px} .wx-settings{margin-bottom:14px}
+page{padding:0;box-sizing:border-box;font-size:var(--font-16);min-height:100vh;background:var(--ink);background-image:none} view,text,button,input,picker,textarea{box-sizing:border-box} .page{width:100%;min-width:0;max-width:100%;box-sizing:border-box;padding-left:16px;padding-right:16px;padding-bottom:12px} .wx-control{display:block;width:100%;max-width:100%;min-width:0;box-sizing:border-box;font-size:var(--font-16);color:var(--text)} .wx-input{height:44px;line-height:24px;padding:10px 12px} .wx-select{padding:10px 12px;min-height:44px;background:var(--ink-2);border:1px solid var(--line);border-radius:12px;overflow-wrap:anywhere} .wx-inline{display:inline-flex;align-items:center;gap:4px;min-width:0} .wx-sub-ico{background:transparent;mask-image:none;-webkit-mask-image:none}.wx-sub-ico.rarity-gold{filter:brightness(0) saturate(100%) invert(70%) sepia(80%) saturate(1050%) hue-rotate(352deg)}.wx-sub-ico.rarity-blue{filter:brightness(0) saturate(100%) invert(54%) sepia(79%) saturate(1410%) hue-rotate(185deg)} .wx-textarea{padding:10px 12px} image{display:inline-block} button{line-height:1.5;margin:0} textarea{width:100%;min-height:100px} .source-link{color:var(--sage);margin-right:12px} .wx-settings{margin-bottom:14px}
 
 
 .recipe-category-tabs.wx-s-e6545db1fc {
@@ -1984,9 +1984,9 @@ page{padding:0;box-sizing:border-box;font-size:var(--font-16);min-height:100vh;b
 }
 .sprite-ribbon.wx-s-d5fe95b485 { position: absolute; top: -2px; right: -2px; width: 44%; height: 44%; object-fit: contain; pointer-events: none; z-index: 1;
 }
-.sprite-label.wx-s-d5fe95b485 { font-size: 12px; text-align: center; overflow-wrap: anywhere;
+.sprite-label.wx-s-d5fe95b485 { font-size: 1em; font-weight: 600; text-align: center;
 }
-.sprite-unknown.wx-s-d5fe95b485 { font-size: 1.5em;
+.sprite-frame.lg .sprite-label.wx-s-d5fe95b485 { font-size: 1.5em;
 }
 .sprite-shiny.wx-s-d5fe95b485 { position: absolute; top: 0; right: 0; font-size: 11px; line-height: 16px; padding: 0 3px; border-radius: 4px; color: var(--on-sage); background: var(--sage);
 }

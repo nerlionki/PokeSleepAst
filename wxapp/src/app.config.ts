@@ -51,41 +51,6 @@ export default defineAppConfig({
   },
   "subPackages": [
     {
-      "name": "asset-pack0",
-      "root": "asset-pack0",
-      "pages": [
-        "index"
-      ]
-    },
-    {
-      "name": "asset-pack1",
-      "root": "asset-pack1",
-      "pages": [
-        "index"
-      ]
-    },
-    {
-      "name": "asset-pack2",
-      "root": "asset-pack2",
-      "pages": [
-        "index"
-      ]
-    },
-    {
-      "name": "asset-pack3",
-      "root": "asset-pack3",
-      "pages": [
-        "index"
-      ]
-    },
-    {
-      "name": "asset-pack4",
-      "root": "asset-pack4",
-      "pages": [
-        "index"
-      ]
-    },
-    {
       "name": "ocr-pack0",
       "root": "ocr-pack0",
       "pages": [
