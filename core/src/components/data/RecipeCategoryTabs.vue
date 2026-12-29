@@ -29,9 +29,9 @@ const categories = [{ id: 'all', label: '全部' } as const, ...MEAL_CATEGORIES]
 .recipe-category-tabs button {
   padding: 8px 4px;
   font-size: var(--font-13);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  min-height: 44px;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 @media (max-width: 350px) {

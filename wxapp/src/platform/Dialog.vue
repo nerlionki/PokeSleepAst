@@ -27,7 +27,7 @@ function back() {
   <OverlayPortal>
     <view v-back="back" class="overlay" :class="variant === 'sheet' ? undefined : variant + '-overlay'" :style="{ zIndex: layer }" @click.self="close"
       @touchstart.stop @touchend.stop @touchcancel.stop>
-      <view class="sheet" :class="variant === 'sheet' ? 'modal-sheet' : variant === 'drawer' ? 'drawer-page modal-drawer' : 'picker-sheet'" role="dialog" aria-modal="true" :aria-label="title">
+      <view class="sheet" :class="[variant === 'sheet' ? 'modal-sheet' : variant === 'drawer' ? 'drawer-page modal-drawer' : 'picker-sheet', { 'modal-has-footer': !!$slots.footer }]" role="dialog" aria-modal="true" :aria-label="title">
         <view :class="variant === 'drawer' ? 'drawer-bar' : variant === 'picker' ? 'picker-header' : 'modal-header'">
           <UiIconButton v-if="backLabel || variant === 'drawer'" icon="back" :label="backLabel || t('返回')" @click="back" />
           <h3>{{ title }}</h3>

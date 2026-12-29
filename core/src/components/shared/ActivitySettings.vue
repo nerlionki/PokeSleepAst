@@ -16,9 +16,15 @@ import ActivityDetailPane from '../data/ActivityDetailPane.vue'
 import ActivityPresetBonuses from './ActivityPresetBonuses.vue'
 import SegmentedControl from './SegmentedControl.vue'
 import PokeSprite from './PokeSprite.vue'
+import { v6SplitFits } from '../../ui/responsive'
+import { useContainerWidth } from '#platform/containerWidth'
+import ToggleField from './ToggleField.vue'
 
 const tabs = [{ id: 'bonuses', label: '活动加成' }, { id: 'up', label: 'UP 设置' }] as const
 const activeTab = shallowRef<typeof tabs[number]['id']>('bonuses')
+const { containerId, width } = useContainerWidth()
+const split = computed(() => v6SplitFits(width.value))
+const upOpen = shallowRef(false)
 const { settings } = storeToRefs(useSettingsStore())
 const activity = useActivities(settings, () => settings.value.island, undefined, () => settings.value.period)
 const allRecipesField = activity.field('allRecipeCategories')
@@ -216,8 +222,9 @@ function edit(key: NumericActivityField, value: string) {
 </script>
 
 <template>
-  <section class="card stack">
-    <div class="field">
+  <section :id="containerId" class="activity-settings-v6 v6-section-stack">
+    <section class="card stack">
+      <div class="field">
       <label for="activity-preset">{{ translateUi('活动预设') }}</label>
       <select id="activity-preset" v-model="presetId">
         <option v-for="option in presetOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
@@ -229,9 +236,12 @@ function edit(key: NumericActivityField, value: string) {
         <option v-for="date in phaseDates" :key="date" :value="date">{{ date }}</option>
       </select>
     </div>
-    <SegmentedControl v-model="activeTab" :options="tabs" />
-    <template v-if="activeTab === 'bonuses'">
-      <label class="row"><input v-model="allRecipes" type="checkbox">{{ translateUi("全料理类型可制作") }}</label>
+    </section>
+    <SegmentedControl v-if="!split" v-model="activeTab" :options="tabs" />
+    <div :class="split ? 'v6-responsive-split' : 'v6-section-stack'">
+      <section v-if="split || activeTab === 'bonuses'" class="v6-pane-main card stack">
+        <h3>{{ translateUi('活动加成') }}</h3>
+        <ToggleField v-model="allRecipes" label="全料理类型可制作" />
       <p v-if="fixedDrops.length" class="muted">{{ translateUi("额外食材：") }}{{ fixedDrops.join('、') }}{{ translateUi("。未公布能量的食材只统计数量，相关料理收益提示资料未公布。") }}</p>
       <p v-for="feature in features" :key="feature.id" class="muted">{{ translateUi(feature.name) }}：{{ translateUi(activityFeatureDescription(feature)) }}</p>
       <p v-if="basePresetId === 'good-sleep-day'" class="muted">{{ translateUi('好眠日的睡意之力倍率随阶段变化，可在这里手动调整。') }}</p>
@@ -257,8 +267,14 @@ function edit(key: NumericActivityField, value: string) {
           </div>
         </div>
       </template>
-    </template>
-    <div v-else class="stack">
+      </section>
+      <section v-if="split || activeTab === 'up'" class="v6-pane-detail card stack">
+        <h3>{{ translateUi('UP 设置') }}</h3>
+        <p class="muted"><span class="chip">{{ translateUi(Object.keys(settings.activity?.pokemonUpTiers ?? {}).length ? '自定义' : '活动预设') }}</span></p>
+        <button type="button" class="btn ghost activity-settings-entry" :aria-expanded="upOpen" @click="upOpen = !upOpen">
+          <span>{{ translateUi('出没提升') }}</span><span aria-hidden="true">{{ upOpen ? '⌄' : '›' }}</span>
+        </button>
+        <div v-show="upOpen" class="stack">
       <section v-for="group in upGroups" :key="group.value" class="stack">
         <h3>{{ translateUi(group.label) }}</h3>
         <div v-if="group.pokemon.length" class="activity-up-grid">
@@ -280,6 +296,9 @@ function edit(key: NumericActivityField, value: string) {
           <span class="chip">×{{ pokemon.weight }}<template v-if="pokemon.islands.length"> · {{ pokemon.islands.map(name => gameText(name)).join('、') }}</template></span>
         </div>
       </template>
+        </div>
+        <p class="muted">{{ translateUi('活动日期按当地时间 04:00 切换。') }}</p>
+      </section>
     </div>
     <PokePicker v-if="addingTier" :model-value="0" :allowed-ids="upCandidateIds" title="添加宝可梦" dialog-only multiple
       @confirm="addPokemon" @close="addingTier = null" />
@@ -292,8 +311,11 @@ function edit(key: NumericActivityField, value: string) {
 .activity-value-input { flex: 1; min-width: 0; }
 .activity-value-input input { width: 100%; min-width: 0; }
 .activity-value-row button { flex: none; white-space: nowrap; }
-.activity-up-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(5rem, 1fr)); gap: .5rem; }
-.activity-up-card { position: relative; display: flex; flex-direction: column; align-items: center; gap: .25rem; padding: .5rem .25rem; border: 1px solid var(--line); border-radius: .65rem; }
-.activity-up-name { font-size: .75rem; text-align: center; overflow-wrap: anywhere; }
-.activity-up-remove { position: absolute; top: 0; right: 0; padding: 0; width: 1.75rem; height: 1.75rem; line-height: 1; border: 0; background: transparent; color: inherit; font-size: 1.2rem; }
+.activity-settings-entry { display: flex; align-items: center; justify-content: space-between; width: 100%; gap: 8px; text-align: left; white-space: normal; }
+.activity-settings-entry > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.activity-settings-entry > span:last-child { flex: none; color: var(--muted); }
+.activity-up-grid { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.activity-up-card { flex: 1 1 76px; max-width: 100%; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 4px; border: 1px solid var(--line); border-radius: 10px; }
+.activity-up-name { font-size: var(--font-12); text-align: center; overflow-wrap: anywhere; }
+.activity-up-remove { padding: 0; min-width: 44px; min-height: 44px; line-height: 1; border: 0; background: transparent; color: inherit; font-size: 20px; }
 </style>

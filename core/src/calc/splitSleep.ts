@@ -147,7 +147,7 @@ export interface SplitResult {
 }
 interface SessionMetric { count: number, probability: number, candies: number[] }
 interface Session extends SessionMetric { second: SessionMetric, camp?: SessionMetric }
-export const SPLIT_CHECKPOINT_VERSION = 14
+export const SPLIT_CHECKPOINT_VERSION = 16
 export interface SplitCheckpoint { version: typeof SPLIT_CHECKPOINT_VERSION, signature: string, clock?: ResearchActivitySelection['clock'], startDate?: string, pendingPokemon?: number[], completed: number, sessions: Session[][], rewards?: RewardSession[] }
 export interface SplitRequest { splitOptions: SplitOptions, checkpoint?: SplitCheckpoint }
 export type SplitMessage = { type: 'checkpoint', checkpoint: SplitCheckpoint } | { type: 'progress', completed: number, total: number } | { type: 'result', result: SplitResult } | { type: 'error', message: string }

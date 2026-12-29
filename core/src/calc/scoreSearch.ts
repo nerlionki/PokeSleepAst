@@ -1,3 +1,4 @@
+import { allocateWeek, proposalBudget, weekPotential, type ParentEvidence } from './scoreWeek'
 import { clearShortlistGap, hasSampledRotation, fastRoster, orderChallengers, rotationSeats, screeningKey } from './scoreScreening'
 import { selectedIngredientDrops } from './ingredients'
 import type { SelectFoodTeam } from './scoreRotation'
@@ -27,11 +28,11 @@ const scoreSearch_config_ruleCatalogs = ruleCatalogs.modules.scoreSearch
 const scoreSearch_scoreSearchSteps_runtimeParameters = runtimeParameters.modules.scoreSearch.scoreSearchSteps.values
 const policyKinds = ['berry', 'targeted', 'ingredients', 'mixed'] as const
 const defaultLookaheadNodes = 1
-const candidateProductionRevision = 3
+const candidateProductionRevision = 4
 
 
 export function scoreFingerprint(request: ScoreRequest, lookaheadNodes = defaultLookaheadNodes): string {
-  return sha256(utf8(JSON.stringify({ timezoneOffsetMinutes: request.options.carryMeals ? request.timezoneOffsetMinutes ?? new Date().getTimezoneOffset() : undefined, version: SCORE_RULE_VERSION, searchRevision:13, candidateProductionRevision, resource: resourceRevision(), activityRuleVersion: 3, lookaheadNodes,
+  return sha256(utf8(JSON.stringify({ timezoneOffsetMinutes: request.options.carryMeals ? request.timezoneOffsetMinutes ?? new Date().getTimezoneOffset() : undefined, version: SCORE_RULE_VERSION, searchRevision:17, candidateProductionRevision, resource: resourceRevision(), activityRuleVersion: 3, lookaheadNodes,
     settings: snapshotActivity(request.settings, 'week'), box: request.box, allGoals: request.allGoals, options: request.allGoals ? { ...request.options,goal: undefined } : request.options, baseline: request.baseline })))
 }
 /** Rank candidates using the actual planning interval, including midweek event phases. */
@@ -170,7 +171,13 @@ export function scoreSearchLimit(precision: ScoreRequest['options']['precision']
 
 // Keep parents in the race. After the larger sample, also try a pair of
 // replacements in the berry team and a rolling, cross-day ingredient reserve.
-function neighbours(request: ScoreRequest, pool: ScorePolicy[], parents: number[], optimize: ReturnType<typeof optimizer>, second = false) {
+const adjustSeats = true
+const reduceAttempts = true
+type Allocation = { evidence:ParentEvidence, week:ReturnType<typeof weekPotential>, digest:string, anchorStart:number }
+function neighbours(request: ScoreRequest, pool: ScorePolicy[], parents: number[], optimize: ReturnType<typeof optimizer>, second = false, allocation?:Allocation) {
+  const high=request.options.precision==='high'
+  const budgets=allocation && reduceAttempts ? proposalBudget(parents,pool,allocation.evidence,high) : new Map<number,number>()
+  const seats:number[]=[]
   const box = new Map(request.box.map(p => [p.uid, p]))
   const seen = new Set(pool.map(p => actionKey(p,request)))
   const variants: ScorePolicy[] = []
@@ -207,7 +214,7 @@ function neighbours(request: ScoreRequest, pool: ScorePolicy[], parents: number[
     // fallbacks for restricted teams and pairs that cannot be split up.
     const donors = new Set([...prior.filter(uid => preferred.has(uid)), ...shortlist, ...prior])
     if (second) {
-      for (const variant of optimize(parent, id, !!request.allGoals && parents.indexOf(id)<2, starts)) {
+      for (const variant of optimize(parent, id, !!request.allGoals && parents.indexOf(id)<2, starts,budgets.get(id))) {
         add(variant)
         if (request.allGoals && variant.responsive && id===parents[0]) {
           const {start,end}=scoreBounds(request.options)
@@ -238,7 +245,12 @@ function neighbours(request: ScoreRequest, pool: ScorePolicy[], parents: number[
           team[i] = incoming[j]!
           if (teamRestrictionError(team.map(member => box.get(member)!))) continue
           if (add({ ...parent, day: [team, ...parent.day.slice(1)],
-            foodTeamByMeal: parent.foodTeamByMeal?.map(row => row === primary ? team : row) })) break pairs
+            foodTeamByMeal: parent.foodTeamByMeal?.map(row => row === primary ? team : row) })) {
+            if (allocation && !allocation.evidence.leaders.includes(id) && !parent.rotation && !parent.relief &&
+              !parent.lowSwitchVariant && parent.switchCap==null && !parent.weeklyRecipes &&
+              parents.some(other=>other!==id && pool[other]!.kind===parent.kind)) seats.push(variants.length-1)
+            break pairs
+          }
         }
       }
       continue
@@ -286,6 +298,20 @@ function neighbours(request: ScoreRequest, pool: ScorePolicy[], parents: number[
       }
       for (const menu of optimize.weeklyMenus(leaders)) add(menu)
     }
+  }
+  if (allocation) {
+    const decision=allocateWeek(allocation.week,request,pool,parents,allocation.evidence,variants,seats.reverse(),seen,p=>actionKey(p,request))
+    if (adjustSeats) for (const pick of decision.picks) variants[pick.seat]=pick.policy
+    // Use only slack in the existing second-round budget. Keep original
+    // proposal IDs and the allocator's protected seats intact.
+    const limit=sharedParents(request.options.precision)*(sharedVariants+(high?4:2))+
+      menuLimit(request.options.precision)+2*steadyLimit(request.options.precision)
+    allocation.anchorStart=pool.length+variants.length
+    for (const plan of optimize.consensus(rankedParents,pool[0]!.day[0]!)) {
+      if (variants.length>=limit) break
+      add(plan)
+    }
+    allocation.digest=sha256(utf8(JSON.stringify([parents,allocation.evidence,[...budgets],seats,variants])))
   }
   return variants
 }
@@ -608,12 +634,24 @@ function stopChallenger(totals:number[],swaps:number,refs:ScoreTrial[],needed:nu
   // With only two seeds remaining, finish the high-precision challenger.
   // Checkpoint validation uses this same stopping rule.
   if (high && n===10) return false
-  if (high && n<6) {
-    if (n!==4) return false
-    if (policies[id]?.rotation && !hasSampledRotation(refs,policies,id,n)) return false
-  }
+  if (high && n===3 && policies[id]?.rotation && !hasSampledRotation(refs,policies,id,n)) return false
   if (clearShortlistGap(totals,swaps,refs,count,policies,id,high)) return true
   return n>=6 && pairedBehind(totals,swaps,refs,needed)
+}
+
+// With only eight screening seeds, a new fixed team can win the easy
+// tie-break and evict both the old easy leader and a strong rotation.
+// Open the shared seats only if the new group improves the mean leader.
+export function rotationContenders(rows:ScoreTrial[],anchorStart:number) {
+  if (!Number.isFinite(anchorStart)) return rows
+  const original=rows.filter(t=>t.id<anchorStart)
+  let prior=-Infinity, challenger=-Infinity
+  for (const t of rows) {
+    if (t.stopped || !t.count) continue
+    if (t.id<anchorStart) prior=Math.max(prior,t.sum/t.count)
+    else challenger=Math.max(challenger,t.sum/t.count)
+  }
+  return challenger>prior || prior===-Infinity ? rows : original
 }
 
 function multiScreen(rows: ScoreTrial[], pool: ScorePolicy[], limit: number, quota: number, diversify = false, finalRegular = false) {
@@ -957,7 +995,25 @@ export function* scoreSearchSteps(request: ScoreRequest, measuredLookahead = def
   const firstCount = policies.length
   if (saved && (!Array.isArray(saved.secondParents) || saved.secondParents.length > parentLimit ||
     saved.secondParents.some(id => !Number.isInteger(id) || !policies[id]))) throw new Error('规划参数或规则已变化，请重新规划')
-  if (saved?.secondParents.length) policies.push(...neighbours(request, policies, saved.secondParents, optimize, true))
+  const adaptive=shared && request.box.length>5 && (request.options.fixed?.length??0)<5
+  let anchorStart=Infinity
+  function secondRound(ids:number[], evidence?:ParentEvidence) {
+    if (!adaptive) return { additions:neighbours(request,policies,ids,optimize,true) }
+    if (!evidence || !Array.isArray(evidence.leaders) || evidence.leaders.length!==3 ||
+      !Array.isArray(evidence.zero) || !Array.isArray(evidence.close) ||
+      [...evidence.leaders,...evidence.zero,...evidence.close].some(id=>!Number.isInteger(id)||!policies[id]))
+      throw new Error('规划参数或规则已变化，请重新规划')
+    const signals={leaders:evidence.leaders,zero:evidence.zero,close:evidence.close}
+    const allocation={week:weekPotential(request,profiles,optimize.expectedSlots,candidates),evidence:signals,digest:'',anchorStart:Infinity}
+    const additions=neighbours(request,policies,ids,optimize,true,allocation)
+    anchorStart=allocation.anchorStart
+    return {additions,record:{...signals,digest:allocation.digest}}
+  }
+  if (saved?.secondParents.length) {
+    const restored=secondRound(saved.secondParents,saved.allocation)
+    if (restored.record?.digest!==saved.allocation?.digest) throw new Error('规划参数或规则已变化，请重新规划')
+    policies.push(...restored.additions)
+  }
   const policyCount = policies.length
   const high = request.options.precision === 'high'
   const shortlist = Math.min(initialCount, shared ? (high ? 64 : 32) : high ? 48 : 24)
@@ -1110,7 +1166,22 @@ export function* scoreSearchSteps(request: ScoreRequest, measuredLookahead = def
       screen(state.trials,policies,parentLimit,false,seedGoal)).map(row => row.id)
     if (second) { state.secondParents = ids; run.clearPrefixes() }
     else state.parents = ids
-    const additions = neighbours(request, policies, ids, optimize, second)
+    let additions: ScorePolicy[]
+    if (second) {
+      const complete=state.trials.filter(t=>!t.stopped && t.count===counts.shortlist).sort((a,b)=>a.id-b.id)
+      const leaders=objectives.map(goal=>rankPlans(complete,goal,trialStats)[0]!.id)
+      const zero=complete.filter(t=>!t.swaps).map(t=>t.id)
+      const close=complete.filter(t=>leaders.includes(t.id) && complete.some(other=>{
+        const a=policies[t.id]!, b=policies[other.id]!
+        if ((a.collectMode??'all')===(b.collectMode??'all') ||
+          actionKey({...a,collectMode:'all'},request)!==actionKey({...b,collectMode:'all'},request)) return false
+        const diff=t.totals.map((v,i)=>v-other.totals[i]!)
+        return Math.abs((t.sum-other.sum)/t.count)<=Math.sqrt(scoreVariance(diff)/(t.count-1))
+      })).map(t=>t.id)
+      const result=secondRound(ids,{leaders,zero,close})
+      if (result.record) state.allocation=result.record
+      additions=result.additions
+    } else additions=neighbours(request,policies,ids,optimize)
     const rows = additions.map((_,i) => newTrial(policies.length + i))
     policies.push(...additions)
     if (shared) orderChallengers(rows,policies,profiles,request)
@@ -1231,7 +1302,8 @@ export function* scoreSearchSteps(request: ScoreRequest, measuredLookahead = def
             !t.swaps && t.count===counts.shortlist).sort((a,b)=>b.sum-a.sum || a.id-b.id)[0]
           if (menu) state.menuSource=menu.id
         }
-        const rotations = state.trials.filter(t => policies[t.id]!.rotation)
+        const schedules = state.trials.filter(t => policies[t.id]!.rotation)
+        const rotations = !high && next==='refine' ? rotationContenders(schedules,anchorStart) : schedules
         const limit = next === 'refine' ? baseRefine : baseFinalists
         const select = (rows: ScoreTrial[], n: number) => shared ? multiScreen(rows,policies,n,rows === rotations ? 1 : next === 'review' ? 5 : high ? 16 : 8, false, next === 'review' && rows === regular) :
           screen(rows,policies,n,false,request.options.goal)

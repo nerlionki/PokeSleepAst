@@ -6,7 +6,7 @@ const emit = defineEmits<{ focus: [] }>()
 <template>
   <Teleport to="body">
     <div v-if="open" v-back="requestCancel" class="overlay progress-dialog" role="dialog" aria-modal="true" :aria-label="label"
-      @keydown.esc.prevent="requestCancel" @keydown.tab.prevent="emit('focus')" @touchmove.self.prevent>
+      @keydown.esc.stop.prevent="requestCancel" @keydown.tab.stop.prevent="emit('focus')" @touchstart.stop @touchend.stop @touchcancel.stop @touchmove.self.prevent>
       <slot />
     </div>
   </Teleport>

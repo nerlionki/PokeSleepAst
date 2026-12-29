@@ -7,6 +7,39 @@ import { teamHelpingBonus } from './timeline'
 type Dish = { ingredients: readonly {id:number,count:number}[] }
 export interface RosterMove { team:string[], score:number, servings:number, gain:number }
 
+function lineupProduction(team:string[],members:Map<string,ScoreRequest['box'][number]>,
+  profiles:Map<string,FastProfile>,request:ScoreRequest) {
+  const helping=teamHelpingBonus(team.map(uid=>members.get(uid)!),request.settings.helpingBonus)
+  let score=0, berries=0
+  for(const uid of team) {
+    const profile=profiles.get(uid)!, subs=profile.subs??[]
+    const speed=(1-subskillSpeedCut(subs,0))/(1-subskillSpeedCut(subs,helping))
+    score+=profile.direct*speed
+    berries+=(profile.berryEnergy??0)*speed
+  }
+  return {score,berries}
+}
+
+// The shorter search lacks the all-day annealing lane. Test a single
+// legal Helping Bonus exchange around the unperturbed berry lineup.
+export function steadyExchange(request:ScoreRequest,profiles:Map<string,FastProfile>,baseline:string[]) {
+  const members=new Map(request.box.map(m=>[m.uid,m]))
+  const donors=[...profiles].filter(([uid,p])=>!baseline.includes(uid) && p.subs?.includes('helpingBonus'))
+  let leader=lineupProduction(baseline,members,profiles,request).score
+  let winner:string[]|undefined
+  for (const [slot,outgoing] of baseline.entries()) {
+    if (request.options.fixed?.includes(outgoing)) continue
+    for (const [uid] of donors) {
+      const team=baseline.slice()
+      team[slot]=uid
+      if (!team.some(id=>profiles.get(id)!.healer) || teamRestrictionError(team.map(id=>members.get(id)!))) continue
+      const {score}=lineupProduction(team,members,profiles,request)
+      if (score>leader) { leader=score; winner=team }
+    }
+  }
+  return winner
+}
+
 // A short, independent anneal for all-day lineups. Search across successful
 // parents rather than starting each chain from the same few leading rosters.
 export function steadyStarts(request:ScoreRequest, profiles:Map<string,FastProfile>, teams:string[][]) {
@@ -25,14 +58,7 @@ export function steadyStarts(request:ScoreRequest, profiles:Map<string,FastProfi
     const key=JSON.stringify([...team].sort())
     const prior=rows.get(key)
     if (prior) return prior.score
-    const helping=teamHelpingBonus(team.map(uid=>members.get(uid)!),request.settings.helpingBonus)
-    let score=0, berries=0
-    for(const uid of team) {
-      const profile=profiles.get(uid)!, subs=profile.subs??[]
-      const speed=(1-subskillSpeedCut(subs,0))/(1-subskillSpeedCut(subs,helping))
-      score+=profile.direct*speed
-      berries+=(profile.berryEnergy??0)*speed
-    }
+    const {score,berries}=lineupProduction(team,members,profiles,request)
     rows.set(key,{team,score,berries})
     return score
   }

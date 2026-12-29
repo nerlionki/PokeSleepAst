@@ -22,7 +22,7 @@ const scorePlan_scoreTime_runtimeParameters = runtimeParameters.modules.scorePla
 
 
 // A different eligible roster changes policy IDs and invalidates saved searches.
-export const SCORE_RULE_VERSION = 45
+export const SCORE_RULE_VERSION = 46
 export interface ScoreSleep {
   start: string
   end: string
@@ -261,6 +261,7 @@ export interface ScoreRequest { allGoals?: boolean, timezoneOffsetMinutes?: numb
 export interface ScoreResult { version: number, options: ScoreOptions, solutions: ScoreSolution[], baseline?: { name: string, solution: ScoreSolution }, excluded: ReturnType<typeof scoreCandidates>['excluded'], compared: number, simulations: number, elapsedMs: number, warnings: string[] }
 export interface ScoreTrial { reliefUsed?: boolean, changes?: [maximumDaily:number,total:number][], stopped?: boolean, swaps: number, id: number, sum: number, count: number, totals: number[] }
 export interface ScoreCheckpoint {
+  allocation?: { leaders:number[], zero:number[], close:number[], digest:string }
   screenReused?: number
   reliefRefined?: number
   menuSource?: number

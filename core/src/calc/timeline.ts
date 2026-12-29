@@ -1,5 +1,5 @@
 import { gameParameter } from '../resources/gameParameters'
-import { adjustedSkill, rewardModifiers, resetSkillModelState } from './skillModel'
+import { adjustedSkill, rewardModifiers, resetSkillModelState, grantExpectedActivation, takeExpectedActivation } from './skillModel'
 import { ownedSelectionSkill } from './skillModel'
 import runtimeParameters from '../data/runtime-parameters.resource'
 import ruleParameters from '../data/rule-parameters.resource'
@@ -102,6 +102,7 @@ interface Member {
   intervals: Map<number, number>
   modifiers: Map<string, ReturnType<typeof rewardModifiers>>
   disguiseReady?: number
+  expectedActivationBonus?: number
   stockpile?: number[]
   input: ProduceInput
   poke: NonNullable<ReturnType<typeof pokeById>>
@@ -312,6 +313,7 @@ export function simulateTeam(
           if (member.poke.berryType === '超能') member.unitBerry = baseBerryUnits[index]! * member.activity.berryEnergyMultiplier * (1 + berryZone)
         })
       },
+      grantCollectionActivation: (target, probability) => grantExpectedActivation(target as Member, probability),
       skillOnly: (target, helps, probability) => {
         // n 次仅技能帮忙至少触发一次的概率；不产生食材/树果。
         const chance = 1 - (1 - Math.min(1, target.skillRate)) ** helps
@@ -370,7 +372,10 @@ export function simulateTeam(
     }
     m.held = 0
     if (m.input.carryMode !== 'full') m.fullSkillHelps = 0
+    const pending = m.expectedActivationBonus ?? 0
     while (m.stock > 0) triggerSkill(m, minute)
+    const bonus = takeExpectedActivation(m, pending)
+    if (bonus > 0) dispatchSkill(m, minute, bonus)
   }
 
   function applyExpectedNaturalHelp(m: Member, minute: number, helps: number, fromSupport = false) {
@@ -580,7 +585,8 @@ export function simulateTeam(
       resetSkillModelState(m, 'sleepStart')
       collect(m, endMin)
     }
-    if (m.stock > 0 && !asleepAt(endMin - 1)) triggerSkill(m, endMin - 1)
+    // A pending grant alone does not create a new collection at the horizon.
+    if (m.stock > 0 && !asleepAt(endMin - 1)) collect(m, endMin - 1)
   }
   for (const q of extraQueue) {
     const target = members[q.index]

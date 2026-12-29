@@ -1889,12 +1889,12 @@ textarea {
 .app-shell > .page,
 .appearance-root > .page {
   width: 100%;
-  max-width: 1120px;
+  max-width: var(--layout-page-max-width, 1120px);
   min-width: 0;
   margin-left: auto;
   margin-right: auto;
-  padding-left: calc(16px + var(--safe-left, 0px));
-  padding-right: calc(16px + var(--safe-right, 0px));
+  padding-left: calc(var(--layout-page-gutter, 16px) + var(--safe-left, 0px));
+  padding-right: calc(var(--layout-page-gutter, 16px) + var(--safe-right, 0px));
 }
 .stack,
 .card,
@@ -1989,8 +1989,8 @@ textarea {
 @media (max-width: 359px) {
   .app-shell > .page,
   .appearance-root > .page {
-    padding-left: calc(12px + var(--safe-left, 0px));
-    padding-right: calc(12px + var(--safe-right, 0px));
+    padding-left: calc(var(--layout-page-gutter, 12px) + var(--safe-left, 0px));
+    padding-right: calc(var(--layout-page-gutter, 12px) + var(--safe-right, 0px));
   }
   .seg-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .row > .field { flex-basis: 100%; }
@@ -2005,4 +2005,66 @@ textarea {
   .picker-sheet { padding-top: 8px; padding-bottom: 8px; gap: 6px; }
   .drawer-overlay,
   .picker-overlay { padding-top: 0; padding-bottom: 0; }
+}
+
+/* V6 opt-in layouts. Flex wrapping uses the actual containing width on App
+ * and native WeChat, including narrow split windows and nested panes.
+ * No container query, grid auto-fit or viewport media breakpoint is required. */
+.v6-layout-wide,
+.form-pane.v6-layout-wide {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+.v6-section-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--v6-layout-gap, 14px);
+  min-width: 0;
+}
+.v6-section-stack > * {
+  min-width: 0;
+  max-width: 100%;
+}
+.v6-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.v6-toolbar > * {
+  min-width: 0;
+  max-width: 100%;
+}
+.v6-responsive-split,
+.v6-card-grid {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--v6-layout-gap, 14px);
+  width: 100%;
+  min-width: 0;
+}
+.v6-card-grid {
+  gap: var(--v6-card-gap, var(--v6-layout-gap, 14px));
+}
+.v6-responsive-split > .v6-pane-main,
+.v6-responsive-split > .v6-pane-detail,
+.v6-card-grid > * {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+}
+.v6-responsive-split > .v6-pane-main {
+  flex: 3 1 var(--v6-main-min-width, 340px);
+}
+.v6-responsive-split > .v6-pane-detail {
+  flex: 2 1 var(--v6-detail-min-width, 260px);
+}
+.v6-card-grid > * {
+  flex-grow: var(--v6-card-grow, 1);
+  flex-shrink: 1;
+  flex-basis: var(--v6-card-basis, var(--v6-card-min-width, 340px));
 }

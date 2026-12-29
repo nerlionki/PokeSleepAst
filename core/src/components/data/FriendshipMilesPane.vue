@@ -117,7 +117,7 @@ const visibleSections = computed(() => {
 </script>
 
 <template>
-  <div class="stack">
+  <div class="v6-section-stack mileage-pane">
     <p v-if="!catalog" class="muted">{{ t('当前资料版本暂无友好哩程资料。') }}</p>
     <p v-else-if="!visibleSections.length" class="muted">{{ t('没有匹配的友好哩程资料。') }}</p>
     <section v-for="section in visibleSections" :key="section.id" class="card stack mileage-section">
@@ -168,8 +168,10 @@ const visibleSections = computed(() => {
               </FallbackImage>
               <strong>+{{ exampleBiscuitPoints }}</strong>
             </div>
-            <span class="mileage-example-arrow"></span>
-            <strong class="mileage-example-result">{{ t('+{miles} 哩程', { miles: rule.example.miles }) }}</strong>
+            <div class="mileage-example-outcome">
+              <span class="mileage-example-arrow"></span>
+              <strong class="mileage-example-result">{{ t('+{miles} 哩程', { miles: rule.example.miles }) }}</strong>
+            </div>
           </div>
         </div>
       </div>
@@ -179,6 +181,7 @@ const visibleSections = computed(() => {
 </template>
 
 <style scoped>
+.mileage-pane, .mileage-section, .mileage-list { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
 .mileage-section h3,
 .mileage-section p {
   margin: 0;
@@ -190,7 +193,8 @@ const visibleSections = computed(() => {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
   align-items: center;
-  gap: 12px;
+  gap: 8px 12px;
+  min-width: 0;
   padding: 8px 0;
   min-height: 38px;
   font-variant-numeric: tabular-nums;
@@ -202,8 +206,10 @@ const visibleSections = computed(() => {
   display: flex;
   align-items: center;
   gap: 8px;
+  min-width: 0;
   overflow-wrap: anywhere;
 }
+.mileage-item strong { min-width: 0; overflow-wrap: anywhere; }
 .mileage-icon {
   flex: 0 0 26px;
   width: 26px;
@@ -211,12 +217,15 @@ const visibleSections = computed(() => {
   object-fit: contain;
 }
 .mileage-biscuits {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-start;
   gap: 8px;
 }
 .mileage-biscuit {
   display: flex;
+  flex: 1 1 132px;
+  min-width: 0;
   align-items: center;
   justify-content: center;
   gap: 6px;
@@ -244,6 +253,8 @@ const visibleSections = computed(() => {
 }
 .mileage-rule-detail {
   flex: 1 1 8rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
   line-height: 1.4;
 }
 .mileage-rule-title {
@@ -305,8 +316,8 @@ const visibleSections = computed(() => {
   border-bottom: 1px solid var(--line);
 }
 .mileage-example {
-  display: grid;
-  grid-template-columns: minmax(18px, 1fr) auto auto 16px auto;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   width: 100%;
@@ -320,6 +331,8 @@ const visibleSections = computed(() => {
 }
 .mileage-example-friendship {
   display: grid;
+  flex: 1 1 64px;
+  min-width: 28px;
   gap: 4px;
 }
 .mileage-example-ratio {
@@ -364,8 +377,11 @@ const visibleSections = computed(() => {
   overflow-wrap: anywhere;
   line-height: 1.2;
 }
+.mileage-example-outcome { display: flex; flex: 0 1 auto; min-width: 0; align-items: center; gap: 6px; }
 .mileage-example-arrow {
   position: relative;
+  width: 16px;
+  flex: none;
   border-top: 2px solid currentColor;
 }
 .mileage-example-arrow::after {
@@ -381,6 +397,7 @@ const visibleSections = computed(() => {
 }
 .mileage-example-result {
   color: var(--rose);
-  white-space: nowrap;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 </style>

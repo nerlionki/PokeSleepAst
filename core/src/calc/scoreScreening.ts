@@ -129,9 +129,9 @@ export function clearShortlistGap(totals:number[], swaps:number, refs:ScoreTrial
   const candidate=policies[id]
   const n=totals.length
   if (!candidate || candidate.relief || n<3 || n>=count) return false
-  // At four seeds an ordinary challenger may still win on stability or
+  // Through four seeds an ordinary challenger may still win on stability or
   // fewer switches. Require three ordinary witnesses that beat both tests.
-  const earlyRegular=highPrecision && n===4 && !candidate.rotation
+  const earlyRegular=highPrecision && n<=4 && !candidate.rotation
   const witnesses=new Set<string>()
   // Let the rotation bracket fill before comparing it to ordinary plans.
   let rotationsNeeded=candidate.rotation ? rotationSeats : 0

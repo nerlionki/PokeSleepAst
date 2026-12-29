@@ -2,6 +2,7 @@ let locks = 0
 let restore: (() => void) | undefined
 
 export function lockPageScroll() {
+  if (typeof document === 'undefined') return () => {}
   if (locks++ === 0) {
     const style = document.body.style
     const { overflow, position, top, left, right } = style
@@ -12,7 +13,10 @@ export function lockPageScroll() {
       if (typeof window !== 'undefined') window.scrollTo(0, y)
     }
   }
+  let released = false
   return () => {
+    if (released) return
+    released = true
     if (--locks === 0) {
       restore?.()
       restore = undefined

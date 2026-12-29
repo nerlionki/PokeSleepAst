@@ -16,6 +16,10 @@ import IngredientIcon from '../shared/IngredientIcon.vue'
 import RecipeCard from './RecipeCard.vue'
 import RecipeCategoryTabs from './RecipeCategoryTabs.vue'
 import RecipeSheet from './RecipeSheet.vue'
+import RecipeDetails from './RecipeDetails.vue'
+import RecipeRow from './RecipeRow.vue'
+import { useDataPaneLayout } from '../../composables/useDataPaneLayout'
+const { containerId, wide, layoutStyle } = useDataPaneLayout()
 const components_data_RecipePane_config_clientDefaults = clientDefaults.modules.components_data_RecipePane
 
 
@@ -54,7 +58,8 @@ const list = computed(() => {
   })
 })
 watch(list, () => { visibleCount.value = pageSize })
-const shown = computed(() => props.selectable ? list.value.slice(0, visibleCount.value) : list.value)
+const shown = computed(() => list.value.slice(0, visibleCount.value))
+const preview = computed(() => shown.value.find(row => row === opened.value) ?? shown.value[0])
 function resetFilters() { ingredients.value = [] }
 function open(recipe: RecipeDisplayRow) {
   if (props.selectable) {
@@ -69,7 +74,8 @@ function levelOf(recipe: RecipeDisplayRow) {
 </script>
 
 <template>
-  <div class="stack">
+  <div :id="containerId" :style="layoutStyle" :class="selectable ? 'stack' : 'v6-responsive-split'">
+    <div class="stack" :class="{ 'v6-pane-main': !selectable }">
     <input v-if="selectable" v-model="query" class="picker-search" :aria-label="translateUi('搜索食谱或食材')" :placeholder="translateUi('搜索食谱或食材')">
     <RecipeCategoryTabs v-model="category" />
     <div class="picker-filters">
@@ -83,7 +89,8 @@ function levelOf(recipe: RecipeDisplayRow) {
         <button v-for="ingredient in ingredientOptions" :key="ingredient.key" type="button" :class="{ on: ingredients.includes(ingredient.key) }" :aria-pressed="ingredients.includes(ingredient.key)" @click="toggleChoice(ingredients, ingredient.key, ingredientOptions.map(item => item.key))"><IngredientIcon :id="ingredient.imageId" :name="ingredient.name" small />{{ gameText(ingredient.name) }}</button>
       </div>
     </section>
-    <div class="recipe-tools">
+    <div class="recipe-tools v6-toolbar">
+      <span v-if="!selectable" class="muted recipe-count">{{ list.length }} {{ translateUi("道") }}</span>
       <label>
         {{ translateUi("排序") }}
         <select v-model="sort">
@@ -99,9 +106,9 @@ function levelOf(recipe: RecipeDisplayRow) {
         </select>
       </label>
     </div>
-    <p class="muted">{{ list.length }} {{ translateUi("道") }}</p>
+    <p v-if="selectable" class="muted">{{ list.length }} {{ translateUi("道") }}</p>
     <p v-if="!list.length" class="muted">{{ translateUi("暂无符合条件的食谱，可调整食材筛选。") }}</p>
-    <div class="meal-grid">
+    <div v-if="selectable" class="meal-grid">
       <RecipeCard
         v-for="r in shown"
         :key="r.id > 0 ? r.id : r.announcementKey"
@@ -112,9 +119,20 @@ function levelOf(recipe: RecipeDisplayRow) {
         @open="open(r)"
       />
     </div>
-    <button v-if="selectable && visibleCount < list.length" type="button" class="btn ghost" @click="visibleCount += pageSize">
+    <div v-else>
+      <RecipeRow v-for="r in shown" :key="r.id > 0 ? r.id : r.announcementKey" :recipe="r" :level="levelOf(r)" :selected="wide && preview === r" @open="open(r)" />
+    </div>
+    <button v-if="visibleCount < list.length" type="button" class="btn ghost" @click="visibleCount += pageSize">
       {{ translateUi('加载更多食谱') }}
     </button>
-    <RecipeSheet v-if="opened" :recipe="opened" :level="levelOf(opened)" @close="opened = null" />
+    </div>
+    <div v-if="!selectable && wide && preview" class="v6-pane-detail card">
+      <RecipeDetails :recipe="preview" :level="levelOf(preview)" show-title />
+    </div>
+    <RecipeSheet v-if="!selectable && !wide && opened" :recipe="opened" :level="levelOf(opened)" @close="opened = null" />
   </div>
 </template>
+
+<style scoped>
+.recipe-count { flex: none; align-self: center; }
+</style>

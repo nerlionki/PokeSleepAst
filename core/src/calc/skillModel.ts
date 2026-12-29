@@ -25,6 +25,8 @@ export interface SkillModelState {
   disguiseReady?: number
   disguise?: boolean
   activationBonus?: SkillBonusTrigger
+  /** Marginal probability of a pending nonstacking collection activation. */
+  expectedActivationBonus?: number
 }
 export const lifecycleEvents = {
   sleepStart: 1, sleepEnd: 2, sleepResearch: 3, gameDay: 4, week: 5,
@@ -36,13 +38,29 @@ type LifecycleEvent = keyof typeof lifecycleEvents
 export function resetSkillModelState(actor: SkillModelState, event: LifecycleEvent) {
   const reset = SKILL_EXECUTION.stateResets.onceBonus
   if (reset.event === event) { actor.disguiseReady = reset.expected; actor.disguise = reset.sampled }
-  if (event === 'sleepResearch' || event === 'campChange') actor.activationBonus = undefined
+  if (event === 'sleepResearch' || event === 'campChange') {
+    actor.activationBonus = undefined
+    actor.expectedActivationBonus = undefined
+  }
 }
 
 export function grantActivation(actor: SkillModelState, trigger: SkillBonusTrigger) {
   if (actor.activationBonus) return false
   actor.activationBonus = trigger
   return true
+}
+
+/** Expected-state approximation: only the previously empty probability mass can acquire a bonus. */
+export function grantExpectedActivation(actor: SkillModelState, probability: number) {
+  const ready = actor.expectedActivationBonus ?? 0
+  actor.expectedActivationBonus = ready + (1 - ready) * Math.min(1, Math.max(0, probability))
+}
+
+/** Consume only the mass present at the start of collection; retain new grants from regular skills. */
+export function takeExpectedActivation(actor: SkillModelState, beforeCollection: number): number {
+  const amount = Math.min(actor.expectedActivationBonus ?? 0, Math.max(0, beforeCollection))
+  actor.expectedActivationBonus = (actor.expectedActivationBonus ?? 0) - amount
+  return amount
 }
 
 export function consumeOnce(actor: SkillModelState, chance: number, attempts: number, sample?: () => number) {

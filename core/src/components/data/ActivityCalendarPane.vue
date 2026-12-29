@@ -102,7 +102,7 @@ function eventTone(event: Activity) {
 </script>
 
 <template>
-  <section class="stack calendar-pane">
+  <section class="v6-section-stack calendar-pane">
     <h3>{{ t('活动日历') }}</h3>
     <section v-if="query" class="card stack calendar-summary">
       <button v-for="event in matchingEvents" :key="event.id" class="btn ghost calendar-search-result" type="button" @click="openEvent(event)">
@@ -164,17 +164,17 @@ function eventTone(event: Activity) {
 </template>
 
 <style scoped>
-.calendar-pane, .calendar-summary { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.calendar-pane, .calendar-summary { min-width: 0; max-width: 100%; grid-template-columns: minmax(0, 1fr); }
 .calendar-search-result { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; text-align: left; white-space: normal; overflow-wrap: anywhere; }
 .calendar-strip, .calendar-panel { min-width: 0; max-width: 100%; }
 .calendar-highlights { display: flex; width: max-content; gap: 8px; }
 .calendar-highlight {
-  display: grid; gap: 4px; width: 188px; padding: 10px 12px; text-align: left;
+  display: grid; gap: 4px; width: 188px; max-width: 70vw; min-height: 44px; padding: 10px 12px; text-align: left;
   background: var(--card); color: var(--text); border: 1px solid var(--event-color);
   border-radius: 10px; white-space: normal;
 }
 .calendar-highlight strong { line-height: 1.35; overflow-wrap: anywhere; }
-.calendar-highlight span { font-size: 12px; }
+.calendar-highlight span { font-size: var(--font-12); overflow-wrap: anywhere; }
 .highlight-status { color: var(--event-color); font-weight: 700; }
 .calendar-event { --event-color: var(--sage); }
 .full-moon { --event-color: var(--amber); }
@@ -182,30 +182,30 @@ function eventTone(event: Activity) {
 .calendar-panel { padding: 10px; }
 .calendar-heading { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; }
 .calendar-heading h3 { min-width: 0; margin: 0; text-align: center; overflow-wrap: anywhere; }
-.calendar-heading .btn { min-width: 38px; min-height: 36px; padding: 2px 10px; font-size: 21px; }
+.calendar-heading .btn { flex: none; min-width: 44px; min-height: 44px; padding: 2px 8px; font-size: var(--font-22); }
 .calendar-grid { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
 .calendar-weekdays, .calendar-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
-.calendar-weekdays { color: var(--muted); text-align: center; padding: 6px 0; font-size: 12px; }
+.calendar-weekdays { color: var(--muted); text-align: center; padding: 6px 0; font-size: var(--font-12); }
 .calendar-week {
   grid-auto-rows: min-content; row-gap: 3px; padding-bottom: 4px; min-height: 60px;
   border-top: 1px solid var(--line);
 }
 .calendar-day {
-  grid-row: 1; min-width: 0; min-height: 28px; padding: 3px 1px; margin: 0;
+  grid-row: 1; min-width: 0; min-height: 32px; padding: 3px 1px; margin: 0;
   background: transparent; border: 0; border-radius: 0; border-right: 1px solid var(--line);
-  color: var(--text); font-size: 12px; font-weight: 600;
+  color: var(--text); font-size: var(--font-12); font-weight: 600;
 }
 .calendar-day:nth-child(7) { border-right: 0; }
 .calendar-day:disabled { opacity: 1; }
 .calendar-day.outside { color: var(--muted); }
-.calendar-day span { display: inline-block; min-width: 21px; border-radius: 5px; line-height: 20px; }
+.calendar-day span { display: inline-block; min-width: 21px; border-radius: 5px; line-height: 1.45; }
 .calendar-day.today span { background: var(--amber); color: var(--on-accent); }
 .calendar-bar {
-  min-width: 0; margin: 0 2px; padding: 2px 4px; font-size: 11px; line-height: 17px;
+  min-width: 0; margin: 0 2px; padding: 2px 4px; font-size: var(--font-11); line-height: 1.5;
   border: 1px solid var(--event-color); border-radius: 6px; color: var(--text);
   background: var(--ink-2);
   background: color-mix(in srgb, var(--event-color) 12%, var(--card));
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.calendar-footnote { margin-top: 8px; font-size: 12px; }
+.calendar-footnote { margin-top: 8px; font-size: var(--font-12); overflow-wrap: anywhere; }
 </style>

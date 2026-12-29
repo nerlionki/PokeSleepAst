@@ -1,23 +1,14 @@
 <script setup lang="ts">
-  import RangeSlider from '#platform/RangeSlider.vue';
   import { gameText, t as translateUi } from '../../ui/i18n';
 
-  import { INPUT_RANGES } from '../../calc/inputRanges';
-  const INPUT_LIMITS = INPUT_RANGES.IslandPane;
-
-  import { AREA_BONUS_MAX, AREA_BONUS_MAX_PERCENT } from '../../calc/areaBonus';
   import clientDefaults from '../../data/client-defaults.resource';
   import { cloneData } from '../../calc/dataClone';
 
   import { computed, ref, shallowRef } from 'vue';
   import { ISLANDS, type PokeRow } from '../../calc/data';
   import {
-    formatDp,
-    islandBands,
     islandPokemon,
     islandUnlock,
-    islandBerrySelection,
-    RANDOM_BERRY_DESCRIPTION,
     RANDOM_BERRY_COUNT
   } from '../../calc/islandMeta';
   import { useSettingsStore } from '../../stores/settings';
@@ -26,7 +17,9 @@
   import type { IslandId } from '../../types';
   import BerryIcon from '../shared/BerryIcon.vue';
   import DataRow from '../shared/DataRow.vue';
-  import PokeSprite from '../shared/PokeSprite.vue';
+  import IslandDetails from './IslandDetails.vue';
+  import { useDataPaneLayout } from '../../composables/useDataPaneLayout';
+  const { containerId, wide, layoutStyle } = useDataPaneLayout();
   const components_data_IslandPane_config_clientDefaults =
     clientDefaults.modules.components_data_IslandPane;
 
@@ -65,6 +58,12 @@
       )
     )
   );
+  const preview = computed(() =>
+    islands.value.find(island => island.id === openId.value) ?? islands.value[0]
+  );
+  function chooseIsland(id: IslandId) {
+    openId.value = !wide.value && openId.value === id ? '' : id;
+  }
   const pokemonOf = computed(
     () =>
       new Map(
@@ -91,7 +90,8 @@
 </script>
 
 <template>
-  <div>
+  <div :id="containerId" :style="layoutStyle" class="v6-responsive-split">
+    <div class="v6-pane-main">
     <article v-for="i in islands" :key="i.id" class="acc">
       <DataRow
         :title="i.name"
@@ -101,7 +101,9 @@
             arg2: String(pokemonOf.get(i.id)?.length ?? 0)
           })
         "
-        @click="openId = openId === i.id ? '' : (i.id as IslandId)"
+        :aria-pressed="wide ? preview?.id === i.id : openId === i.id"
+        :class="{ 'data-pane-selected': wide && preview?.id === i.id }"
+        @click="chooseIsland(i.id as IslandId)"
       >
         <template #lead>
           <span class="row" style="gap: 2px">
@@ -116,117 +118,28 @@
           </span>
         </template>
         <template #trail>
-          <span class="data-row-chev">{{ openId === i.id ? '⌃' : '›' }}</span>
+          <span class="data-row-chev">{{ !wide && openId === i.id ? '⌃' : '›' }}</span>
         </template>
       </DataRow>
-      <div v-if="openId === i.id" class="acc-body plain">
-        <label
-          class="field"
-          data-swipe-ignore
-          @touchstart.stop
-          @touchend.stop
-          @touchcancel.stop
-        >
-          <span
-            >{{ translateUi('营地加成') }}
-            {{ Math.round(store.islandBonus(i.id as IslandId) * 100)
-            }}{{ translateUi('%（上限') }} {{ AREA_BONUS_MAX_PERCENT }}%）{{
-              store.settings.island === i.id
-                ? ' ' + translateUi('· 当前营地')
-                : ''
-            }}</span
-          >
-          <RangeSlider
-            :min="INPUT_LIMITS.store_islandBonus_i_id_as_IslandId.min"
-            :max="AREA_BONUS_MAX"
-            :step="INPUT_LIMITS.store_islandBonus_i_id_as_IslandId.step"
-            :model-value="store.islandBonus(i.id as IslandId)"
-            @change="
-              store.setIslandBonus(
-                i.id as IslandId,
-                $event
-              )
-            "
-          />
-        </label>
-        <p class="muted berry-inline">
-          {{ translateUi(islandUnlock(i.id as IslandId)) }} ·
-          {{ translateUi(islandBerrySelection(i.id)?.label ?? '喜好') }}
-          <template v-if="i.berries.length">
-            <span v-for="b in i.berries" :key="b" class="berry-name"
-              ><BerryIcon :name="b" small />{{ gameText(b) }}</span
-            >
-          </template>
-          <template v-else
-            ><BerryIcon
-              v-for="n in RANDOM_BERRY_COUNT"
-              :key="`random-${n}`"
-              name="随机喜好树果"
-              random
-              small
-            />{{ translateUi(RANDOM_BERRY_DESCRIPTION) }}</template
-          >
-        </p>
-        <p v-if="islandBerrySelection(i.id)?.detail" class="muted">
-          {{ translateUi(islandBerrySelection(i.id)?.detail) }}
-        </p>
-        <div class="seg">
-          <button
-            type="button"
-            :class="{ on: view === 'band' }"
-            @click="view = 'band'"
-          >
-            {{ translateUi('只数') }}
-          </button>
-          <button
-            type="button"
-            :class="{ on: view === 'spread' }"
-            @click="view = 'spread'"
-          >
-            {{ translateUi('分布') }}
-          </button>
-        </div>
-        <div>
-          <template v-if="view === 'band'">
-            <p v-for="b in islandBands(i.id as IslandId)" :key="b.count">
-              {{ b.count }} {{ translateUi('只 · 卡比兽能量') }}
-              {{ formatDp(b.min)
-              }}{{
-                b.max == null
-                  ? ' ' + translateUi('及以上')
-                  : ` – ${formatDp(b.max)}`
-              }}
-            </p>
-          </template>
-          <template v-else>
-            <section
-              v-for="[sleep, list] in groups(i.id)"
-              :key="sleep"
-              class="sleep-group"
-            >
-              <h3>
-                <button
-                  type="button"
-                  class="sleep-group-head"
-                  :aria-expanded="!folded.has(sleep)"
-                  @click="toggleSleep(sleep)"
-                >
-                  <span>{{ gameText(sleep) }} · {{ list.length }}</span>
-                  <span class="data-row-chev">{{
-                    folded.has(sleep) ? '›' : '⌃'
-                  }}</span>
-                </button>
-              </h3>
-              <div v-if="!folded.has(sleep)" class="poke-wall poke-wall-auto">
-                <div v-for="p in list" :key="p.id" class="poke-wall-cell">
-                  <PokeSprite :id="p.id" :name="p.name" />
-                  <span>{{ gameText(p.name) }}</span>
-                </div>
-              </div>
-            </section>
-          </template>
-        </div>
-      </div>
+      <IslandDetails
+        v-if="!wide && openId === i.id"
+        class="acc-body plain"
+        :i="i"
+        :view="view"
+        :groups="groups(i.id)"
+        :folded="folded"
+        @update:view="view = $event"
+        @toggle-sleep="toggleSleep"
+      />
     </article>
+    </div>
+    <div v-if="wide && preview" class="v6-pane-detail card">
+      <IslandDetails :i="preview" show-title :view="view" :groups="groups(preview.id)" :folded="folded"
+        @update:view="view = $event" @toggle-sleep="toggleSleep" />
+    </div>
   </div>
 </template>
+
+<style scoped>
+.data-pane-selected { color: var(--amber); background: rgba(var(--amber-rgb), .08); }
+</style>

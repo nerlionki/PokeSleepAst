@@ -2,7 +2,7 @@
   import { t as translateUi, gameText } from '../../ui/i18n';
   import clientDefaults from '../../data/client-defaults.resource';
 
-  import { computed, shallowRef } from 'vue';
+  import { computed, ref, shallowRef } from 'vue';
   import { useRoute, useRouter } from 'vue-router';
   import { POKEDEX_CATALOG, SUBSKILLS } from '../../calc/data';
   import {
@@ -21,6 +21,10 @@
   import SubskillIcon from '../shared/SubskillIcon.vue';
   import SkillLevels from './SkillLevels.vue';
   import MewSkillRates from './MewSkillRates.vue';
+  import SkillSummary from './SkillSummary.vue';
+  import { useDataPaneLayout } from '../../composables/useDataPaneLayout';
+  import { orderedPaneColumns } from '../../ui/dataPaneLayout';
+  const { containerId, wide, layoutStyle } = useDataPaneLayout();
   const components_data_SkillPane_config_clientDefaults =
     clientDefaults.modules.components_data_SkillPane;
 
@@ -76,7 +80,7 @@
   );
   const subs = computed(() =>
     SUBSKILLS.filter(item =>
-      textHit(`${item.name} ${SUBSKILL_NOTES[item.id] ?? ''}`, props.q)
+      textHit(`${item.name} ${gameText(item.name)} ${SUBSKILL_NOTES[item.id] ?? ''} ${gameText(SUBSKILL_NOTES[item.id] ?? '')}`, props.q)
     )
   );
   const detail = computed(
@@ -87,13 +91,23 @@
     return POKEDEX_CATALOG.filter(poke => catalogSkillForPokemon(poke)?.id === detail.value?.id);
   });
 
+  const preview = computed(() => {
+    const skills = groups.value.flatMap(group => group.skills)
+    return skills.find(skill => skill.id === open.value) ?? skills[0]
+  });
+  const openSubs = ref(new Set<string>());
+  const subColumns = computed(() => orderedPaneColumns(subs.value, wide.value));
+  function toggleSub(id: string) {
+    if (openSubs.value.has(id)) openSubs.value.delete(id);
+    else openSubs.value.add(id);
+  }
   function toggle(id: number) {
-    open.value = open.value === id ? 0 : id;
+    open.value = !wide.value && open.value === id ? 0 : id;
   }
 </script>
 
 <template>
-  <div class="stack">
+  <div :id="containerId" :style="layoutStyle" class="stack">
     <div class="seg">
       <button
         type="button"
@@ -111,7 +125,8 @@
       </button>
     </div>
 
-    <template v-if="part === 'main'">
+    <div v-if="part === 'main'" class="v6-responsive-split">
+      <div class="v6-pane-main stack">
       <p class="muted">{{ shown }} {{ translateUi('个主技能') }}</p>
       <section v-for="group in groups" :key="group.name" class="stack">
         <h3 class="skill-group">{{ translateUi(group.name) }}</h3>
@@ -121,6 +136,8 @@
             :subtitle="
               skill.maxLevel == null ? '' : translateUi('最高 Lv.{arg1}', { arg1: String(skill.maxLevel) })
             "
+            :aria-pressed="wide ? preview?.id === skill.id : open === skill.id"
+            :class="{ 'data-pane-selected': wide && preview?.id === skill.id }"
             @click="toggle(skill.id)"
           >
             <template #lead>
@@ -128,49 +145,33 @@
             </template>
             <template #trail>
               <span class="data-row-chev">{{
-                open === skill.id ? '⌃' : '›'
+                !wide && open === skill.id ? '⌃' : '›'
               }}</span>
             </template>
           </DataRow>
-          <div v-if="open === skill.id" class="acc-body plain">
-            <p>{{ gameText(skill.summary) }}</p>
-            <SkillLevels
-              v-if="skill.levels.length"
-              :columns="skill.columns"
-              :levels="skill.levels"
-            />
-            <p v-else class="muted">
-              {{ translateUi('这个技能没有逐级数值。') }}
-            </p>
-            <button
-              class="btn ghost"
-              type="button"
-              @click="detailId = skill.id"
-            >
-              {{ translateUi('查看说明') }}
-            </button>
-          </div>
+          <SkillSummary v-if="!wide && open === skill.id" class="acc-body plain" :skill="skill" @detail="detailId = $event" />
         </article>
       </section>
-    </template>
+      </div>
+      <div v-if="wide && preview" class="v6-pane-detail card">
+        <SkillSummary :skill="preview" show-title @detail="detailId = $event" />
+      </div>
+    </div>
 
-    <div v-else class="sub-list">
-      <article v-for="item in subs" :key="item.id" class="sub-line">
-        <header>
-          <div class="sub-name">
-            <SubskillIcon :id="item.id" decorative /><strong>{{
-              gameText(item.name)
-            }}</strong>
-          </div>
-          <span class="chip" :class="`rarity-${item.rarity}`">{{
-            translateUi(RARITY_LABEL[item.rarity as keyof typeof RARITY_LABEL])
-          }}</span>
-        </header>
-        <p>{{ gameText(SUBSKILL_NOTES[item.id] ?? '') }}</p>
-      </article>
-      <p v-if="!subs.length" class="muted">
-        {{ translateUi('没有匹配的副技能。') }}
-      </p>
+    <div v-else class="sub-list v6-sub-columns">
+      <div v-for="(column, index) in subColumns" :key="index" class="v6-sub-column">
+        <article v-for="item in column" :key="item.id" class="sub-line">
+          <button type="button" class="v6-sub-toggle" :aria-expanded="openSubs.has(item.id)" @click="toggleSub(item.id)">
+            <span class="sub-name">
+              <SubskillIcon :id="item.id" decorative /><strong>{{ gameText(item.name) }}</strong>
+            </span>
+            <span class="chip" :class="`rarity-${item.rarity}`">{{ translateUi(RARITY_LABEL[item.rarity as keyof typeof RARITY_LABEL]) }}</span>
+            <span class="data-row-chev">{{ openSubs.has(item.id) ? '⌃' : '›' }}</span>
+          </button>
+          <p v-if="openSubs.has(item.id)">{{ gameText(SUBSKILL_NOTES[item.id] ?? '') }}</p>
+        </article>
+      </div>
+      <p v-if="!subs.length" class="muted">{{ translateUi('没有匹配的副技能。') }}</p>
     </div>
 
     <DrawerSheet
@@ -202,3 +203,13 @@
     </DrawerSheet>
   </div>
 </template>
+
+<style scoped>
+.data-pane-selected { color: var(--amber); background: rgba(var(--amber-rgb), .08); }
+.v6-sub-columns { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-start; }
+.v6-sub-column { flex: 1 1 260px; min-width: 0; max-width: 100%; }
+.v6-sub-toggle { display: flex; align-items: center; gap: 6px; width: 100%; min-width: 0; min-height: 44px; background: transparent; color: var(--text); text-align: left; border: 0; padding: 0; }
+.v6-sub-toggle .sub-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.v6-sub-toggle .data-row-chev { flex: none; }
+.v6-sub-toggle .chip { max-width: 30%; overflow-wrap: anywhere; }
+</style>

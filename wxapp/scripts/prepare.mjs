@@ -15,6 +15,10 @@ const sharedControlStyles = new Map([
   ['components/data/RecipeCategoryTabs.vue', ''],
   ['components/shared/PokeSprite.vue', ''],
   ['components/shared/UiIconButton.vue', ''],
+  ['components/shared/FormField.vue', ''],
+  ['components/shared/LevelSelector.vue', ''],
+  ['components/shared/ToggleField.vue', ''],
+  ['components/shared/SegmentedControl.vue', ''],
   ['components/shared/GuideEntry.vue', ''],
   ['components/team/MemberEditor.vue', '']
 ]);

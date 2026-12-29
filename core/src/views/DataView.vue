@@ -54,18 +54,20 @@
     @touchcancel.stop="swipe.touchCancel"
     class="stack fixed-tab-view"
   >
+    <div class="v6-data-heading"><h2>{{ translateUi('资料') }}</h2></div>
     <GuideEntry page="data" :show-trigger="false" />
-    <input
-      v-model="q"
-      class="picker-search"
-      :placeholder="translateUi('搜索功能或名称')"
-    />
     <Segmented
       page-tabs
       guide-id="guide-data-tabs"
       v-model="tab"
       class="plan-tabs"
       :options="options"
+    />
+    <input
+      v-model="q"
+      class="picker-search"
+      :aria-label="translateUi('搜索功能或名称')"
+      :placeholder="translateUi('搜索功能或名称')"
     />
     <TabContent :reset-on="tab + ':' + q">
       <IslandPane v-if="tab === 'island'" :q="q" />
@@ -83,3 +85,8 @@
     </TabContent>
   </div>
 </template>
+
+<style scoped>
+.v6-data-heading { flex: none; min-width: 0; padding-top: 8px; }
+.v6-data-heading h2 { overflow-wrap: anywhere; }
+</style>

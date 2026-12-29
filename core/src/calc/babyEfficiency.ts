@@ -324,7 +324,7 @@ function mergeIntervals(intervals: EfficiencyInterval[]): EfficiencyInterval[] {
 }
 
 interface SplitLeaders { catch: { value: number, splits: number[] }, candy: { value: number, splits: number[] } }
-export const BABY_EFFICIENCY_CHECKPOINT_VERSION = 18
+export const BABY_EFFICIENCY_CHECKPOINT_VERSION = 20
 export interface BabyEfficiencyCheckpoint {
   version: typeof BABY_EFFICIENCY_CHECKPOINT_VERSION
   /** 捕捉目标组；用于丢弃南瓜精合并前的旧续算结果。 */

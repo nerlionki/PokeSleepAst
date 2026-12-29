@@ -20,8 +20,8 @@ const emit = defineEmits<{ click: [] }>()
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
-  width: 42px;
-  height: 42px;
+  width: 44px;
+  height: 44px;
   margin: 0;
   padding: 0;
   border: 0;
@@ -32,6 +32,7 @@ const emit = defineEmits<{ click: [] }>()
 }
 .ui-icon-button::after { border: 0; }
 .ui-icon-button:active { background: var(--line); }
+.ui-icon-button:focus-visible { outline: 2px solid var(--sage); outline-offset: -2px; }
 .back-mark {
   display: block;
   box-sizing: border-box;

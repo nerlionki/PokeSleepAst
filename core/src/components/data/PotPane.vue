@@ -11,9 +11,12 @@ import { recipeLevelOf } from '../../calc/cook'
 import { cookingPotCapacity } from '../../calc/cookingSkillState'
 import { useSettingsStore } from '../../stores/settings'
 import { textHit } from '../../calc/text'
-import RecipeCard from './RecipeCard.vue'
+import RecipeRow from './RecipeRow.vue'
 import RecipeCategoryTabs from './RecipeCategoryTabs.vue'
 import RecipeSheet from './RecipeSheet.vue'
+import RecipeDetails from './RecipeDetails.vue'
+import { useDataPaneLayout } from '../../composables/useDataPaneLayout'
+const { containerId, wide, layoutStyle } = useDataPaneLayout()
 const components_data_PotPane_config_clientDefaults = clientDefaults.modules.components_data_PotPane
 
 
@@ -44,7 +47,7 @@ const recipes = computed(() => RECIPE_CATALOG.filter(recipe => {
   const searchable = [recipe.name, ...recipe.ingredients.map(ingredient => ingredient.name)]
   return searchable.some(name => textHit(name, props.q) || textHit(gameText(name), props.q))
 }))
-const openedLevelKey = computed(() => opened.value ? recipeDisplayLevelKey(opened.value) : null)
+
 
 function levelOf(recipe: RecipeDisplayRow) {
   const key = recipeDisplayLevelKey(recipe)
@@ -73,45 +76,58 @@ const later = computed(() => POT_TIERS.slice(index.value + 1).map((row, offset) 
   }
 }).filter(block => block.recipes.length))
 
+const preview = computed(() => recipes.value.find(r => r === opened.value) ?? ready.value[0] ?? later.value[0]?.recipes[0] ?? overflow.value[0])
+const activeRecipe = computed(() => wide.value ? preview.value : opened.value)
+const openedLevelKey = computed(() => activeRecipe.value ? recipeDisplayLevelKey(activeRecipe.value) : null)
 function shift(step: number) {
   index.value = Math.min(POT_TIERS.length - 1, Math.max(minimumIndex.value, index.value + step))
 }
 </script>
 
 <template>
-  <div class="stack">
-    <div class="pot-bar">
-      <button type="button" :aria-label="translateUi('上一档')" :disabled="index <= minimumIndex" @click="shift(-1)">‹</button>
-      <div>
-        <strong>{{ translateUi("容量") }} {{ capacity }}{{ store.settings.goodCamp ? ' · ' + translateUi('露营券') : '' }}</strong>
-        <em v-if="tier">{{ translateUi("累计梦碎 {arg1}", { arg1: String(spent(index).toLocaleString('zh-CN')) }) }}</em>
-        <em v-if="nextTier">{{ translateUi("升至容量") }} {{ capacityFor(nextTier.pot) }} {{ translateUi("需梦碎") }} {{ nextTier.shards.toLocaleString('zh-CN') }}</em>
-        <em v-else-if="tier">{{ translateUi("已达最高锅容量") }}</em>
+  <div :id="containerId" :style="layoutStyle" class="v6-responsive-split">
+    <div class="v6-pane-main stack">
+    <div class="pot-summary stack">
+      <span v-if="tier" class="muted">{{ translateUi("累计梦碎 {arg1}", { arg1: String(spent(index).toLocaleString('zh-CN')) }) }}</span>
+      <div class="pot-bar">
+        <button type="button" :aria-label="translateUi('上一档')" :disabled="index <= minimumIndex" @click="shift(-1)">‹</button>
+        <div><strong>{{ translateUi("容量") }} {{ capacity }}{{ store.settings.goodCamp ? ' · ' + translateUi('露营券') : '' }}</strong></div>
+        <button type="button" :aria-label="translateUi('下一档')" :disabled="!nextTier" @click="shift(1)">›</button>
       </div>
-      <button type="button" :aria-label="translateUi('下一档')" :disabled="!nextTier" @click="shift(1)">›</button>
+      <span v-if="nextTier" class="muted">{{ translateUi("升至容量") }} {{ capacityFor(nextTier.pot) }} {{ translateUi("需梦碎") }} {{ nextTier.shards.toLocaleString('zh-CN') }}</span>
+      <span v-else-if="tier" class="muted">{{ translateUi("已达最高锅容量") }}</span>
     </div>
     <RecipeCategoryTabs v-model="category" />
     <p class="muted">{{ translateUi("食谱等级使用全局设置，点击食谱可调整，即时生效。") }}</p>
     <p class="muted">{{ translateUi("当前可做") }} {{ ready.length }} {{ translateUi("道") }}</p>
-    <div class="meal-grid">
-      <RecipeCard v-for="r in ready" :key="r.id > 0 ? r.id : r.announcementKey" :recipe="r" :level="levelOf(r)" @open="opened = r" />
+    <div class="recipe-list">
+      <RecipeRow v-for="r in ready" :key="r.id > 0 ? r.id : r.announcementKey" :recipe="r" :level="levelOf(r)" :selected="wide && preview === r" @open="opened = r" />
     </div>
     <section v-for="block in later" :key="block.pot" class="pot-next">
       <p>
         <strong>{{ translateUi("锅") }} {{ block.pot }}</strong>
       </p>
-      <div class="meal-grid">
-        <RecipeCard v-for="r in block.recipes" :key="r.id > 0 ? r.id : r.announcementKey" :recipe="r" :level="levelOf(r)" @open="opened = r" />
+      <div class="recipe-list">
+        <RecipeRow v-for="r in block.recipes" :key="r.id > 0 ? r.id : r.announcementKey" :recipe="r" :level="levelOf(r)" :selected="wide && preview === r" @open="opened = r" />
       </div>
     </section>
     <section v-if="overflow.length" class="pot-next">
       <p>
         <strong>{{ translateUi("锅容量") }} &gt; {{ maxCapacity }}</strong>
       </p>
-      <div class="meal-grid">
-        <RecipeCard v-for="r in overflow" :key="r.id > 0 ? r.id : r.announcementKey" :recipe="r" :level="levelOf(r)" @open="opened = r" />
+      <div class="recipe-list">
+        <RecipeRow v-for="r in overflow" :key="r.id > 0 ? r.id : r.announcementKey" :recipe="r" :level="levelOf(r)" :selected="wide && preview === r" @open="opened = r" />
       </div>
     </section>
-    <RecipeSheet v-if="opened" :recipe="opened" :level="levelOf(opened)" :editable-level="openedLevelKey != null" @update:level="updateLevel" @close="opened = null" />
+    </div>
+    <div v-if="wide && preview" class="v6-pane-detail card">
+      <RecipeDetails :recipe="preview" :level="levelOf(preview)" show-title :editable-level="openedLevelKey != null" @update:level="updateLevel" />
+    </div>
+    <RecipeSheet v-if="!wide && opened" :recipe="opened" :level="levelOf(opened)" :editable-level="openedLevelKey != null" @update:level="updateLevel" @close="opened = null" />
   </div>
 </template>
+
+<style scoped>
+.pot-summary { gap: 6px; min-width: 0; overflow-wrap: anywhere; }
+.pot-bar button { min-height: 44px; }
+</style>

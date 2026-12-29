@@ -3,13 +3,15 @@
   import FallbackImage from '../shared/FallbackImage.vue';
   import { EVENT_PARAMETERS } from '../../calc/activities';
   import { localImage } from '#platform/images';
+  import { useDataPaneLayout } from '../../composables/useDataPaneLayout';
+  const { containerId, wide, layoutStyle } = useDataPaneLayout();
   const flower = EVENT_PARAMETERS.flower;
   const flowerIcon = localImage(flower.imageFile);
   const seeds = flower.seeds;
 </script>
 
 <template>
-  <div class="stack">
+  <div :id="containerId" :style="layoutStyle" class="v6-section-stack">
     <article class="card stack">
       <div class="row">
         <FallbackImage
@@ -23,10 +25,16 @@
         ></FallbackImage>
         <h3>{{ gameText(flower.name) }}</h3>
       </div>
+      <p class="muted">{{ gameText(flower.scope) }}</p>
       <p>{{ gameText(flower.description) }}</p>
-      <p class="muted">{{ gameText(flower.rules) }}</p>
     </article>
-    <div v-for="seed in seeds" :key="seed.name" class="card flower-seed">
+    <div class="v6-responsive-split" :class="{ 'flower-wide': wide }">
+      <article class="v6-pane-detail card stack flower-rules">
+        <p>{{ gameText(flower.rules) }}</p>
+        <p class="muted">{{ gameText(flower.tutorial) }}</p>
+      </article>
+      <div class="v6-pane-main stack flower-effects">
+        <div v-for="seed in seeds" :key="seed.name" class="card flower-seed">
       <span
         class="seed-color"
         :style="{ backgroundColor: seed.color }"
@@ -36,13 +44,16 @@
         <strong>{{ gameText(seed.name) }}</strong>
         <p>{{ gameText(seed.effect) }}</p>
       </div>
+        </div>
+      </div>
     </div>
-    <p class="muted">{{ gameText(flower.tutorial) }}</p>
-    <p class="muted">{{ gameText(flower.scope) }}</p>
   </div>
 </template>
 
 <style scoped>
+  .flower-wide > .flower-effects { order: -1; }
+  .flower-rules p { margin: 0; overflow-wrap: anywhere; }
+  .flower-seed > div { min-width: 0; overflow-wrap: anywhere; }
   .flower-icon {
     width: 54px;
     height: 54px;

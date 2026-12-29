@@ -124,6 +124,12 @@
     )
   );
 
+  // Keep the resource's distinct bonus-area scopes visible before any tab.
+  // Individual bonus groups remain in their original area cards below.
+  const activityScopeLabels = computed(() => [...new Set(orderedAreas.value.map(area =>
+    area.area.length ? list(area.area.map(island)) : t('全部营地')
+  ))]);
+
   function orderedGroups(groups: ActivityBonusGroup[]) {
     return [...groups].sort(
       (a, b) => groupOrder.indexOf(a.id) - groupOrder.indexOf(b.id)
@@ -212,10 +218,18 @@
 </script>
 
 <template>
-  <div class="stack activity-detail">
-    <p v-if="!bonusesOnly" class="muted">{{ dateRange(event) }}</p>
+  <div class="v6-section-stack activity-detail">
+    <div v-if="!bonusesOnly" class="activity-detail-context">
+      <p class="muted">{{ dateRange(event) }}</p>
+      <div v-if="activityScopeLabels.length" class="activity-context-scope">
+        <strong>{{ t('活动范围') }}</strong>
+        <div class="activity-context-areas">
+          <span v-for="scope in activityScopeLabels" :key="scope">{{ scope }}</span>
+        </div>
+      </div>
+    </div>
     <SegmentedControl v-if="!bonusesOnly" v-model="tab" :options="tabs" />
-    <div v-if="bonusesOnly || tab === 'bonuses'" class="stack">
+    <div v-if="bonusesOnly || tab === 'bonuses'" class="v6-section-stack">
       <section v-if="announcedOn !== undefined" class="card stack">
         <h3>{{ t('活动公告来源') }}</h3>
         <p v-if="announcedOn" class="muted">
@@ -310,7 +324,7 @@
         {{ t('该活动暂无已收录的加成。') }}
       </p>
     </div>
-    <div v-else-if="tab === 'exchange'" class="stack">
+    <div v-else-if="tab === 'exchange'" class="v6-section-stack">
       <button v-if="canPlanExchange" type="button" class="btn" @click="openExchangePlan">{{ t('前往兑换规划') }}</button>
       <div v-for="shop in shops" :key="shop.key" class="stack">
         <p v-if="shop.exchange.opensAt && shop.exchange.closesAt" class="muted">
@@ -327,21 +341,26 @@
   .activity-detail {
     align-self: start;
     min-width: 0;
-    grid-template-columns: minmax(0, 1fr);
+    max-width: 100%;
   }
+  .activity-detail-context { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .activity-detail-context p { margin: 0; overflow-wrap: anywhere; }
+  .activity-context-scope { display: flex; gap: 6px 12px; align-items: baseline; flex-wrap: wrap; }
+  .activity-context-areas { display: flex; gap: 4px 12px; flex-wrap: wrap; min-width: 0; color: var(--muted); }
+  .activity-context-areas span { min-width: 0; overflow-wrap: anywhere; }
   .announcement-source {
     overflow-wrap: anywhere;
   }
   .bonus-group h4 {
     margin: 10px 0 2px;
-    font-size: 13px;
+    font-size: var(--font-13);
   }
   .bonus-rule + .bonus-rule {
     border-top: 1px solid var(--line);
     padding-top: 8px;
   }
   .bonus-scope {
-    font-size: 12px;
+    font-size: var(--font-12);
     line-height: 1.55;
     margin-bottom: 4px;
   }
@@ -349,7 +368,9 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 12px;
+    gap: 6px 12px;
+    min-width: 0;
+    flex-wrap: wrap;
     line-height: 1.5;
   }
   .bonus-lead,
@@ -358,6 +379,8 @@
     align-items: center;
     gap: 6px;
     min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
   }
   .bonus-berries {
     justify-content: flex-end;

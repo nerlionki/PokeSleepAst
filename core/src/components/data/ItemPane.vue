@@ -11,6 +11,8 @@
   import DrawerSheet from '../shared/DrawerSheet.vue';
   import PokeSprite from '../shared/PokeSprite.vue';
   import { itemPokemon, itemUsage } from '../../ui/itemUsage';
+  import { useDataPaneLayout } from '../../composables/useDataPaneLayout';
+  const { containerId, iconColumns } = useDataPaneLayout();
   const components_data_ItemPane_config_clientDefaults =
     clientDefaults.modules.components_data_ItemPane;
 
@@ -36,8 +38,8 @@
 </script>
 
 <template>
-  <div class="stack">
-    <div class="picker-filters">
+  <div :id="containerId" class="stack">
+    <div class="picker-filters item-category-grid" :style="{ gridTemplateColumns: 'repeat(' + Math.max(2, Math.min(4, iconColumns + 1)) + ', minmax(0, 1fr))' }">
       <button
         v-for="name in ITEM_CATEGORIES"
         :key="name"
@@ -48,7 +50,7 @@
         {{ translateUi(name) }}
       </button>
     </div>
-    <div class="icon-grid">
+    <div class="icon-grid" :style="{ gridTemplateColumns: 'repeat(' + iconColumns + ', minmax(0, 1fr))' }">
       <button
         v-for="item in listed"
         :key="item.id"
@@ -126,6 +128,9 @@
 </template>
 
 <style scoped>
+.item-category-grid { display: grid; gap: 6px; }
+.item-category-grid button { justify-content: center; min-width: 0; min-height: 44px; text-align: center; white-space: normal; overflow-wrap: anywhere; }
+
 .item-detail-heading {
   display: flex;
   align-items: center;

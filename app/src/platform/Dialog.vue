@@ -25,6 +25,23 @@ function back() {
   else close()
 }
 
+function containTab(event: KeyboardEvent) {
+  const panel = dialog.value
+  if (!panel) return
+  const controls = [...panel.querySelectorAll<HTMLElement>(
+    'button, input, select, textarea, a[href], [tabindex], [contenteditable="true"]',
+  )].filter(element => element.tabIndex >= 0 && !element.matches(':disabled') &&
+    !element.closest('[inert], [hidden], [aria-hidden="true"]') && element.getClientRects().length > 0 &&
+    getComputedStyle(element).visibility !== 'hidden')
+  const active = document.activeElement
+  const first = controls[0]
+  const last = controls[controls.length - 1]
+  if (!active || !controls.includes(active as HTMLElement) || (event.shiftKey ? active === first : active === last)) {
+    event.preventDefault()
+    ;(event.shiftKey ? last ?? panel : first ?? panel).focus({ preventScroll: true })
+  }
+}
+
 onMounted(() => {
   previousFocus = document.activeElement
   dialog.value?.focus({ preventScroll: true })
@@ -32,8 +49,14 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   const restore = previousFocus
+  const active = document.activeElement
+  // Closing a lower dialog must not steal focus from an open child/another overlay.
+  if (active !== document.body && !dialog.value?.contains(active)) return
   void nextTick(() => {
-    if (restore instanceof HTMLElement && restore.isConnected) restore.focus({ preventScroll: true })
+    if (restore instanceof HTMLElement && restore.isConnected &&
+      (!document.activeElement || document.activeElement === document.body || !document.activeElement.isConnected)) {
+      restore.focus({ preventScroll: true })
+    }
   })
 })
 </script>
@@ -41,9 +64,9 @@ onBeforeUnmount(() => {
 <template>
   <Teleport to="body">
     <div v-back="back" class="overlay" :class="variant === 'sheet' ? undefined : variant + '-overlay'" :style="{ zIndex: layer }" @click.self="close"
-      @touchstart.stop @touchend.stop @touchcancel.stop>
-      <section ref="dialog" class="sheet" :class="variant === 'sheet' ? 'modal-sheet' : variant === 'drawer' ? 'drawer-page modal-drawer' : 'picker-sheet'" role="dialog" aria-modal="true" :aria-label="title"
-        tabindex="-1" @keydown.esc.stop.prevent="backStack.handle()">
+      @touchstart.stop @touchend.stop @touchcancel.stop @touchmove.self.prevent>
+      <section ref="dialog" class="sheet" :class="[variant === 'sheet' ? 'modal-sheet' : variant === 'drawer' ? 'drawer-page modal-drawer' : 'picker-sheet', { 'modal-has-footer': !!$slots.footer }]" role="dialog" aria-modal="true" :aria-label="title"
+        tabindex="-1" @keydown.esc.stop.prevent="backStack.handle()" @keydown.tab.stop="containTab">
         <header :class="variant === 'drawer' ? 'drawer-bar' : variant === 'picker' ? 'picker-header' : 'modal-header'">
           <UiIconButton v-if="backLabel || variant === 'drawer'" icon="back" :label="backLabel || t('返回')" @click="back" />
           <h3>{{ title }}</h3>
@@ -66,8 +89,10 @@ onBeforeUnmount(() => {
   flex-direction: column;
   padding: 0;
   overflow: hidden;
-  outline: none;
 }
+.sheet.modal-sheet,
+.drawer-page.modal-drawer,
+.sheet.picker-sheet { outline: none; min-height: 0; }
 .modal-header,
 .modal-body,
 .modal-footer {
@@ -79,10 +104,13 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  min-height: 44px;
   padding-block: 6px;
   border-bottom: 1px solid var(--line);
 }
-.modal-header h3 { min-width: 0; overflow-wrap: anywhere; }
+.modal-header h3,
+.picker-header h3 { flex: 1; min-width: 0; margin: 0; overflow-wrap: anywhere; }
+
 .modal-body {
   align-content: start;
   padding-top: 12px;
@@ -98,4 +126,7 @@ onBeforeUnmount(() => {
 .modal-drawer .drawer-bar { flex: none; }
 .modal-drawer-scroll { flex: 1; }
 .drawer-body.modal-drawer-body { overflow: visible; }
+.modal-has-footer .modal-body,
+.modal-has-footer .modal-drawer-body { padding-bottom: 12px; }
+.modal-drawer .drawer-bar { grid-template-columns: 44px minmax(0, 1fr) 44px; }
 </style>

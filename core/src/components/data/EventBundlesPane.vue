@@ -6,6 +6,10 @@
   import { pokemonIconUrl } from '../../calc/raeImage';
   import { pokeById } from '../../calc/data';
   import FallbackImage from '../shared/FallbackImage.vue';
+  import { useContainerWidth } from '#platform/containerWidth';
+  import { V6_LAYOUT, v6CardGridVariables } from '../../ui/responsive';
+  import { fontSizes } from '../../ui/appearance';
+  import { useAppearanceStore } from '../../stores/appearance';
 
   import {
     computed,
@@ -28,6 +32,14 @@
     retainActivityClock
   } from '../../composables/activityClock';
   const props = defineProps<{ q?: string; event?: Activity }>();
+  const appearance = useAppearanceStore();
+  const { containerId, width, refresh: refreshGrid } = useContainerWidth();
+  const minCardWidth = computed(() => Math.ceil(V6_LAYOUT.cardMinWidth * Math.max(1,
+    fontSizes.find(size => size.id === appearance.settings.fontSize)?.scale ?? 1)));
+  const gridStyle = computed(() => ({
+    '--v6-card-min-width': `${minCardWidth.value}px`,
+    ...(width.value > 0 ? v6CardGridVariables(width.value, minCardWidth.value) : {})
+  }));
   const now = shallowRef(new Date());
   let timer: ReturnType<typeof setTimeout> | undefined;
   let release: (() => void) | undefined;
@@ -108,10 +120,14 @@
       })
     }))
   );
+  // The grid can be mounted or resized after a search, data arrival or font change.
+  watch([() => displayRows.value.length, minCardWidth, () => appearance.settings.fontFamily],
+    () => { void refreshGrid(); }, { flush: 'post' });
+  onActivated(() => { void refreshGrid(); });
   const time = (value: string) => value.replace('T', ' ').slice(0, 16);
 </script>
 <template>
-  <div class="stack">
+  <div class="v6-section-stack bundle-pane">
     <h3 v-if="!event">{{ translateUi('活动礼包') }}</h3>
     <p v-if="!event || rows.length" class="muted bundle-formula">
       {{
@@ -135,99 +151,105 @@
             : translateUi('当前没有已公布且在展示期内的活动礼包。')
       }}
     </p>
-    <article v-for="bundle in displayRows" :key="bundle.id" class="card stack">
-      <div class="bundle-summary stack">
-        <div class="bundle-heading">
-          <div class="bundle-copy stack">
-            <h3>{{ catalogText('活动礼包', bundle.id, bundle.name) }}</h3>
-            <p>
-              {{ bundle.price.amount.toLocaleString('zh-CN') }}
-              {{ translateUi(bundle.price.unit) }} {{ translateUi('· 限购') }}
-              {{ bundle.purchaseLimit }} {{ translateUi('次') }}
-            </p>
-            <p class="muted">
-              {{
-                catalogText('活动标题', event?.id ?? bundle.eventId, bundle.eventName)
-              }}
-            </p>
+    <div v-if="displayRows.length" :id="containerId" class="v6-card-grid bundle-grid" :style="gridStyle">
+      <article v-for="bundle in displayRows" :key="bundle.id" class="card stack bundle-card">
+        <div class="bundle-summary stack">
+          <div class="bundle-heading">
+            <div class="bundle-copy stack">
+              <h3>{{ catalogText('活动礼包', bundle.id, bundle.name) }}</h3>
+              <p>
+                {{ bundle.price.amount.toLocaleString('zh-CN') }}
+                {{ translateUi(bundle.price.unit) }} {{ translateUi('· 限购') }}
+                {{ bundle.purchaseLimit }} {{ translateUi('次') }}
+              </p>
+              <p class="muted">
+                {{
+                  catalogText('活动标题', event?.id ?? bundle.eventId, bundle.eventName)
+                }}
+              </p>
+            </div>
+            <div class="bundle-value" :aria-label="translateUi('礼包性价比')">
+              <p>
+                <span class="muted">{{ translateUi('纯球') }} </span
+                ><strong>{{
+                  bundle.valuation?.biscuits == null
+                    ? '—'
+                    : `${bundle.valuation.biscuits}×`
+                }}</strong>
+              </p>
+              <p>
+                <span class="muted">{{ translateUi('含道具') }} </span
+                ><strong>{{
+                  bundle.valuation?.total == null
+                    ? '—'
+                    : `${bundle.valuation.total}×`
+                }}</strong>
+              </p>
+            </div>
           </div>
-          <div class="bundle-value" :aria-label="translateUi('礼包性价比')">
-            <p>
-              <span class="muted">{{ translateUi('纯球') }} </span
-              ><strong>{{
-                bundle.valuation?.biscuits == null
-                  ? '—'
-                  : `${bundle.valuation.biscuits}×`
-              }}</strong>
-            </p>
-            <p>
-              <span class="muted">{{ translateUi('含道具') }} </span
-              ><strong>{{
-                bundle.valuation?.total == null
-                  ? '—'
-                  : `${bundle.valuation.total}×`
-              }}</strong>
-            </p>
-          </div>
-        </div>
-        <p v-if="bundle.saleStartsAt && bundle.saleEndsAt" class="muted">
-          {{
-            translateUi(
-              bundle.saleStartsAt.length > 10 ? '销售：' : '销售日期：'
-            )
-          }}{{ time(bundle.saleStartsAt) }} ～ {{ time(bundle.saleEndsAt) }}
-          <span v-if="bundle.saleStartsAt.length > 10">{{
-            translateUi('（当地时间）')
-          }}</span>
-        </p>
-        <p v-else class="muted">{{ translateUi('销售时间未确认') }}</p>
-      </div>
-      <p v-if="!bundle.valuation" class="muted">
-        {{ translateUi('当前资料包未提供性价比，请更新网络资料后查看。') }}
-      </p>
-      <div class="bundle-items">
-        <div
-          v-for="(
-            { entry, item, pokemonId, avatar, icon, seedPokemon }, index
-          ) in bundle.contents"
-          :key="index"
-          class="bundle-item"
-        >
-          <FallbackImage
-            v-if="pokemonId"
-            class="bundle-avatar"
-            :src="avatar"
-            alt=""
-            ><template #fallback><span class="bundle-avatar image-fallback">{{ pokemonInitial(pokemonId ?? 0) }}</span></template
-          ></FallbackImage>
-          <FallbackImage v-if="icon" class="bundle-item-icon" :src="icon" alt=""
-            ><template #fallback><span /></template
-          ></FallbackImage>
-          <p class="bundle-item-name">
+          <p v-if="bundle.saleStartsAt && bundle.saleEndsAt" class="muted">
             {{
-              seedPokemon
-                ? translateUi('主技能种子（{pokemon}）', {
-                    pokemon: gameText(seedPokemon.name)
-                  })
-                : gameText(item?.name ?? entry.name)
-            }}
-            ×{{ entry.quantity }}
+              translateUi(
+                bundle.saleStartsAt.length > 10 ? '销售：' : '销售日期：'
+              )
+            }}{{ time(bundle.saleStartsAt) }} ～ {{ time(bundle.saleEndsAt) }}
+            <span v-if="bundle.saleStartsAt.length > 10">{{
+              translateUi('（当地时间）')
+            }}</span>
           </p>
-          <span
-            v-if="!item && !entry.pokemonIncense && !seedPokemon"
-            class="muted bundle-excluded"
-          >{{ translateUi('（道具目录未匹配）') }}</span>
-          <span
-            v-else-if="bundle.valuation?.excluded.includes(entry.name)"
-            class="muted bundle-excluded"
-          >{{ translateUi('（无单买价，未计入）') }}</span>
+          <p v-else class="muted">{{ translateUi('销售时间未确认') }}</p>
         </div>
-      </div>
-    </article>
+        <p v-if="!bundle.valuation" class="muted">
+          {{ translateUi('当前资料包未提供性价比，请更新网络资料后查看。') }}
+        </p>
+        <div class="bundle-items">
+          <div
+            v-for="(
+              { entry, item, pokemonId, avatar, icon, seedPokemon }, index
+            ) in bundle.contents"
+            :key="index"
+            class="bundle-item"
+          >
+            <div class="bundle-item-main">
+              <FallbackImage
+                v-if="pokemonId"
+                class="bundle-avatar"
+                :src="avatar"
+                alt=""
+                ><template #fallback><span class="bundle-avatar image-fallback">{{ pokemonInitial(pokemonId ?? 0) }}</span></template
+              ></FallbackImage>
+              <FallbackImage v-if="icon" class="bundle-item-icon" :src="icon" alt=""
+                ><template #fallback><span /></template
+              ></FallbackImage>
+              <p class="bundle-item-name">
+                {{
+                  seedPokemon
+                    ? translateUi('主技能种子（{pokemon}）', {
+                        pokemon: gameText(seedPokemon.name)
+                      })
+                    : gameText(item?.name ?? entry.name)
+                }}
+                ×{{ entry.quantity }}
+              </p>
+            </div>
+            <span
+              v-if="!item && !entry.pokemonIncense && !seedPokemon"
+              class="muted bundle-excluded"
+            >{{ translateUi('（道具目录未匹配）') }}</span>
+            <span
+              v-else-if="bundle.valuation?.excluded.includes(entry.name)"
+              class="muted bundle-excluded"
+            >{{ translateUi('（无单买价，未计入）') }}</span>
+          </div>
+        </div>
+      </article>
+    </div>
   </div>
 </template>
 
 <style scoped>
+  .bundle-pane, .bundle-grid, .bundle-card, .bundle-summary, .bundle-items { min-width: 0; max-width: 100%; }
+  .bundle-card { align-content: start; overflow-wrap: anywhere; }
   .bundle-summary,
   .bundle-copy {
     gap: 4px;
@@ -239,29 +261,33 @@
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
-    gap: 12px;
+    flex-wrap: wrap;
+    gap: 8px 12px;
   }
   .bundle-copy {
-    flex: 1;
+    flex: 1 1 140px;
     min-width: 0;
   }
   .bundle-copy h3 {
     overflow-wrap: anywhere;
   }
   .bundle-value {
-    flex-shrink: 0;
+    flex: 0 1 auto;
+    max-width: 100%;
+    min-width: 0;
     text-align: right;
-    white-space: nowrap;
-    font-size: 12px;
+    overflow-wrap: anywhere;
+    font-size: var(--font-12);
     line-height: 1.6;
   }
   .bundle-value strong {
-    font-size: 14px;
+    font-size: var(--font-14);
     font-variant-numeric: tabular-nums;
   }
   .bundle-formula,
   .bundle-excluded {
-    font-size: 12px;
+    font-size: var(--font-12);
+    overflow-wrap: anywhere;
   }
   .bundle-items {
     margin-top: 4px;
@@ -271,9 +297,19 @@
   }
   .bundle-item {
     display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px 6px;
+    min-height: 24px;
+    min-width: 0;
+  }
+  .bundle-item-main {
+    display: flex;
+    flex: 1 1 140px;
     align-items: center;
     gap: 6px;
-    min-height: 24px;
+    min-width: 0;
   }
   .bundle-item-name {
     flex: 1;
@@ -283,7 +319,8 @@
   }
   .bundle-excluded {
     flex: 0 1 auto;
-    max-width: 45%;
+    min-width: 0;
+    max-width: 100%;
     text-align: right;
     overflow-wrap: anywhere;
   }

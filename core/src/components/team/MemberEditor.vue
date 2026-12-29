@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import RangeSlider from '#platform/RangeSlider.vue'
 import { t as translateUi, gameText } from '../../ui/i18n'
 import { INPUT_RANGES } from '../../calc/inputRanges'
 const INPUT_LIMITS = INPUT_RANGES.MemberEditor
@@ -38,7 +37,6 @@ const props = withDefaults(defineProps<{
 const visible = (field: MemberEditorField) => !props.ignore.includes(field)
 const emit = defineEmits<{ copy: [], remove: [], confirm: [field: OcrMissingField] }>()
 
-const LEVELS = cloneData(components_team_MemberEditor_config_clientDefaults["LEVELS"])
 const MODES: { id: CarryMode, label: string }[] = (cloneData(components_team_MemberEditor_config_clientDefaults["MODES"]) as unknown as { id: CarryMode, label: string }[])
 const STAT: Record<string, string> = (cloneData(components_team_MemberEditor_config_clientDefaults["STAT"]) as unknown as Record<string, string>)
 
@@ -198,13 +196,14 @@ function stepEvolution(delta: number) {
       <small class="muted">{{ translateUi("保留原主技能等级，效果按所选技能等级上限计算。") }}</small>
     </label>
 
-    <template v-if="visible('level')">
-    <LevelSelector :model-value="model.level" :levels="LEVELS" @update:model-value="setLevel" />
-    <label class="level-slider" data-swipe-ignore @touchstart.stop @touchend.stop @touchcancel.stop>
-      <RangeSlider :model-value="model.level" :min="INPUT_LIMITS.model_level.min" :max="POKEMON_LEVEL_MAX" @update:model-value="setLevel" />
-      <b>Lv.{{ model.level }}</b>
-    </label>
-    </template>
+    <LevelSelector
+      v-if="visible('level')"
+      :label="translateUi('等级')"
+      :model-value="model.level"
+      :min="INPUT_LIMITS.model_level.min"
+      :max="POKEMON_LEVEL_MAX"
+      @update:model-value="setLevel"
+    />
     <label v-if="visible('exp')" class="field">
       <span>LV↑ EXP</span>
       <input :value="model.tune.exp" type="number" :min="INPUT_LIMITS.model_tune_exp.min" @input="patchTune({ exp: Math.max(0, Number(($event.target as HTMLInputElement).value) || 0) })">
@@ -256,13 +255,14 @@ function stepEvolution(delta: number) {
         Lv.{{ SUBSKILL_GATES[choice.index] }} · {{ subName(choice.from) }} → {{ subName(choice.to) }}
       </button>
     </div>
-    <div v-if="poke && visible('skill')" class="tune-row">
-      <span>{{ translateUi("主技能") }}</span>
-      <button type="button" @click="setSkill(model.skillLevel - 1)">−</button>
-      <b>LV {{ model.skillLevel }} / {{ skillMax }}</b>
-      <button type="button" @click="setSkill(model.skillLevel + 1)">+</button>
-      <button type="button" @click="setSkill(skillMax)">MAX</button>
-    </div>
+    <LevelSelector
+      v-if="poke && visible('skill')"
+      :label="translateUi('主技能等级')"
+      :model-value="model.skillLevel"
+      :min="1"
+      :max="skillMax"
+      @update:model-value="setSkill"
+    />
 
     <section v-if="visible('subskills')" class="stack subskill-section" :aria-label="translateUi('副技能')">
       <p class="muted">{{ translateUi("副技能") }} {{ model.subskills.filter(Boolean).length }}{{ translateUi("/5 · 点击已选技能可移除") }}</p>

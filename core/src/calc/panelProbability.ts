@@ -118,6 +118,9 @@ export function checkRecruitmentPanel(species: PokeRow, member: BoxPokemon, cond
     missing.has(`subskill${index}`) ? -1 : skillIndex.get(member.subskills?.[index] ?? '') ?? -1)
   const used = panel.reduce((mask, skill) => skill < 0 ? mask : mask | (1 << skill), 0)
   const checkGroups = (target: PreparedGroup[]): PanelMatch => {
+    // A duplicate known skill is not a legal draw; the OCR/user data must be
+    // corrected before a definitive skill verdict can be inferred from it.
+    if (target.length && countBits(used) !== panel.filter(skill => skill >= 0).length) return 'pending'
     const unknown = panel.includes(-1)
     const direct = target.map(group => {
       const count = skillGroupCount(panel, group)
@@ -128,9 +131,64 @@ export function checkRecruitmentPanel(species: PokeRow, member: BoxPokemon, cond
     })
     if (direct.every(result => result === 'match')) return 'match'
     if (!conditions.allowUpgrade) return direct.includes('miss') ? 'miss' : 'pending'
-    if (unknown) return 'pending'
     const upgradeSlots = Math.max(...target.map(group => group.throughSlot)) + 1
-    return matchSkillGroups(panel, target, used, upgradeSlots) ? 'match' : 'miss'
+    if (!unknown) return matchSkillGroups(panel, target, used, upgradeSlots) ? 'match' : 'miss'
+
+    // Optimistic reachability: let unknown slots supply any skill and ignore
+    // duplicate blocking for now. Even this upper bound may make a wish
+    // impossible (e.g. no possible gold skill within the first four slots).
+    const possible = () => target.every(group => {
+      let reachable = 0
+      for (let slot = group.fromSlot; slot <= group.throughSlot; slot++) {
+        const excluded = target.reduce((mask, other) => other.mode === 'exclude' && slot >= other.fromSlot && slot <= other.throughSlot ? mask | other.targetMask : mask, 0)
+        const skill = panel[slot]!
+        if (skill < 0) {
+          if (group.mode !== 'exclude' && (group.targetMask & ~excluded)) reachable++
+          continue
+        }
+        let allowed = false
+        for (let next = skill; next >= 0; next = upgrades[next] ?? -1) {
+          const includes = (group.targetMask & (1 << next)) !== 0
+          if (group.mode === 'exclude' ? !includes : includes && !(excluded & (1 << next))) { allowed = true; break }
+        }
+        if (group.mode === 'exclude' && !allowed) return false
+        if (allowed) reachable++
+      }
+      return group.mode === 'exclude' || Math.min(reachable, countBits(group.targetMask)) >= group.minimum
+    })
+    if (!possible()) return 'miss'
+
+    // Unknown slots after the target can still block a seed upgrade. Compare
+    // feasible, distinct completions of the entire panel using the same matcher
+    // as probability calculation. Stop once both outcomes are possible. Bound
+    // expensive, extensively unread panels; an unfinished search stays pending.
+    let canMatch = false, canMiss = false, remaining = 4096, exhausted = false
+    const complete = (mask: number): void => {
+      if ((canMatch && canMiss) || exhausted) return
+      if (remaining-- === 0) { exhausted = true; return }
+      // Resolve whole branches without expanding irrelevant unread slots.
+      if (!possible()) { canMiss = true; return }
+      if (target.every(group => {
+        const count = skillGroupCount(panel, group)
+        return group.mode === 'exclude' ? count === 0 && !panel.slice(group.fromSlot, group.throughSlot + 1).includes(-1) : count >= group.minimum
+      })) { canMatch = true; return }
+      const slot = panel.indexOf(-1)
+      if (slot < 0) {
+        if (matchSkillGroups(panel, target, mask, upgradeSlots)) canMatch = true
+        else canMiss = true
+        return
+      }
+      for (let skill = 0; skill < SUBSKILLS.length; skill++) {
+        if (mask & (1 << skill)) continue
+        panel[slot] = skill
+        complete(mask | (1 << skill))
+        panel[slot] = -1
+        if ((canMatch && canMiss) || exhausted) break
+      }
+    }
+    complete(used)
+    if (exhausted || canMatch === canMiss) return 'pending'
+    return canMatch ? 'match' : 'miss'
   }
   const skills = groups.map(group => ({ group, status: checkGroups([group]) }))
   const combinedSkills = checkGroups(groups)

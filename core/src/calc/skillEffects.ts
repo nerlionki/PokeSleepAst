@@ -45,6 +45,8 @@ export interface EffectContext {
   pot(amount: number): void
   crit(choices: { amount: number, probability: number }[]): void
   skillOnly(target: EffectActor, helps: number, probability: number): void
+  /** State-aware consumers defer the sampled collection bonus rather than immediately dispatching it. */
+  grantCollectionActivation?(target: EffectActor, probability: number): void
   charge(actor: EffectActor, amount: number): void
   zone?(amount: number): void
 }
@@ -74,7 +76,15 @@ export function applySkillModelEffects(actor: EffectActor, team: EffectActor[], 
   const base: ModelContext = { profile: 'expected', skill, level, actor: self, team: models, random: () => 0,
     firstIngredient: modelFirstIngredient(actor.input.pokeId, actor.input.ingredientSlots[0]), supportTeamSize: actor.input.supportTeamSize }
   const execute = (effects: SkillEffect[], w: number, bound?: ModelActor, multiplier = 1) => {
-    for (const effect of effects) {
+    // V3 resources encode this operation as an immediate expected-only shadow
+    // beside the authoritative sampled-only collection grant. Accept existing
+    // snapshots without changing their schema or sampled execution.
+    const deferred = context.grantCollectionActivation && effects.some(effect =>
+      effect.op === 'grantSkillActivation' && effect.bonusTrigger === 'collection')
+    for (const originalEffect of effects) {
+      if (deferred && originalEffect.op === 'skillOnlyHelp' && originalEffect.profiles?.length === 1 && originalEffect.profiles[0] === 'expected') continue
+      const effect = deferred && originalEffect.op === 'grantSkillActivation' && originalEffect.bonusTrigger === 'collection'
+        ? { ...originalEffect, profiles: undefined } : originalEffect
       for (const {target, ctx, mass: p} of effectBranches(effect, base, bound, w, context.trace)) {
         const targetActor = original(target)
         const value = (amount = effect.amount) => modelAmount(amount, ctx) * multiplier
@@ -86,6 +96,9 @@ export function applySkillModelEffects(actor: EffectActor, team: EffectActor[], 
           case 'heal': targetActor.energy = Math.min(gameParameter(1003, SKILL_EXECUTION.energyCap), targetActor.energy + value() * p * targetActor.factor * modifiers.healing); break
           case 'help': context.help(targetActor, value() * p); break
           case 'skillOnlyHelp': context.skillOnly(targetActor, value(), p); break
+          case 'grantSkillActivation':
+            if (effect.bonusTrigger === 'collection') context.grantCollectionActivation?.(targetActor, p)
+            break
           case 'pot': context.pot(value() * p); break
           case 'crit': crit.push({ amount: value(), probability: p }); break
           case 'zone': context.zone?.(value() * p); break

@@ -14,7 +14,7 @@
 .fixed-tabs-shell, .pokemon-list-shell { background: var(--ink); }
 
 .tabbar {
-  padding-left: max(calc(8px + var(--safe-left)), calc((100% - 1120px) / 2));
-  padding-right: max(calc(8px + var(--safe-right)), calc((100% - 1120px) / 2));
+  padding-left: max(calc(8px + var(--safe-left)), calc((100% - var(--layout-page-max-width, 1120px)) / 2));
+  padding-right: max(calc(8px + var(--safe-right)), calc((100% - var(--layout-page-max-width, 1120px)) / 2));
 }
 .tabbar a { min-width: 0; overflow-wrap: anywhere; }

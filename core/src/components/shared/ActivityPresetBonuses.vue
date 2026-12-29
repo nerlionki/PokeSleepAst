@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, shallowRef } from 'vue'
 import { ACTIVITY_FIELDS, activityPhasesAt, activityRuleKey, type Activity, type ActivityRule, type ActivitySelection, type NumericActivityField } from '../../calc/activities'
 import { ISLANDS, pokeById } from '../../calc/data'
 import { MAIN_SKILLS } from '../../calc/mainSkills'
@@ -21,6 +21,17 @@ const sections: Record<string, readonly NumericActivityField[]> = {
   '帮手加成': [],
 }
 const sectionEntries = Object.entries(sections)
+// Presentation-only disclosure state; the stored preset and rule editors remain unchanged.
+const expandedSections = shallowRef(new Set<string>())
+const sectionKey = (islands: readonly string[], title: string) => islands.join(',') + '|' + title
+function sectionOpen(islands: readonly string[], title: string) { return expandedSections.value.has(sectionKey(islands, title)) }
+function toggleSection(islands: readonly string[], title: string) {
+  const key = sectionKey(islands, title)
+  const next = new Set(expandedSections.value)
+  if (next.has(key)) next.delete(key)
+  else next.add(key)
+  expandedSections.value = next
+}
 const numericFields = Object.keys(ACTIVITY_FIELDS) as NumericActivityField[]
 const islandName = (id: string) => ISLANDS.find(island => island.id === id)?.name ?? id
 const pokemonName = (id: number) => pokeById(id)?.name ?? String(id)
@@ -76,7 +87,12 @@ const areas = computed(() => {
     <h3>{{ t('活动范围') }}</h3>
     <p class="muted">{{ area.islands.length ? area.islands.map(id => gameText(islandName(id))).join('、') : t('全部营地') }}</p>
     <div v-for="section in area.sections" :key="section.title" class="stack">
-      <h4>{{ t(section.title) }}</h4>
+      <button type="button" class="btn ghost bonus-section-entry" :aria-expanded="sectionOpen(area.islands, section.title)" @click="toggleSection(area.islands, section.title)">
+        <strong>{{ t(section.title) }}</strong>
+        <span class="muted">{{ section.rows.some(row => edits?.[row.rule]?.[row.field] != null || global?.[row.field] != null) ? t('（手动）') : t('（自动）') }}</span>
+        <span aria-hidden="true">{{ sectionOpen(area.islands, section.title) ? '⌄' : '›' }}</span>
+      </button>
+      <div v-show="sectionOpen(area.islands, section.title)" class="stack">
       <div v-for="row in section.rows" :key="row.rule + row.field" class="bonus-rule">
         <p v-if="row.scope" class="muted">{{ row.scope }}</p>
         <label>{{ t(ACTIVITY_FIELDS[row.field].label) }}{{ edits?.[row.rule]?.[row.field] != null || global?.[row.field] != null ? t('（手动）') : t('（自动）') }}</label>
@@ -95,12 +111,16 @@ const areas = computed(() => {
           <button class="btn ghost" type="button" @click="emit('edit', row.rule, row.field, '', row.value)">{{ t('自动') }}</button>
         </div>
       </div>
+      </div>
     </div>
   </section>
   <p v-if="!areas.length" class="muted">{{ t('该活动暂无已收录的加成。') }}</p>
 </template>
 
 <style scoped>
+.bonus-section-entry { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; min-height: 44px; text-align: left; white-space: normal; }
+.bonus-section-entry > strong { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.bonus-section-entry > span { flex: none; }
 .bonus-rule + .bonus-rule { border-top: 1px solid var(--line); padding-top: 8px; }
 .bonus-input-row { flex-wrap: nowrap; }
 .bonus-input { flex: 1; min-width: 0; }

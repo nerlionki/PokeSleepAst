@@ -24,17 +24,25 @@ export function createBackStack() {
 
 export const backStack = createBackStack()
 const registrations = new WeakMap<HTMLElement, { run: () => void; remove: () => void }>()
-export const backDirective: ObjectDirective<HTMLElement, (() => void) | undefined> = {
-  mounted(element, binding) {
-    if (!binding.value) return
+function syncBackDirective(element: HTMLElement, run?: () => void) {
+  const existing = registrations.get(element)
+  if (!run) {
+    existing?.remove()
+    registrations.delete(element)
+  } else if (existing) {
+    existing.run = run
+  } else {
     const unlock = lockPageScroll()
-    const handler = { run: binding.value, remove: () => {} }
+    const handler = { run, remove: () => {} }
     const remove = backStack.add(() => handler.run(), () => Number.parseInt(getComputedStyle(element).zIndex) || 20)
     handler.remove = () => { remove(); unlock() }
     registrations.set(element, handler)
-  },
-  updated(element, binding) { const handler = registrations.get(element); if (handler && binding.value) handler.run = binding.value },
-  beforeUnmount(element) { registrations.get(element)?.remove(); registrations.delete(element) },
+  }
+}
+export const backDirective: ObjectDirective<HTMLElement, (() => void) | undefined> = {
+  mounted(element, binding) { syncBackDirective(element, binding.value) },
+  updated(element, binding) { syncBackDirective(element, binding.value) },
+  beforeUnmount(element) { syncBackDirective(element) },
 }
 
 export function installAndroidBack(router: Router, target: Pick<Window, 'addEventListener' | 'removeEventListener'> = window, confirmExit: () => Promise<void> = async () => {}) {

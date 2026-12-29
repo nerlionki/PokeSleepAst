@@ -21,15 +21,31 @@ const SOURCES = [
 ]
 </script>
 <template>
-    <article class="card stack">
-      <h3>数据来源与致谢</h3>
-      <section v-for="source in SOURCES" :key="source.name" class="source-block">
+  <div class="v6-responsive-split">
+    <article class="card v6-pane-main v6-section-stack">
+      <h3>{{ t('数据来源与致谢') }}</h3>
+      <section v-for="source in SOURCES" :key="source.name" class="credit-source">
         <strong>{{ source.name }}</strong>
         <p class="muted">{{ t(source.note) }}</p>
-        <p class="source-links">
-          <a v-for="link in source.links" :key="link.href" :href="link.href" target="_blank" rel="noopener noreferrer">{{ t(link.label) }}</a>
-        </p>
       </section>
     </article>
-
+    <article class="card v6-pane-detail v6-section-stack">
+      <h3>{{ t('资料链接') }}</h3>
+      <template v-for="source in SOURCES" :key="source.name">
+        <section v-if="source.links.length" class="stack">
+          <strong>{{ source.name }}</strong>
+          <a v-for="link in source.links" :key="link.href" class="credit-link" :href="link.href" target="_blank" rel="noopener noreferrer">
+            <span>{{ t(link.label) }}</span><span aria-hidden="true">↗</span>
+          </a>
+        </section>
+      </template>
+    </article>
+  </div>
 </template>
+<style scoped>
+.credit-source { display: grid; gap: 6px; border-bottom: 1px solid var(--line); padding-bottom: 12px; min-width: 0; }
+.credit-source p { overflow-wrap: anywhere; line-height: 1.6; }
+.credit-link { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-width: 0; min-height: 44px; padding: 8px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; color: var(--sage); }
+.credit-link > span:first-child { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.credit-link > span:last-child { flex: none; }
+</style>
