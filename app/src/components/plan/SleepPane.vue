@@ -353,7 +353,7 @@ const {
 .sleep-v6-result-row, .sleep-v6-rank { display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:4px 8px; }
 .sleep-v6-result-value { margin-left:auto; flex:0 0 auto; text-align:right; max-width:48%; overflow-wrap:anywhere; font-variant-numeric:tabular-nums; }
 .sleep-v6-reward .sleep-reward-summary { display:flex; align-items:stretch; gap:8px; }
-.sleep-v6-reward .sleep-reward-summary p { flex:1 1 0; min-width:0; display:flex; flex-direction:column; align-items:center; text-align:center; overflow-wrap:anywhere; }
+.sleep-v6-reward .sleep-reward-summary p { flex:1 1 0; min-width:0; display:flex; flex-direction:column; align-items:center; text-align:left; overflow-wrap:anywhere; }
 .sleep-v6-reward b, .sleep-v6-reward strong { font-variant-numeric:tabular-nums; }
 .sleep-v6-setting-toggle { display:flex; align-items:center; justify-content:space-between; min-height:44px; flex-wrap:nowrap; gap:8px; }
 .sleep-v6-setting-toggle > span { min-width:0; overflow-wrap:anywhere; }

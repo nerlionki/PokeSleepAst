@@ -164,7 +164,7 @@ const INPUT_LIMITS = INPUT_RANGES.RecipeSheet
 .recipe-suppliers { display: flex; flex-wrap: wrap; gap: 4px 6px; }
 .recipe-supplier.sprite { width: 38px; height: 38px; }
 .recipe-detail-metrics { display: flex; flex-wrap: wrap; gap: 8px; }
-.recipe-detail-metrics > div { flex: 1 1 76px; min-width: 0; max-width: 100%; display: grid; gap: 4px; padding: 8px; background: var(--ink-2); border-radius: 10px; text-align: center; overflow-wrap: anywhere; }
+.recipe-detail-metrics > div { flex: 1 1 76px; min-width: 0; max-width: 100%; display: grid; justify-items: center; gap: 4px; padding: 8px; background: var(--ink-2); border-radius: 10px; text-align: left; overflow-wrap: anywhere; }
 .recipe-detail-metrics span { color: var(--muted); font-size: var(--font-12); }
 .recipe-detail-metrics strong { font-variant-numeric: tabular-nums; }
 </style>

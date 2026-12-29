@@ -91,7 +91,7 @@ const skills = computed(() => SUBSKILL_GATES.map((level, index) => ({
 .preview-level { font-size: var(--font-10); font-variant-numeric: tabular-nums; }
 .preview-actions { display: flex; flex-wrap: wrap; align-self: center; }
 .preview-actions > .btn { flex: 1 1 auto; }
-.pokemon-preview.box-preview { text-align: center; }
+.pokemon-preview.box-preview { text-align: left; }
 .box-preview .preview-header,
 .box-preview .preview-ingredients,
 .box-preview .preview-subskills,

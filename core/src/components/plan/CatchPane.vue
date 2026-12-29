@@ -158,6 +158,6 @@ function purposeLabel(purpose: CatchPurpose) {
 .catch-buttons > button { flex: 1 1 120px; }
 .catch-weight { display: flex; justify-content: space-between; gap: 8px; border-bottom: 1px solid var(--line); padding-bottom: 9px; }
 .catch-weight strong { color: var(--sage); }
-.catch-empty { padding: 24px 14px; text-align: center; }
+.catch-empty { padding: 24px 14px; text-align: left; }
 .rec-card header { flex-wrap: wrap; justify-content: space-between; }
 </style>

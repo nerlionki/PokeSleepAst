@@ -110,6 +110,15 @@ textarea {
 button {
   cursor: pointer;
 }
+/* Center the label as a unit while keeping wrapped lines aligned. */
+.btn, .seg button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.btn, .seg button, .lv-row button, .picker-opts button {
+  text-align: left;
+}
 input[type='checkbox'] {
   appearance: none;
   -webkit-appearance: none;
@@ -359,7 +368,7 @@ h3 {
   display: flex;
   align-items: center;
   justify-content: center;
-  text-align: center;
+  text-align: left;
 }
 .seg.plan-tabs button {
   min-height: 44px;
@@ -500,6 +509,7 @@ h3 {
 
 .overlay.progress-dialog { z-index: 10000; display: flex; align-items: center; justify-content: center; padding: 20px; }
 .card.progress-panel { display: flex; flex-direction: column; width: 100%; max-width: 380px; max-height: calc(var(--visible-height, 100vh) - 40px); overflow: hidden; min-width: 0; box-sizing: border-box; text-align: center; overflow-wrap: anywhere; }
+.progress-panel h3, .progress-panel p { width: fit-content; max-width: 100%; margin-inline: auto; text-align: left; }
 .progress-panel > h3, .progress-panel > button { flex: none; }
 .progress-panel .progress-body-scroll { min-height: min(120px, 25vh); }
 .progress-panel .progress-track { height: 8px; background: var(--line); border-radius: 8px; overflow: hidden; }
@@ -530,7 +540,8 @@ h3 {
 }
 .drawer-bar h3 {
   min-width: 0;
-  text-align: center;
+  justify-self: center;
+  text-align: left;
   font-size: var(--font-16);
   line-height: 1.35;
   overflow-wrap: anywhere;
@@ -678,8 +689,13 @@ h3 {
 .recipe-filter-options button {
   min-width: 0;
   justify-content: center;
-  text-align: center;
+  text-align: left;
   white-space: normal;
+  overflow-wrap: anywhere;
+}
+.picker-opts .option-label {
+  min-width: 0;
+  text-align: left;
   overflow-wrap: anywhere;
 }
 .box-filters .level-selector {
@@ -742,6 +758,7 @@ h3 {
   min-width: 0;
 }
 .poke-cell-name {
+  text-align: left;
   font-size: var(--font-13);
   overflow-wrap: anywhere;
 }
@@ -777,7 +794,7 @@ h3 {
   justify-items: center;
   align-content: start;
   height: 100%;
-  text-align: center;
+  text-align: left;
   border: 1px solid var(--line);
   background: var(--card);
   border-radius: 16px;
@@ -913,7 +930,7 @@ h3 {
   gap: 4px;
   height: 100%;
   min-width: 0;
-  text-align: center;
+  text-align: left;
   padding: 6px 2px;
   border: 0;
   background: transparent;
@@ -1205,7 +1222,7 @@ h3 {
   border-radius: var(--radius-control);
   background: var(--ink-2);
   color: var(--text);
-  text-align: center;
+  text-align: left;
 }
 .evo-node.on {
   border-color: var(--amber);
@@ -1444,7 +1461,7 @@ h3 {
   flex-direction: column;
   align-items: center;
   gap: 6px;
-  text-align: center;
+  text-align: left;
   min-height: 132px;
 }
 .slot-empty {

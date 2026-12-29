@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { inputTarget, type FormInputEvent } from '../../ui/formInput'
+import { inputTarget, isChecked, type CheckboxEvent, type FormInputEvent } from '../../ui/formInput'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { calculateExchangePlan, emptyExchangePlan, exchangeBundleOpensAt, exchangeBundles, exchangePlanTime, exchangeQuantity, exchangeResearchDays, exchangeRewards, isExchangeOpen, isNoCommunityGift, type ExchangePlan, type ExchangeShop } from '../../calc/eventExchange'
@@ -86,8 +86,8 @@ function updateGlobal(key: 'unlocked' | 'forecast' | 'claimed', event: FormInput
 const globalFields = [
   { key: 'unlocked', label: '已解锁未领取' }, { key: 'forecast', label: '预测新增' }, { key: 'claimed', label: '已领取（已计入库存）' },
 ] as const
-function toggleReward(reward: ExchangeReward, event: FormInputEvent) {
-  setRewards([reward], inputTarget(event).checked === true)
+function toggleReward(reward: ExchangeReward, event: CheckboxEvent) {
+  setRewards([reward], isChecked(event))
 }
 function setRewards(rewards: readonly ExchangeReward[], checked: boolean) {
   edit(next => {

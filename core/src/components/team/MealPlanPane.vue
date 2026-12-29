@@ -3,7 +3,9 @@ import Dialog from '#platform/Dialog.vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useMealPlan } from '#platform/scorePlan'
-import { boxLabel } from '../../calc/boxFilter'
+import { boxLabel, boxMatches, EMPTY_BOX_QUERY } from '../../calc/boxFilter'
+import type { PokemonSpecialty } from '../../calc/pokemonCategories'
+import SpecialtyFilter from '../pokemon/SpecialtyFilter.vue'
 import { ingredientImageId, ingredientLabel, recipeById } from '../../calc/catalogIds'
 import { isMealHealer, MEAL_PLAN_NO_CANDIDATES, MEAL_TEAM_LIMIT, type MealPlanRequest } from '../../calc/mealPlan'
 import { MEAL_TARGET } from '../../calc/mealSupply'
@@ -109,6 +111,9 @@ const resultList = computed(() => {
     return pokemon && !teamIds.value.has(pokemon.uid) ? [{ pokemon, estimate }] : []
   })
 })
+const specialties = ref<PokemonSpecialty[]>([])
+const recommendations = computed(() => !specialties.value.length ? resultList.value
+  : resultList.value?.filter(({ pokemon }) => boxMatches(pokemon, { ...EMPTY_BOX_QUERY, specialty: specialties.value })))
 const estimatesByUid = computed(() => new Map(resultList.value?.map(({ estimate }) => [estimate.uid, estimate])))
 const pickerOpen = computed(() => choosingRecipe.value || hasEligible.value && !full.value && !busy.value &&
   (candidatePicker.value === 'box' || candidatePicker.value === 'recommended' && resultList.value !== null))
@@ -123,6 +128,7 @@ const pct = (ratio: number) => (ratio * 100).toFixed(1)
 const foodName = (key: string) => gameText(ingredientLabel(key))
 
 function closePicker() {
+  specialties.value = []
   choosingRecipe.value = false
   candidatePicker.value = null
   selectionError.value = ''
@@ -277,7 +283,9 @@ function pick(id: number) {
             </BoxPickerFilter>
             <template v-else>
               <p class="muted">{{ t(resultList?.length ? '按首日自然食材覆盖率排序，分食材显示备齐三顿用量的时间。' : 'Box 中暂无能提供目标食材的可用个体') }}</p>
-              <MealCandidateRow v-for="{ pokemon, estimate: candidate } in resultList" :key="pokemon.uid"
+              <SpecialtyFilter v-if="resultList?.length" v-model="specialties" />
+              <p v-if="resultList?.length && !recommendations?.length" class="muted">{{ t('暂无满足条件的宝可梦') }}</p>
+              <MealCandidateRow v-for="{ pokemon, estimate: candidate } in recommendations" :key="pokemon.uid"
                 :pokemon="pokemon" :estimate="candidate" @add="addMember(pokemon)" />
             </template>
           </div>

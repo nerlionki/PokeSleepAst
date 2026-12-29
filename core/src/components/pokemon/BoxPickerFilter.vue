@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PokemonSpecialtyMark from '../shared/PokemonSpecialtyMark.vue'
 import BerryIcon from '../shared/BerryIcon.vue'
 import FilterOptionsScroll from '#platform/FilterOptionsScroll.vue'
 import { computed, shallowRef, ref, watch } from 'vue'
@@ -26,7 +27,7 @@ function defaultQuery() {
 
 const query = ref(defaultQuery())
 const groups = [
-  { key: 'specialty', label: '类型', choices: SPECIALTY_IDS.map(id => ({ id: SPECIALTY_LABELS[id], name: SPECIALTY_LABELS[id] })) },
+  { key: 'specialty', label: '专长', choices: SPECIALTY_IDS.map(id => ({ id: SPECIALTY_LABELS[id], name: SPECIALTY_LABELS[id] })) },
   { key: 'sleepTypes', label: '睡眠', choices: SLEEP_TYPE_IDS.map(id => ({ id: SLEEP_TYPE_LABELS[id], name: SLEEP_TYPE_LABELS[id] })) },
   { key: 'berryType', label: '树果', choices: FILTER_CATALOG.berries },
   { key: 'mainSkill', label: '主技能', choices: FILTER_CATALOG.skills },
@@ -59,10 +60,12 @@ function reset() {
       <button type="button" class="btn ghost" @click="reset">{{ t('重置') }}</button>
     </div>
     <div class="picker-filters">
-      <button v-for="group in groups" :key="group.key" type="button"
+      <button v-for="group in groups" :key="group.key" type="button" class="filter-tab"
+        :aria-label="query[group.key].length ? t(group.label) + ' · ' + t('已选中') + ' ' + query[group.key].length : t(group.label)"
         :class="{ on: open === group.key || query[group.key].length }" :aria-expanded="open === group.key"
         @click="open = open === group.key ? undefined : group.key">
-        {{ t(group.label) }}<template v-if="query[group.key].length"> {{ query[group.key].length }}</template>
+        <span>{{ t(group.label) }}</span>
+        <span v-if="query[group.key].length" class="filter-count">{{ query[group.key].length }}</span>
       </button>
     </div>
     <template v-if="active">
@@ -84,7 +87,9 @@ function reset() {
           <button v-for="choice in active.choices" :key="choice.id" type="button"
             :class="{ on: query[active.key].includes(String(choice.id)) }"
             @click="toggleChoice(query[active.key], String(choice.id), active.choices.map(item => String(item.id)))">
-            <BerryIcon v-if="active.key === 'berryType'" :name="choice.name" small />{{ gameText(choice.name) }}
+            <PokemonSpecialtyMark v-if="active.key === 'specialty'" :specialty="choice.name" />
+            <BerryIcon v-else-if="active.key === 'berryType'" :name="choice.name" small />
+            <span class="option-label">{{ gameText(choice.name) }}</span>
           </button>
         </div>
       </FilterOptionsScroll>
@@ -97,4 +102,6 @@ function reset() {
 <style scoped>
 .box-picker-search > .picker-search { flex: 1; min-width: 0; margin: 0; }
 .box-picker-search > button { flex: none; }
+.box-picker-filter .filter-tab { padding-inline:4px; gap:5px; }
+.filter-count { display:inline-flex; flex:none; align-items:center; justify-content:center; min-width:18px; height:18px; padding:0 4px; box-sizing:border-box; border-radius:999px; background:var(--on-accent); color:var(--amber); font-size:var(--font-11); font-weight:700; line-height:1; }
 </style>

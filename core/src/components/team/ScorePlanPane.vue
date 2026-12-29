@@ -25,7 +25,9 @@ import { teamRestrictionError } from '../../calc/teamRestrictions'
 import { itemById, ITEM_ROLES } from '../../calc/itemCatalog'
 import { ISLANDS, islandById } from '../../calc/data'
 import { ingredientLabel, recipeById } from '../../calc/catalogIds'
-import { boxLabel } from '../../calc/boxFilter'
+import { boxLabel, boxMatches, EMPTY_BOX_QUERY } from '../../calc/boxFilter'
+import type { PokemonSpecialty } from '../../calc/pokemonCategories'
+import SpecialtyFilter from '../pokemon/SpecialtyFilter.vue'
 import { defaultScoreOptions, normalizeScoreOptions, scoreBounds, scoreCandidates, scoreTime, validateScoreOptions, type ScoreGoal, type ScoreOptions } from '../../calc/scorePlan'
 import PokeSprite from '../shared/PokeSprite.vue'
 import ScoreEnergyChart from './ScoreEnergyChart.vue'
@@ -111,12 +113,14 @@ const swapLimit = computed({
 })
 const selecting = ref<'fixed' | 'excluded' | null>(null)
 const query = ref('')
+const specialties = ref<PokemonSpecialty[]>([])
 const page = ref(0)
 const pageSize = 12
 const allowed = computed(() => new Set(scoreCandidates(box.pokemon).candidates.map(p => p.uid)))
 const choices = computed(() => {
   const needle = query.value.trim().toLowerCase()
   return box.pokemon.map((p, i) => ({ p, label: memberLabel(p, i) })).filter(({p,label}) =>
+    (!specialties.value.length || boxMatches(p, { ...EMPTY_BOX_QUERY, specialty: specialties.value })) &&
     allowed.value.has(p.uid) && !options.value.fixed?.includes(p.uid) && !options.value.excluded?.includes(p.uid) &&
     (!needle || label.toLowerCase().includes(needle) || boxLabel({pokeId:p.pokeId}).toLowerCase().includes(needle)))
 })
@@ -129,6 +133,7 @@ function chosenName(uid: string) {
   return index < 0 ? translateUi('已移出 Box') : memberLabel(box.pokemon[index]!, index)
 }
 function openPicker(kind: 'fixed' | 'excluded') {
+  specialties.value = []
   query.value = ''
   page.value = 0
   selecting.value = kind
@@ -149,7 +154,7 @@ const goalHints = {
   stable: '从平均总能量严格高于轻松冲分的方案中，选择新增能量方差最小的方案。轻松冲分均分最高时（含并列），直接沿用该方案。',
   easy: '在平均新增能量达到最佳方案95%的入围方案中，优先选择平均换队最少的方案。',
 }
-watch(query, () => { page.value = 0 })
+watch([query, specialties], () => { page.value = 0 })
 const foodCount = computed(() => Object.values(options.value.bag).reduce((sum, n) => sum + (Number(n) || 0), 0))
 const environment = computed(() => [
   translateUi('{island} · 岛屿加成 {bonus}%', {
@@ -362,6 +367,7 @@ function carriedLabel(slot: number) {
       <Dialog v-if="selecting" :title="translateUi(selecting === 'fixed' ? '固定成员' : '排除成员')" @close="selecting = null">
         <div class="stack">
           <input v-model="query" type="text" :placeholder="translateUi('搜索名称或 Box 序号')" />
+          <SpecialtyFilter v-model="specialties" />
           <button v-for="row in visibleChoices" :key="row.p.uid" class="btn ghost score-choice" type="button" @click="choose(row.p.uid)">
             <PokeSprite :id="row.p.pokeId" :name="boxLabel(row.p)" :shiny="row.p.shiny" />
             <span>{{ row.label }}</span>
@@ -563,10 +569,10 @@ function carriedLabel(slot: number) {
 .score-sleep, .score-team, .score-action { padding: 12px 0; border-bottom: 1px solid var(--line); }
 .score-goals { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .score-goal {
-  display: grid; flex: 1 1 150px; gap: 4px; min-width: 0; max-width: 100%; padding: 10px 4px;
+  display: grid; justify-items: center; flex: 1 1 150px; gap: 4px; min-width: 0; max-width: 100%; padding: 10px 4px;
   border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--ink-2);
   color: var(--text); font-size: var(--font-12); line-height: 1.4; font-variant-numeric: tabular-nums;
-  text-align: center; white-space: normal; overflow-wrap: anywhere;
+  text-align: left; white-space: normal; overflow-wrap: anywhere;
 }
 .score-goal.active { border-color: var(--sage); background: rgba(var(--sage-rgb), 0.1); }
 .score-goal.active .score-goal-name { color: var(--sage); }

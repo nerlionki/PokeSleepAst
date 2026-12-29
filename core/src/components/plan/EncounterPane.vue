@@ -341,7 +341,7 @@ import { useActivities } from '../../composables/useActivities';
 </template>
 
 <style scoped>
-  .goal-empty { text-align: center; padding: 28px 14px; }
+  .goal-empty { display: flex; justify-content: center; text-align: left; padding: 28px 14px; }
   .goal-guide > div + div { border-top: 1px solid var(--line); padding-top: 12px; }
   .goal-guide p { margin: 4px 0 0; overflow-wrap: anywhere; }
   .add-goal-actions > button { flex: 1 1 90px; }

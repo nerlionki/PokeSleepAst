@@ -26,9 +26,10 @@ const label = computed(() => individualName(props.pokemon.name, species.value?.n
 <style scoped>
 .box-tile { --sprite-ribbon-size: 20px; position:relative; min-width:0; min-height:144px; width:100%; border:1px solid var(--line); border-radius:14px; background:radial-gradient(ellipse at 50% 35%,rgba(123,204,193,.08),transparent 64%),var(--card); color:var(--text); padding:7px 4px 9px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; text-align:center; box-sizing:border-box; }
 .box-tile.on { border-color: var(--sage); box-shadow:inset 0 0 0 1px var(--sage); }
+.box-tile .sprite-frame { max-width: 100%; }
 .box-symbol,.tile-badge { position:absolute; top:6px; left:6px; z-index:2; }
 .tile-badge { left:auto; right:5px; color:var(--sage); background:var(--ink-2); border-radius:6px; padding:1px 3px; }
-.tile-name { min-width:0; max-width:100%; font-size:var(--font-13); line-height:1.3; overflow-wrap:anywhere; }
+.tile-name { text-align:left; min-width:0; max-width:100%; font-size:var(--font-13); line-height:1.3; overflow-wrap:anywhere; }
 .tile-name small { display:block; }
 .tile-level { color:var(--muted); font-size:var(--font-12); }
 .box-tile.linear { flex-direction:row; min-height:72px; padding:7px 12px; gap:10px; text-align:left; }

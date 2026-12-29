@@ -9,6 +9,7 @@ import { t as translateUi, gameText } from './i18nFacade'
 
 import { computed, useSlots } from 'vue'
 import { INGREDIENTS, berryByType } from '../../../core/src/calc/data'
+import PokemonSpecialtyMark from '../generated/components/shared/PokemonSpecialtyMark.vue'
 import BerryIcon from '../generated/components/shared/BerryIcon.vue'
 import IngredientIcon from '../generated/components/shared/IngredientIcon.vue'
 import PokeSprite from '../generated/components/shared/PokeSprite.vue'
@@ -62,7 +63,7 @@ const scrollTarget = computed(() => {
             <view class="stack wx-picker-controls">
             <WxInput v-model="q" class="picker-search" :placeholder="translateUi('搜索中文、英文、属性或编号')" />
             <div class="picker-filters">
-              <button type="button" :class="{ on: panel === 'spec' || spec.length > 0 }" @click="toggle('spec')">{{ translateUi("定位") }}</button>
+              <button type="button" :class="{ on: panel === 'spec' || spec.length > 0 }" @click="toggle('spec')">{{ translateUi("专长") }}</button>
               <button type="button" :class="{ on: panel === 'type' || type.length > 0 }" @click="toggle('type')">{{ translateUi("属性") }}</button>
               <button type="button" :class="{ on: panel === 'sleep' || sleep.length > 0 }" @click="toggle('sleep')">{{ translateUi("睡眠类型") }}</button>
               <button type="button" :class="{ on: panel === 'ing' || ing.length > 0 }" @click="toggle('ing')">{{ translateUi("食材") }}</button>
@@ -70,7 +71,7 @@ const scrollTarget = computed(() => {
             </div>
             <HorizontalStrip v-if="panel === 'spec'" :selection="spec"><div class="picker-opts">
               <button type="button" :class="{ on: !spec.length }" @click="spec = []">{{ translateUi('全部') }}</button>
-              <button v-for="s in specs" :key="s" type="button" :class="{ on: spec.includes(s) }" @click="toggleChoice(spec, s, specs)">{{ gameText(SPECIALTY_LABELS[s]) }}</button>
+              <button v-for="s in specs" :key="s" type="button" :class="{ on: spec.includes(s) }" @click="toggleChoice(spec, s, specs)"><PokemonSpecialtyMark :specialty="s" />{{ gameText(SPECIALTY_LABELS[s]) }}</button>
             </div></HorizontalStrip>
             <HorizontalStrip v-else-if="panel === 'type'" :selection="type"><div class="picker-opts">
               <button type="button" :class="{ on: !type.length }" @click="type = []">{{ translateUi("全部") }}</button>
@@ -107,7 +108,7 @@ const scrollTarget = computed(() => {
                         </div>
                       </button>
                     </div>
-                    <p class="muted">{{ translateUi("超梦等部分种类若缺定位/食材，对应筛选不会命中。") }}</p>
+                    <p class="muted">{{ translateUi("缺少专长或食材资料的宝可梦不会出现在对应的筛选结果中。") }}</p>
                   </div>
                 </custom-wrapper>
               </scroll-view>

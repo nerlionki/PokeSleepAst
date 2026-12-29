@@ -35,7 +35,7 @@ const left = computed(() => `rotate(${Math.max(progress.value.percent - 50, 0) *
 </template>
 <style scoped>
 .resource-loading { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; background: var(--ink); color: var(--text); font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
-.resource-loading-content { display: flex; flex-direction: column; align-items: center; gap: 24px; padding: 24px; text-align: center; }
+.resource-loading-content { display: flex; flex-direction: column; align-items: center; gap: 24px; padding: 24px; text-align: left; }
 .resource-loading-ring { position: relative; width: 96px; height: 96px; overflow: hidden; border-radius: 50%; background: var(--line); }
 .resource-ring-half { position: absolute; top: 0; width: 48px; height: 96px; overflow: hidden; }
 .resource-ring-right { right: 0; }

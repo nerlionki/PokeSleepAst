@@ -238,7 +238,7 @@
 
 <style scoped>
   .whistle-results { display:flex; align-items:stretch; gap:8px; }
-  .whistle-results > div { flex:1 1 0; display:flex; flex-direction:column; align-items:center; text-align:center; gap:4px; background:var(--ink-2); padding:10px; border-radius:8px; min-width:0; overflow-wrap:anywhere; }
+  .whistle-results > div { flex:1 1 0; display:flex; flex-direction:column; align-items:center; text-align:left; gap:4px; background:var(--ink-2); padding:10px; border-radius:8px; min-width:0; overflow-wrap:anywhere; }
   .whistle-results span { color:var(--muted); font-size:var(--font-12); }
   .whistle-member, .whistle-food {
     display: flex;

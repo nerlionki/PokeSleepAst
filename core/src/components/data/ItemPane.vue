@@ -129,7 +129,7 @@
 
 <style scoped>
 .item-category-grid { display: grid; gap: 6px; }
-.item-category-grid button { justify-content: center; min-width: 0; min-height: 44px; text-align: center; white-space: normal; overflow-wrap: anywhere; }
+.item-category-grid button { display:flex; align-items:center; justify-content: center; min-width: 0; min-height: 44px; text-align: left; white-space: normal; overflow-wrap: anywhere; }
 
 .item-detail-heading {
   display: flex;
@@ -168,7 +168,7 @@
   border-radius: 14px;
   background: var(--card);
   font-size: var(--font-11);
-  text-align: center;
+  text-align: left;
   overflow-wrap: anywhere;
 }
 .item-yield-row {

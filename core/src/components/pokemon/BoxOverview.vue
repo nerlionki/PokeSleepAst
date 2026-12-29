@@ -408,7 +408,7 @@
     max-width: 45%;
     margin: 0;
     font-size: var(--font-22);
-    text-align: center;
+    text-align: left;
     overflow-wrap: anywhere;
   }
   .overview-bonus-header h3 {
@@ -482,7 +482,7 @@
     border: 1px solid var(--line);
     color: var(--text);
     border-radius: 12px;
-    text-align: center;
+    text-align: left;
   }
   .ingredient-tile strong {
     font-size: var(--font-24);

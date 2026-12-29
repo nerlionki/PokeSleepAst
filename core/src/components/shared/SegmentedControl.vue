@@ -19,7 +19,7 @@ const model = defineModel<T>({ required: true })
 
 <style scoped>
 .ui-segmented { min-width: 0; max-width: 100%; }
-.ui-segmented-option { display: flex; align-items: center; justify-content: center; min-width: 0; min-height: 44px; padding: 6px 4px; border: 1px solid transparent; white-space: normal; text-align: center; line-height: 1.3; }
+.ui-segmented-option { display: flex; align-items: center; justify-content: center; min-width: 0; min-height: 44px; padding: 6px 4px; border: 1px solid transparent; white-space: normal; text-align: left; line-height: 1.3; }
 .ui-segmented-label { min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 .ui-segmented-option.on { background: var(--card); border-color: var(--amber); color: var(--amber); font-weight: 700; }
 .ui-segmented-option:disabled { opacity: 0.5; cursor: not-allowed; }

@@ -83,10 +83,9 @@ watch([width, wide, view, overviewOpen, () => filtered.value.length > 0], () => 
     @complete="completeFromOverview"
   />
   <div v-else :id="containerId" class="stack box-pane" :inert="ocrBusy">
-    <BoxToolbar :browser="browser" :collapsed="collapsed" @add="picking = true" @more="actionsOpen = !actionsOpen" />
+    <BoxToolbar :browser="browser" :collapsed="collapsed" :importing="ocrBusy" @add="picking = true" @import-shots="pickShots" @more="actionsOpen = !actionsOpen" />
     <BoxRecruitment :recent-import-uids="recentImportUids" :collapse-actions="!actionsOpen">
       <button class="btn ghost" type="button" @click="openOverview">{{ translateUi('Box 概览') }}</button>
-      <button class="btn ghost" type="button" :disabled="ocrBusy" @click="pickShots">{{ translateUi('导入') }}</button>
       <BoxTrainingPreview />
     </BoxRecruitment>
     <p v-if="ocrMsg" class="amber">{{ translateUi(ocrMsg) }}</p>
@@ -211,7 +210,7 @@ watch([width, wide, view, overviewOpen, () => filtered.value.length > 0], () => 
   .box-pane, .box-browse, .box-compact-grid, .box-detail-grid { width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box; }
   .box-browse-main { min-width: 0; width: 100%; max-width: 100%; box-sizing: border-box; }
   .box-compact-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; min-width: 0; }
-  .box-pending-card { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; text-align: center; gap: 10px; width: 100%; box-sizing: border-box; }
+  .box-pending-card { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; text-align: left; gap: 10px; width: 100%; box-sizing: border-box; }
   .box-pending-card .muted { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
   .box-pending-card .btn { flex: 0 0 auto; max-width: 100%; }
   .box-detail-grid { display: grid; grid-template-columns: minmax(0,1fr); gap: 14px; align-items: stretch; }

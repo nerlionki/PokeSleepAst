@@ -316,6 +316,6 @@ function edit(key: NumericActivityField, value: string) {
 .activity-settings-entry > span:last-child { flex: none; color: var(--muted); }
 .activity-up-grid { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
 .activity-up-card { flex: 1 1 76px; max-width: 100%; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 4px; border: 1px solid var(--line); border-radius: 10px; }
-.activity-up-name { font-size: var(--font-12); text-align: center; overflow-wrap: anywhere; }
+.activity-up-name { font-size: var(--font-12); text-align: left; overflow-wrap: anywhere; }
 .activity-up-remove { padding: 0; min-width: 44px; min-height: 44px; line-height: 1; border: 0; background: transparent; color: inherit; font-size: 20px; }
 </style>
