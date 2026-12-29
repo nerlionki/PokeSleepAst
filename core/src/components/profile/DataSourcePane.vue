@@ -21,7 +21,7 @@ async function select(context: ResourceContext) {
     <h3>{{ translateUi("数据源") }}</h3>
     <div class="data-source-row"><span class="muted">{{ translateUi("当前") }}</span><strong>{{ current === 'test' ? translateUi("测试源") : translateUi("正式数据源") }}</strong></div>
     <div v-if="snapshot" class="data-source-row"><span class="muted">{{ translateUi("资料版本") }}</span><strong>{{ String(snapshot.manifest.version) }}</strong></div>
-    <p v-else class="amber">{{ translateUi("网络数据未就绪，正在使用本地兜底资料") }}</p>
+    <p v-else class="amber">{{ translateUi("网络资料加载失败，当前使用本地资料") }}</p>
     <div class="row data-source-options">
       <button v-for="item in (['prod', 'test'] as const)" :key="item" class="btn ghost" :class="{ 'data-source-current': current === item }" type="button" :aria-pressed="current === item" :disabled="busy || taskNavigationLocked || current === item" @click="select(item)">{{ item === 'prod' ? translateUi("正式数据源") : translateUi("测试源") }}</button>
     </div>

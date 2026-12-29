@@ -1,6 +1,7 @@
 import { loadJson, saveJson } from './storage'
 import { resourceContext, type ResourceContext } from '../../../core/src/resources/runtime'
 const environment = wx.getAccountInfoSync().miniProgram.envVersion
+export const bundleRetryMessage = '暂无礼包资料，请重新打开小程序'
 export const showPreviewFeatures = environment === 'develop' || environment === 'trial'
 export const canSwitchDataSource = showPreviewFeatures
 export async function selectedDataSource(): Promise<ResourceContext> {

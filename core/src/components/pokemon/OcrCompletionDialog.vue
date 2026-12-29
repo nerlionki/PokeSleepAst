@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LevelSelector from '../shared/LevelSelector.vue'
 import Dialog from '#platform/Dialog.vue'
 import { gameText, t as translateUi } from '../../ui/i18n'
 
@@ -39,9 +40,15 @@ function pause() { emit('pause', completed.value) }
         </div>
         <p class="muted">{{ translateUi("已导入 Box。下列字段未识别，请选择或确认；已识别内容会保留。稍后补全会保存已选项。") }}</p>
         <div v-for="field in fields" :key="field" class="field">
-          <label :for="`ocr-${field}`">{{ OCR_FIELD_LABELS[field] }}</label>
+          <label v-if="field !== 'level' && field !== 'skillLevel'" :for="`ocr-${field}`">{{ OCR_FIELD_LABELS[field] }}</label>
           <template v-if="field === 'level' || field === 'skillLevel'">
-            <input :id="`ocr-${field}`" v-model="selections[field]" type="number" :min="INPUT_LIMITS.selections_field.min" :max="field === 'level' ? POKEMON_LEVEL_MAX : skillMax" :placeholder="translateUi('请输入等级')">
+            <LevelSelector
+              :label="translateUi(OCR_FIELD_LABELS[field])"
+              :model-value="selections[field] ? Number(selections[field]) : null"
+              :min="INPUT_LIMITS.selections_field.min"
+              :max="field === 'level' ? POKEMON_LEVEL_MAX : skillMax"
+              @update:model-value="value => { if (value != null) selections[field] = String(value) }"
+            />
             <button class="btn ghost" type="button" @click="selections[field] = String(pokemon[field])">{{ translateUi("确认使用当前值") }} {{ pokemon[field] }}</button>
           </template>
           <select v-else :id="`ocr-${field}`" v-model="selections[field]">

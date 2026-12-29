@@ -123,9 +123,10 @@ const percent = (value?: number) => typeof value === 'number' && Number.isFinite
       </div>
     </section>
     <p v-if="pending" class="amber">{{ pending }} {{ t('项待补全') }}</p>
+    <p v-if="!selectedSkill" class="muted">{{ t('资料暂不完整，无法计算') }}</p>
     <div class="v6-toolbar">
       <button type="button" class="btn" @click="emit('edit')">{{ t('编辑') }}</button>
-      <button type="button" class="btn ghost" @click="emit('compare')">{{ t('个体对比') }}</button>
+      <button type="button" class="btn ghost" :disabled="!selectedSkill" @click="emit('compare')">{{ t('个体对比') }}</button>
       <button v-if="pending" type="button" class="btn ghost" @click="emit('complete')">{{ t('补全') }}</button>
       <button type="button" class="btn ghost" @click="emit('remove')">{{ t('删除') }}</button>
     </div>

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import DrawSummary from './DrawSummary.vue'
+import { activityValues, researchActivity } from '../../calc/activities'
 import PlanCampTicket from './PlanCampTicket.vue'
 import { usePlanCampTicket } from '../../composables/usePlanCampTicket'
 import { gameText, sleepStyleText, t as translateUi } from '../../ui/i18n'
@@ -12,7 +14,7 @@ import { storeToRefs } from 'pinia'
 import type { EncounterGoal } from '../../calc/encounterPlan'
 import { availableBabyPokemonIds, babyEfficiencyIslands, EFFICIENCY_SLEEP_TYPES } from '../../calc/babyEfficiency'
 import { completionTargets } from '../../calc/completionEfficiency'
-import { EVENT_BONUSES, raeSleepStyleId, resolveSleepStyleRef } from '../../calc/sleep'
+import { drowsyPower, EVENT_BONUSES, raeSleepStyleId, resolveSleepStyleRef } from '../../calc/sleep'
 import { eventMixLabel, normalizeEventMix } from '../../calc/sleepRules'
 import { useEncounterActivity } from '../../composables/useEncounterAvailability'
 import { useActivities } from '../../composables/useActivities'
@@ -84,6 +86,22 @@ const resultStyle = computed(() => {
 })
 const statistic = computed({ get: () => options.value.completionStatistic ?? 'first-hit', set: (value: 'first-hit' | 'expectation') => { options.value.completionStatistic = value } })
 const probabilityResult = computed(() => isStyle.value && result.value?.options.completionStatistic !== 'expectation')
+// The search may return an interval, not one fixed Snorlax strength.
+const drawPowers = computed(() => {
+  const data = result.value
+  if (!data) return []
+  const interval = (isCandy.value ? data.candy : data.catch).intervals[0]
+  if (!interval) return []
+  const config = data.options
+  const effects = activityValues(researchActivity(config.activity), interval.islandId, undefined, 240, {
+    drowsyPowerMultiplier: config.eventMult, eventMix: normalizeEventMix(config.eventMix)
+  })
+  return interval.sleeps.map(sleep => {
+    const power = (energy: number) => drowsyPower(sleep.score, energy, effects.drowsyPowerMultiplier).toLocaleString('zh-CN')
+    const low = power(interval.min)
+    return interval.max == null ? '≥ ' + low : interval.min === interval.max ? low : low + ' – ' + power(interval.max)
+  })
+})
 const canCalculate = computed(() => isStyle.value ? validStyle.value && islands.value.length > 0 : babyIds.value.includes(options.value.pokeId))
 if (props.adding) watch(canCalculate, value => emit('valid', value), { immediate: true })
 </script>
@@ -135,6 +153,13 @@ if (props.adding) watch(canCalculate, value => emit('valid', value), { immediate
       <p v-if="dirty" class="amber">{{ translateUi("参数已修改，请重新计算更新结果。") }}</p>
       <p class="card muted"><strong>{{ gameText(resultName) }}</strong><template v-if="resultStyle"> · {{ resultStyle.stars }}★ {{ sleepStyleText(resultStyle) }}</template> · <template v-if="result.options.precision === 'low'">{{ result.options.iterations.toLocaleString('zh-CN') }} {{ translateUi("次模拟 · 睡意之力 ×") }}</template><template v-else>{{ translateUi("睡意之力") }} ×</template>{{ result.options.eventMult }} {{ translateUi("· 跨类型：") }}{{ translateUi(eventMixLabel(result.options.eventMix)) }} {{ translateUi("· 露营券：") }}{{ result.options.campTicket ? translateUi("开启") : translateUi("关闭") }} · {{ result.options.island === 'all' ? translateUi("全部岛屿") : gameText(ISLANDS.find(island => island.id === result?.options.island)?.name) }}{{ translateUi("。以下为本次搜索中该指标最高的方案。") }}</p>
       <BabyEfficiencyResult :key="JSON.stringify(result.options)" :title="probabilityResult ? translateUi('每日补齐概率最高') : isCandy ? translateUi('家族糖果最多') : translateUi('遇见只数最多')" :unit="isCandy ? '颗' : '只'" :optimum="isCandy ? result.candy : result.catch" :precision="result.options.precision" :probability="probabilityResult" :curves="result.curves" :curve-goal="isCandy ? 'candy' : 'catch'">
+        <template #summary>
+          <DrawSummary v-if="drawPowers.length" :powers="drawPowers" :camp="result.options.campTicket"
+            :poke-id="result.options.pokeId" :target="gameText(resultName) + (resultStyle ? ' · ' + resultStyle.stars + '★ ' + sleepStyleText(resultStyle) : '')"
+            :probability="probabilityResult ? result.catch.value : undefined"
+            :count="!isCandy && !probabilityResult ? result.catch.value : undefined"
+            :candy="isCandy ? result.candy.value : undefined" />
+        </template>
         <template v-if="isCandy || isStyle" #aside>
           <section v-if="isCandy" class="card v6-section-stack">
             <h3>{{ translateUi("家族范围") }}</h3>

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+  import DrawSummary from './DrawSummary.vue';
+  import { speciesName } from '../../calc/boxFilter';
   import { formatExpectation } from '../../ui/expectation';
   import { isRewardKind } from '../../calc/splitRewards';
   import SplitRewardComparison from './SplitRewardComparison.vue';
@@ -56,6 +58,27 @@
       ? translateUi('期望 {value} 颗 / 天', { value })
       : translateUi('期望 {value} 只 / 天', { value });
   }
+  // Bind every figure to the same winning schedule, never to separate maxima.
+  const focused = ref(0)
+  const targets = computed(() => props.result.options.targets.flatMap((target, index) => {
+    const candidate = groups.value[0]?.first
+    if (!candidate || !target.pokeId || isRewardKind(target.kind)) return []
+    const requested = props.metricIndex == null ? undefined : props.result.metrics[props.metricIndex]
+    if (requested && requested.targetIndex !== index) return []
+    const metric = props.result.metrics.findIndex(item => item.targetIndex === index)
+    if (metric < 0) return []
+    const value = (kind: string) => {
+      const i = props.result.metrics.findIndex(item => item.targetIndex === index && item.kind === kind)
+      return i < 0 ? undefined : candidate.values[i]
+    }
+    return [{
+      index, pokeId: target.pokeId,
+      name: target.kind === 'style' ? gameText(props.metricLabels[metric]) : gameText(speciesName(target.pokeId)),
+      probability: value('probability'), count: value('count'), candy: value('candy')
+    }]
+  }))
+  const currentTarget = computed(() => targets.value[focused.value] ?? targets.value[0])
+  const powers = computed(() => groups.value[0]?.first.sleeps.map(sleep => format(sleep.power)) ?? [])
   const mainValue = computed(() => {
     const metric =
       props.metricIndex == null
@@ -89,6 +112,15 @@
       }}
     </p>
     <template v-else-if="!compact || showDetails">
+      <template v-if="currentTarget">
+        <div v-if="targets.length > 1" class="picker-filters">
+          <button v-for="(target, index) in targets" :key="target.index" type="button" :class="{ on: focused === index }" @click="focused = index">{{ target.name }} · {{ translateUi(target.probability != null ? '概率' : target.count != null ? '只数' : '糖果') }}</button>
+        </div>
+        <span v-if="optimum.indices.length > 1" class="muted">{{ translateUi('下方展示首个并列方案') }}</span>
+        <DrawSummary :powers="powers" :camp="result.options.campTicket"
+          :poke-id="currentTarget.pokeId" :target="currentTarget.name"
+          :probability="currentTarget.probability" :count="currentTarget.count" :candy="currentTarget.candy" />
+      </template>
       <SplitRewardComparison
         v-if="metricIndex != null && isRewardKind(result.metrics[metricIndex]!.kind)"
         :result="result" :metric-index="metricIndex" />

@@ -6,12 +6,12 @@ import { PokemonSpecialty, SPECIALTY_LABELS, specialtyId } from '../../calc/poke
 const props = defineProps<{ specialty?: string | PokemonSpecialty | null; showLabel?: boolean; selected?: boolean }>()
 const id = computed(() => specialtyId(props.specialty))
 const label = computed(() => id.value !== undefined && SPECIALTY_LABELS[id.value] ? gameText(SPECIALTY_LABELS[id.value]) : '？')
-const kind = computed(() => ({
+const kind = computed(() => id.value === undefined ? 'unknown' : ({
   [PokemonSpecialty.Berry]: 'berry',
   [PokemonSpecialty.Ingredient]: 'ingredient',
   [PokemonSpecialty.Skill]: 'skill',
   [PokemonSpecialty.All]: 'all',
-} as const)[id.value as PokemonSpecialty] ?? 'unknown')
+} as const)[id.value] ?? 'unknown')
 </script>
 <template>
   <span class="pokemon-specialty-mark" :aria-label="label" :title="label">

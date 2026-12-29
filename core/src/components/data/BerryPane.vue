@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DialogScroll from '#platform/DialogScroll.vue'
   import { gameText } from '../../ui/i18n';
   import clientDefaults from '../../data/client-defaults.resource';
 
@@ -51,8 +52,10 @@
         </button>
       </div>
     </div>
-    <div v-if="wide && preview" class="v6-pane-detail card">
-      <BerryDetails :current="preview" :tab="tab" show-title @update:tab="tab = $event" />
+    <div v-if="wide && preview" class="v6-pane-detail card catalog-preview">
+      <DialogScroll :key="preview.name">
+        <BerryDetails :current="preview" :tab="tab" show-title @update:tab="tab = $event" />
+      </DialogScroll>
     </div>
     <DrawerSheet v-if="!wide && current" :title="gameText(current.name)" @close="open = ''">
       <BerryDetails :current="current" :tab="tab" @update:tab="tab = $event" />

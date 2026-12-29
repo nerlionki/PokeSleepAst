@@ -38,7 +38,8 @@ const curveSeries = computed(() => {
       <section class="card v6-section-stack efficiency-result">
         <header class="v6-section-stack result-header">
           <h3>{{ translateUi(title) }}</h3>
-          <strong v-if="optimum.intervals.length" class="result-value">{{ probability ? format(optimum.value * 100) : formatExpectation(optimum.value) }} {{ probability ? translateUi("% / 天") : translateUi("{arg1}/天", { arg1: String(unit) }) }}</strong>
+          <slot name="summary" />
+          <strong v-if="!$slots.summary && optimum.intervals.length" class="result-value">{{ probability ? format(optimum.value * 100) : formatExpectation(optimum.value) }} {{ probability ? translateUi("% / 天") : translateUi("{arg1}/天", { arg1: String(unit) }) }}</strong>
         </header>
         <p v-if="!optimum.intervals.length" class="muted">{{ translateUi("本次搜索没有遇到目标的方案。") }}</p>
         <p v-else class="muted">{{ probability ? translateUi("本次模拟搜索结果") : precision === 'high' ? translateUi("已比较全部拆分比例与能量候选点") : translateUi("近似搜索结果，可用高精度核对") }} · {{ optimum.intervals.length }} {{ translateUi("个推荐方案") }}</p>

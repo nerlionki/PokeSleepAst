@@ -12,7 +12,7 @@ import { useBoxStore } from '../../stores/box'
 import { usePanelPlans } from '../../stores/panelPlans'
 import { gameText, t } from '../../ui/i18n'
 
-const props = defineProps<{ recentImportUids: readonly string[] }>()
+const props = defineProps<{ recentImportUids: readonly string[]; collapseActions?: boolean }>()
 const router = useRouter()
 const box = useBoxStore()
 const store = usePanelPlans()
@@ -76,8 +76,8 @@ const skillName = (id: string) => gameText(SUBSKILLS.find(skill => skill.id === 
 </script>
 
 <template>
-  <div class="stack">
-    <div class="row">
+  <div v-show="!collapseActions || recent.length" class="stack">
+    <div v-show="!collapseActions" class="row">
       <slot />
       <button class="btn ghost" type="button" :disabled="!store.ready" @click="show">{{ t('招募心愿单') }}</button>
     </div>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DialogScroll from '#platform/DialogScroll.vue'
 import { gameText, t as translateUi } from '../../ui/i18n'
 import clientDefaults from '../../data/client-defaults.resource'
 
@@ -120,8 +121,10 @@ function shift(step: number) {
       </div>
     </section>
     </div>
-    <div v-if="wide && preview" class="v6-pane-detail card">
-      <RecipeDetails :recipe="preview" :level="levelOf(preview)" show-title :editable-level="openedLevelKey != null" @update:level="updateLevel" />
+    <div v-if="wide && preview" class="v6-pane-detail card catalog-preview">
+      <DialogScroll :key="preview.announcementKey || preview.id">
+        <RecipeDetails :recipe="preview" :level="levelOf(preview)" show-title :editable-level="openedLevelKey != null" @update:level="updateLevel" />
+      </DialogScroll>
     </div>
     <RecipeSheet v-if="!wide && opened" :recipe="opened" :level="levelOf(opened)" :editable-level="openedLevelKey != null" @update:level="updateLevel" @close="opened = null" />
   </div>

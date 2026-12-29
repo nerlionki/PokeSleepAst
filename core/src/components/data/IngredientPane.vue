@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DialogScroll from '#platform/DialogScroll.vue'
 import { t as translateUi, gameText } from '../../ui/i18n'
 import { ANNOUNCED } from '../../calc/announcedContent'
 import clientDefaults from '../../data/client-defaults.resource'
@@ -60,8 +61,10 @@ function toggle(id: number) {
       <IngredientDetails v-if="!wide && openId === i.id" class="acc-body plain" :i="i" />
     </article>
     </div>
-    <div v-if="wide && preview" class="v6-pane-detail card">
-      <IngredientDetails :i="preview" show-title />
+    <div v-if="wide && preview" class="v6-pane-detail card catalog-preview">
+      <DialogScroll :key="preview.id">
+        <IngredientDetails :i="preview" show-title />
+      </DialogScroll>
     </div>
   </div>
 </template>

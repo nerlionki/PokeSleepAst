@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DialogScroll from '#platform/DialogScroll.vue'
   import { gameText, t as translateUi } from '../../ui/i18n';
 
   import clientDefaults from '../../data/client-defaults.resource';
@@ -133,9 +134,11 @@
       />
     </article>
     </div>
-    <div v-if="wide && preview" class="v6-pane-detail card">
-      <IslandDetails :i="preview" show-title :view="view" :groups="groups(preview.id)" :folded="folded"
-        @update:view="view = $event" @toggle-sleep="toggleSleep" />
+    <div v-if="wide && preview" class="v6-pane-detail card catalog-preview">
+      <DialogScroll :key="preview.id">
+        <IslandDetails :i="preview" show-title :view="view" :groups="groups(preview.id)" :folded="folded"
+          @update:view="view = $event" @toggle-sleep="toggleSleep" />
+      </DialogScroll>
     </div>
   </div>
 </template>

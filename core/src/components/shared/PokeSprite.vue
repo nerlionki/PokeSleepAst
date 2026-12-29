@@ -40,7 +40,7 @@ function onError() {
 <style scoped>
 .sprite-frame { position: relative; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
 .sprite-image { width: 100%; height: 100%; object-fit: contain; }
-.sprite-ribbon { position: absolute; top: -2px; right: -2px; width: 44%; height: 44%; object-fit: contain; pointer-events: none; z-index: 1; }
+.sprite-ribbon { position: absolute; top: -2px; right: -2px; width: var(--sprite-ribbon-size, 44%); height: var(--sprite-ribbon-size, 44%); object-fit: contain; pointer-events: none; z-index: 1; }
 .sprite-label { font-size: 1em; font-weight: 600; text-align: center; }
 .sprite-frame.lg .sprite-label { font-size: 1.5em; }
 .sprite-shiny { position: absolute; top: 0; right: 0; font-size: 11px; line-height: 16px; padding: 0 3px; border-radius: 4px; color: var(--on-sage); background: var(--sage); }

@@ -2,7 +2,7 @@
 import { t as translateUi, gameText } from '../../ui/i18n'
 import { INPUT_RANGES } from '../../calc/inputRanges'
 import { computed } from 'vue'
-import { POKEDEX } from '../../calc/data'
+import { POKEDEX, ingredientById } from '../../calc/data'
 import { isFinalEvolution } from '../../calc/evolution'
 import { ingredientColumns } from '../../calc/ingredients'
 const INPUT_LIMITS = INPUT_RANGES.RecipeSheet
@@ -26,6 +26,35 @@ const INPUT_LIMITS = INPUT_RANGES.RecipeSheet
     editableLevel?: boolean;
     showTitle?: boolean;
   }>();
+
+  const ingredientEnergy = computed(() => {
+    const { ingredients, mix, pot } = props.recipe
+    if (mix || !ingredients.length || pot <= 0) return null
+    const colors = ['#49b991', '#efa654', '#8985e6', '#e47592', '#53b7df', '#b3bb63']
+    const parts: { id: number; name: string; value: number; color: string }[] = []
+    let count = 0
+    for (const [index, ingredient] of ingredients.entries()) {
+      const energy = ingredientById(ingredient.id)?.energy
+      if (ingredient.count == null || ingredient.count <= 0 || !Number.isFinite(ingredient.count)
+        || energy == null || energy <= 0 || !Number.isFinite(energy)) return null
+      count += ingredient.count
+      parts.push({ id: ingredient.id, name: ingredient.name, value: ingredient.count * energy, color: colors[index % colors.length]! })
+    }
+    // Don't display a misleading distribution for partially announced recipes.
+    if (count !== pot) return null
+    const total = parts.reduce((sum, part) => sum + part.value, 0)
+    if (!Number.isFinite(total) || total <= 0) return null
+    let edge = 0
+    const stops: string[] = []
+    const slices = parts.map((part, index) => {
+      const percent = part.value / total * 100
+      const start = edge
+      edge = index === parts.length - 1 ? 100 : edge + percent
+      stops.push(part.color + ' ' + start + '%', part.color + ' ' + edge + '%')
+      return { ...part, percent: percent.toFixed(1) }
+    })
+    return { slices, background: 'conic-gradient(' + stops.join(', ') + ')' }
+  })
 
   const suppliers = computed(() => {
     const ingredients = new Set(props.recipe.ingredients.map(ingredient => ingredient.id))
@@ -66,6 +95,22 @@ const INPUT_LIMITS = INPUT_RANGES.RecipeSheet
       <div><span>{{ translateUi('基础能量') }}</span><strong>{{ recipe.baseEnergy == null ? translateUi('还未公布') : recipe.baseEnergy.toLocaleString('zh-CN') }}</strong></div>
       <div><span>{{ translateUi('锅容量') }}</span><strong>{{ recipe.pot > 0 ? recipe.pot : recipe.mix ? translateUi('不限') : translateUi('还未公布') }}</strong></div>
       <div><span>{{ translateUi('能量倍率') }}</span><strong>{{ recipe.bonus == null ? translateUi('还未公布') : bonusLabel(recipe.bonus) }}</strong></div>
+    </div>
+    <div v-if="ingredientEnergy" class="stack">
+      <h4>{{ translateUi('食材能量') }}</h4>
+      <div class="recipe-energy-chart">
+        <div class="recipe-energy-pie" :style="{ background: ingredientEnergy.background }" aria-hidden="true" />
+        <div class="recipe-energy-legend">
+          <div v-for="slice in ingredientEnergy.slices" :key="slice.id" class="recipe-energy-slice">
+            <div class="recipe-energy-dot" :style="{ backgroundColor: slice.color }" />
+            <IngredientIcon :id="slice.id" :name="slice.name" small />
+            <div class="recipe-energy-label">
+              <div>{{ gameText(slice.name) }}</div>
+              <strong>{{ slice.value.toLocaleString('zh-CN') }}</strong> · {{ slice.percent }}%
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
     <p v-if="recipe.nameUnannounced" class="muted">{{ translateUi("食谱名称还未公布") }}</p>
     <div v-if="recipe.ingredients.length" class="stack">
@@ -109,6 +154,12 @@ const INPUT_LIMITS = INPUT_RANGES.RecipeSheet
 </template>
 
 <style scoped>
+.recipe-energy-chart { display: flex; align-items: center; justify-content: space-evenly; flex-wrap: wrap; gap: 12px; }
+.recipe-energy-pie { width: 128px; height: 128px; max-width: 100%; border-radius: 50%; flex: none; }
+.recipe-energy-legend { display: grid; flex: 1 1 150px; min-width: 0; max-width: 100%; gap: 8px; font-size: var(--font-13); }
+.recipe-energy-slice { display: flex; align-items: center; gap: 6px; }
+.recipe-energy-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.recipe-energy-label { min-width: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .recipe-ingredient { align-items: center; }
 .recipe-suppliers { display: flex; flex-wrap: wrap; gap: 4px 6px; }
 .recipe-supplier.sprite { width: 38px; height: 38px; }

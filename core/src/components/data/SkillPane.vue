@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DialogScroll from '#platform/DialogScroll.vue'
   import { t as translateUi, gameText } from '../../ui/i18n';
   import clientDefaults from '../../data/client-defaults.resource';
 
@@ -153,8 +154,10 @@
         </article>
       </section>
       </div>
-      <div v-if="wide && preview" class="v6-pane-detail card">
-        <SkillSummary :skill="preview" show-title @detail="detailId = $event" />
+      <div v-if="wide && preview" class="v6-pane-detail card catalog-preview">
+        <DialogScroll :key="preview.id">
+          <SkillSummary :skill="preview" show-title @detail="detailId = $event" />
+        </DialogScroll>
       </div>
     </div>
 

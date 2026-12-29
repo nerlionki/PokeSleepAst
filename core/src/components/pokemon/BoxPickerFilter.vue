@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import BerryIcon from '../shared/BerryIcon.vue'
 import FilterOptionsScroll from '#platform/FilterOptionsScroll.vue'
 import { computed, shallowRef, ref, watch } from 'vue'
 import { boxLabel, boxMatches, EMPTY_BOX_QUERY, FILTER_CATALOG, filterCount } from '../../calc/boxFilter'
@@ -82,7 +83,9 @@ function reset() {
           <button type="button" :class="{ on: !query[active.key].length }" @click="query[active.key] = []">{{ t('全部') }}</button>
           <button v-for="choice in active.choices" :key="choice.id" type="button"
             :class="{ on: query[active.key].includes(String(choice.id)) }"
-            @click="toggleChoice(query[active.key], String(choice.id), active.choices.map(item => String(item.id)))">{{ gameText(choice.name) }}</button>
+            @click="toggleChoice(query[active.key], String(choice.id), active.choices.map(item => String(item.id)))">
+            <BerryIcon v-if="active.key === 'berryType'" :name="choice.name" small />{{ gameText(choice.name) }}
+          </button>
         </div>
       </FilterOptionsScroll>
     </template>

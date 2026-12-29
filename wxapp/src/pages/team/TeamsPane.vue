@@ -32,12 +32,9 @@ watch([editing, creating], () => { void refresh() }, { flush: "post" })
     <template v-if="!editing">
       <div :class="{ 'v6-responsive-split': wide }" :style="layoutStyle">
       <div class="v6-pane-main v6-section-stack">
-      <div class="v6-toolbar team-list-header">
-        <h2>{{ translateUi('我的队伍') }}</h2>
-        <button class="btn" type="button" aria-haspopup="dialog" @click="create">
-          ＋ {{ translateUi('新建队伍') }}
-        </button>
-      </div>
+      <button class="btn sage team-create" type="button" aria-haspopup="dialog" @click="create">
+        ＋ {{ translateUi('新建队伍') }}
+      </button>
       <p v-if="!teams.length" class="muted">
         {{ translateUi('还没有队伍，先从盒子选择或添加自定义宝可梦。') }}
       </p>
@@ -55,7 +52,7 @@ watch([editing, creating], () => { void refresh() }, { flush: "post" })
         >
           <div class="row team-list-name"><strong>{{ teamName(item.name) }}</strong><span v-if="roster.activeTeamId === item.id" class="chip">{{ translateUi('已选中') }}</span></div>
           <div class="team-slot-icons">
-            <template v-for="(uid, index) in item.slots" :key="index">
+            <div v-for="(uid, index) in item.slots" :key="index" class="team-position">
               <PokeSprite
                 v-if="uid && member(uid, item.customs)"
                 :id="member(uid, item.customs)!.pokeId"
@@ -64,20 +61,20 @@ watch([editing, creating], () => { void refresh() }, { flush: "post" })
                   item.tunes[uid]?.ribbonHours
                 "
               />
-              <span v-else class="slot-empty team-empty-icon" :aria-label="translateUi('空位')">＋</span>
-            </template>
+              <span v-else class="team-empty-icon" :aria-label="translateUi('空位')">＋</span>
+            </div>
           </div>
-          <div class="row team-list-count"><span>{{ translateUi('成员') }}</span><b>{{ item.slots.filter(uid => uid && member(uid, item.customs)).length }}/5</b></div>
+          <div class="row team-list-count"><span>{{ translateUi('成员') }}</span><b>{{ item.slots.filter(uid => uid && member(uid, item.customs)).length }} / 5</b></div>
         </button>
         <div class="v6-toolbar team-entry-actions">
           <button
             type="button"
-            class="btn ghost"
+            class="btn sage"
             @click="navigate('detail', item.id)"
           >
             {{ translateUi('详情') }}
           </button>
-          <button type="button" class="btn ghost rose" @click="removeTeam(item.id)">
+          <button type="button" class="btn ghost" @click="removeTeam(item.id)">
             {{ translateUi('删除队伍') }}
           </button>
         </div>
@@ -85,10 +82,7 @@ watch([editing, creating], () => { void refresh() }, { flush: "post" })
         <p class="muted">{{ translateUi('点击计算本队产量') }}</p>
       </div>
       <div v-if="!creating && active" class="v6-pane-detail v6-section-stack">
-        <section class="card v6-section-stack" :aria-label="translateUi('选中队伍产量')">
-          <h3>{{ translateUi('选中队伍产量') }}</h3>
-          <TeamRosterPane :key="active.id + '-summary'" summary-only />
-        </section>
+        <TeamRosterPane :key="active.id + '-summary'" summary-only />
       </div>
       </div>
     </template>
@@ -123,9 +117,7 @@ watch([editing, creating], () => { void refresh() }, { flush: "post" })
     width: 100%;
   }
   .teams-pane .team-entry.selected {
-    outline: 2px solid var(--sage);
-    outline-offset: -2px;
-    background: var(--ink-2);
+    border-color: var(--line);
   }
   .teams-pane .team-select {
     flex: 1;
@@ -151,11 +143,16 @@ watch([editing, creating], () => { void refresh() }, { flush: "post" })
     flex-wrap: wrap;
   }
 
-.teams-pane .team-list-header { justify-content: space-between; align-items: baseline; }
+.team-create { width: 100%; min-height: 46px; }
+.team-list-name .chip { color:var(--sage); background:rgba(127,206,192,.12); }
+.team-list-count b { color:var(--sage); }
+.team-position { display:flex; justify-content:center; align-items:center; height:76px; min-width:0; border:1px solid var(--line); border-radius:14px; overflow:hidden; }
+.team-position .team-empty-icon { color:var(--sage); font-size:24px; font-weight:bold; }
 .teams-pane .team-entry { flex-direction: column; align-items: stretch; min-width: 0; }
-.teams-pane .team-list-name, .teams-pane .team-list-count { justify-content: space-between; flex-wrap: wrap; }
-.teams-pane .team-slot-icons { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
-.teams-pane .team-empty-icon { width: 44px; height: 44px; }
+.team-entry .team-list-name { justify-content:flex-start; gap:12px; }
+.team-entry .team-list-count { justify-content:space-between; }
+.team-entry .team-slot-icons { display:grid; gap:7px; grid-template-columns:repeat(5,minmax(0,1fr)); width:100%; margin:4px 0; }
+
 .teams-pane .team-entry-actions { width: 100%; }
 .teams-pane .team-entry-actions > button { flex: 1 1 100px; min-height: 44px; }
 </style>

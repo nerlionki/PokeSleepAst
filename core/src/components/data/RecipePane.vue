@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import Dialog from '#platform/Dialog.vue'
+import DialogScroll from '#platform/DialogScroll.vue'
 import { gameText, t as translateUi } from '../../ui/i18n'
 
 
@@ -31,7 +33,8 @@ const query = shallowRef('')
 const pageSize = 8
 const visibleCount = shallowRef(pageSize)
 const ingredients = ref<string[]>([])
-const showIngredients = shallowRef(false)
+const tools = shallowRef<'filter' | 'sort' | null>(null)
+const draft = ref<string[]>([])
 const category = shallowRef<MealCategorySelection>((components_data_RecipePane_config_clientDefaults.categoryViewInitial ?? 'all') as MealCategorySelection)
 const sort = shallowRef<'energy' | 'pot'>('energy')
 const ascending = shallowRef(false)
@@ -60,7 +63,14 @@ const list = computed(() => {
 watch(list, () => { visibleCount.value = pageSize })
 const shown = computed(() => list.value.slice(0, visibleCount.value))
 const preview = computed(() => shown.value.find(row => row === opened.value) ?? shown.value[0])
-function resetFilters() { ingredients.value = [] }
+function editIngredients() {
+  draft.value = [...ingredients.value]
+  tools.value = 'filter'
+}
+function applyIngredients() {
+  ingredients.value = draft.value
+  tools.value = null
+}
 function open(recipe: RecipeDisplayRow) {
   if (props.selectable) {
     if (!props.disabled) emit('pick', recipe.id)
@@ -78,35 +88,34 @@ function levelOf(recipe: RecipeDisplayRow) {
     <div class="stack" :class="{ 'v6-pane-main': !selectable }">
     <input v-if="selectable" v-model="query" class="picker-search" :aria-label="translateUi('搜索食谱或食材')" :placeholder="translateUi('搜索食谱或食材')">
     <RecipeCategoryTabs v-model="category" />
-    <div class="picker-filters">
-      <button type="button" :aria-expanded="showIngredients" @click="showIngredients = !showIngredients">{{ showIngredients ? translateUi("收起食材") : translateUi("展开食材") }}{{ ingredients.length ? translateUi("（已选 {arg1}）", { arg1: String(ingredients.length) }) : '' }}</button>
-      <button type="button" class="ghost" @click="resetFilters">{{ translateUi("重置筛选") }}</button>
+    <div class="v6-toolbar">
+      <span class="muted recipe-count">{{ list.length }} {{ translateUi("道") }}</span>
+      <button type="button" class="btn ghost" @click="editIngredients">{{ translateUi('筛选') }}{{ ingredients.length ? ' · ' + ingredients.length : '' }}</button>
+      <button type="button" class="btn ghost" @click="tools = 'sort'">{{ translateUi('排序') }} · {{ translateUi(sort === 'pot' ? '锅容量' : '基础能量') }} {{ ascending ? '↑' : '↓' }}</button>
     </div>
-    <section v-if="showIngredients" class="stack">
+    <Dialog v-if="tools === 'filter'" :title="translateUi('筛选')" @close="tools = null">
       <p class="muted">{{ translateUi("包含任一所选食材") }}</p>
       <div class="picker-opts">
-        <button type="button" :class="{ on: !ingredients.length }" @click="ingredients = []">{{ translateUi("全部") }}</button>
-        <button v-for="ingredient in ingredientOptions" :key="ingredient.key" type="button" :class="{ on: ingredients.includes(ingredient.key) }" :aria-pressed="ingredients.includes(ingredient.key)" @click="toggleChoice(ingredients, ingredient.key, ingredientOptions.map(item => item.key))"><IngredientIcon :id="ingredient.imageId" :name="ingredient.name" small />{{ gameText(ingredient.name) }}</button>
+        <button type="button" :class="{ on: !draft.length }" @click="draft = []">{{ translateUi("全部") }}</button>
+        <button v-for="ingredient in ingredientOptions" :key="ingredient.key" type="button" :class="{ on: draft.includes(ingredient.key) }" :aria-pressed="draft.includes(ingredient.key)" @click="toggleChoice(draft, ingredient.key, ingredientOptions.map(item => item.key))"><IngredientIcon :id="ingredient.imageId" :name="ingredient.name" small />{{ gameText(ingredient.name) }}</button>
       </div>
-    </section>
-    <div class="recipe-tools v6-toolbar">
-      <span v-if="!selectable" class="muted recipe-count">{{ list.length }} {{ translateUi("道") }}</span>
-      <label>
-        {{ translateUi("排序") }}
-        <select v-model="sort">
-          <option value="energy">{{ translateUi("基础能量") }}</option>
-          <option value="pot">{{ translateUi("锅容量") }}</option>
-        </select>
-      </label>
-      <label>
-        {{ translateUi("顺序") }}
-        <select v-model="ascending">
-          <option :value="false">{{ translateUi("从高到低") }}</option>
-          <option :value="true">{{ translateUi("从低到高") }}</option>
-        </select>
-      </label>
-    </div>
-    <p v-if="selectable" class="muted">{{ list.length }} {{ translateUi("道") }}</p>
+      <template #footer>
+        <button type="button" class="btn ghost" @click="draft = []">{{ translateUi('重置') }}</button>
+        <button type="button" class="btn sage" @click="applyIngredients">{{ translateUi('完成') }}</button>
+      </template>
+    </Dialog>
+    <Dialog v-if="tools === 'sort'" :title="translateUi('排序')" @close="tools = null">
+      <div class="seg">
+        <button type="button" :class="{ on: sort === 'energy' }" @click="sort = 'energy'">{{ translateUi('基础能量') }}</button>
+        <button type="button" :class="{ on: sort === 'pot' }" @click="sort = 'pot'">{{ translateUi('锅容量') }}</button>
+      </div>
+      <h4>{{ translateUi('顺序') }}</h4>
+      <div class="seg">
+        <button type="button" :class="{ on: !ascending }" @click="ascending = false">{{ translateUi('从高到低') }}</button>
+        <button type="button" :class="{ on: ascending }" @click="ascending = true">{{ translateUi('从低到高') }}</button>
+      </div>
+      <template #footer><button class="btn sage" type="button" @click="tools = null">{{ translateUi('完成') }}</button></template>
+    </Dialog>
     <p v-if="!list.length" class="muted">{{ translateUi("暂无符合条件的食谱，可调整食材筛选。") }}</p>
     <div v-if="selectable" class="meal-grid">
       <RecipeCard
@@ -126,8 +135,10 @@ function levelOf(recipe: RecipeDisplayRow) {
       {{ translateUi('加载更多食谱') }}
     </button>
     </div>
-    <div v-if="!selectable && wide && preview" class="v6-pane-detail card">
-      <RecipeDetails :recipe="preview" :level="levelOf(preview)" show-title />
+    <div v-if="!selectable && wide && preview" class="v6-pane-detail card catalog-preview">
+      <DialogScroll :key="preview.announcementKey || preview.id">
+        <RecipeDetails :recipe="preview" :level="levelOf(preview)" show-title />
+      </DialogScroll>
     </div>
     <RecipeSheet v-if="!selectable && !wide && opened" :recipe="opened" :level="levelOf(opened)" @close="opened = null" />
   </div>

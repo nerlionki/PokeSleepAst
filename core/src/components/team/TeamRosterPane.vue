@@ -107,6 +107,9 @@ import Dialog from '#platform/Dialog.vue'
     })
   );
 
+  const emptySlot = computed(() => roster.slots.findIndex(uid => !uid));
+  const occupied = computed(() => members.value.filter((row): row is SlotMember => !!row));
+
   function toInput(
     member: SlotMember
   ): ProduceInput & { uid: string; name: string; napping: boolean } {
@@ -248,13 +251,31 @@ import Dialog from '#platform/Dialog.vue'
 
 <template>
   <div :id="containerId" class="v6-section-stack">
-    <section v-if="props.summaryOnly" class="v6-section-stack roster-list-summary">
+    <template v-if="props.summaryOnly">
+    <section class="card team-quick">
+      <h3>{{ translateUi('队伍详情') }}</h3>
+      <button v-for="member in occupied" :key="member.uid" type="button" class="quick-member" @click="editing = member.uid">
+        <PokeSprite :id="member.pokeId" :name="boxLabel(member)" :shiny="member.shiny" :ribbon-hours="member.tune.ribbonHours" />
+        <div class="quick-label">
+          <strong>{{ gameText(pokeById(member.pokeId)?.name) }}</strong>
+          <PokemonSpecialtyMark :specialty="pokeById(member.pokeId)?.specialty" show-label />
+        </div>
+        <b>Lv.{{ member.level }}</b>
+      </button>
+      <div v-if="emptySlot >= 0" class="quick-actions">
+        <button class="btn sage" type="button" @click="picking = emptySlot">{{ translateUi('从盒子') }}</button>
+        <button class="btn ghost" type="button" @click="adding = emptySlot">{{ translateUi('自定义') }}</button>
+      </div>
+    </section>
+    <section class="card v6-section-stack roster-list-summary">
+      <h3>{{ translateUi('选中队伍产量') }}</h3>
       <p v-if="teamError" class="amber" role="alert">{{ teamError }}{{ translateUi('请调整队伍后计算。') }}</p>
       <template v-else-if="result">
         <p class="muted">{{ translateUi('卡比兽能量 ·') }} {{ settings.period === 'week' ? translateUi('周') : translateUi('日') }}</p>
         <div class="big amber">{{ formatExpectation(result.totalEnergy) }}</div>
       </template>
     </section>
+    </template>
     <template v-else>
     <div :class="{ 'v6-responsive-split': wide && !props.editorOnly && !props.productionOnly }" :style="layoutStyle">
     <div class="v6-pane-main v6-section-stack">
@@ -456,6 +477,7 @@ import Dialog from '#platform/Dialog.vue'
     </div>
     </div>
     <p v-if="props.editorOnly && (teamError || roster.error)" class="amber" role="alert">{{ teamError || roster.error }}{{ translateUi('请调整队伍后计算。') }}</p>
+    </template>
     <Dialog v-if="picking !== null" :title="translateUi('放入槽位') + ' ' + (picking + 1)" @close="picking = null">
         <p v-if="roster.error" class="amber" role="alert">
           {{ translateUi(roster.error) }}
@@ -527,11 +549,17 @@ import Dialog from '#platform/Dialog.vue'
         </button>
       </template>
     </Dialog>
-    </template>
   </div>
 </template>
 
 <style scoped>
+.team-quick h3 { margin:0 0 8px; }
+.team-quick .quick-member { display:flex; align-items:center; width:100%; gap:10px; padding:6px 0; background:none; border:none; border-radius:0; text-align:left; color:var(--text); }
+.quick-member + .quick-member { border-top:1px solid var(--line); }
+.quick-label { min-width:0; flex:1; display:flex; flex-direction:column; gap:5px; overflow-wrap:anywhere; }
+.quick-member b { color:var(--sage); }
+.quick-actions { display:flex; gap:10px; margin-top:12px; }
+.quick-actions button { flex:1; min-height:44px; }
 .roster-editor-slot { min-width: 0; display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
 .roster-editor-slot > .chip { align-self: flex-start; }
 .roster-editor-member { min-width: 0; flex-wrap: nowrap; gap: 8px; align-items: center; }

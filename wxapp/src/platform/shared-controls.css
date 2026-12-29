@@ -62,7 +62,7 @@
 .wx-range-control { display: block; flex: 1; width: 100%; min-width: 0; padding: 0 20px; }
 .wx-range { display: block; width: 100%; min-width: 0; margin: 10px 0; }
 .wx-range-control.wx-range-touch { display: flex; align-items: center; min-height: 44px; padding: 0 10px; box-sizing: border-box; }
-.wx-range.wx-range-touch-input { flex: 1 1 auto; height: 44px; min-height: 44px; margin: 0; }
+.wx-range.wx-range-touch-input { flex: 1 1 auto; margin: 0; }
 /* Native slider thumb (24px) travels inside the 10px control padding. */
 .level-selector-track { --level-track-inset: 22px; }
 
@@ -101,3 +101,13 @@
 
 /* WxInput */
 .wx-switch-control { display: inline-flex; align-items: center; flex: none; width: 52px; height: 32px; }
+
+/* Leave the native line box intact. Vertical padding offsets the placeholder
+   differently from the text on Android and iOS. */
+input.wx-control.wx-input {
+  height: max(44px, 2.6em);
+  padding-top: 0;
+  padding-bottom: 0;
+  line-height: normal;
+  box-sizing: border-box;
+}

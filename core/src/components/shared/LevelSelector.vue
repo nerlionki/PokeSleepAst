@@ -54,7 +54,7 @@ const position = computed(() => {
   return Math.min(maximum.value, Math.max(minimum.value, display.value))
 })
 const label = computed(() => props.label ?? translateUi('等级选择'))
-const original = computed(() => translateUi('原级'))
+const original = computed(() => translateUi('原等级'))
 const displayText = computed(() => display.value === null
   ? props.allowOriginal ? original.value : '—'
   : props.valuePrefix + display.value)
@@ -141,11 +141,11 @@ function cancelPreview() { preview.value = undefined }
 </template>
 
 <style scoped>
-.level-selector { display: grid; width: 100%; min-width: 0; gap: 0; }
+.level-selector { display: grid; width: 100%; min-width: 0; row-gap: 6px; }
 .level-selector-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; min-width: 0; }
 .level-selector-heading > span { min-width: 0; overflow-wrap: anywhere; }
 .level-selector-value { flex: none; color: var(--amber); font-variant-numeric: tabular-nums; }
-.level-selector-keys { gap: 4px; margin-top: 6px; }
+.level-selector-keys { gap: 4px; }
 .level-selector-keys > button { min-width: 30px; min-height: 32px; padding: 4px 7px; font-size: var(--font-12); }
 .level-selector-track { position: relative; width: 100%; min-width: 0; }
 .level-selector-marks { position: absolute; z-index: 1; top: 50%; left: var(--level-track-inset, 10px); right: var(--level-track-inset, 10px); height: 0; pointer-events: none; }

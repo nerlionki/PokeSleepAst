@@ -18,3 +18,10 @@
   padding-right: max(calc(8px + var(--safe-right)), calc((100% - var(--layout-page-max-width, 1120px)) / 2));
 }
 .tabbar a { min-width: 0; overflow-wrap: anywhere; }
+
+input.picker-search, .field input:not([type="checkbox"]):not([type="range"]):not([type="radio"]) {
+  min-height: max(44px, 2.6em);
+  padding-top: 0;
+  padding-bottom: 0;
+  line-height: normal;
+}

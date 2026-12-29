@@ -51,6 +51,9 @@ import { formatExpectation } from '../../ui/expectation'
     result?: ProduceResult;
     showSummarySkill?: boolean;
     showSummaryEnergy?: boolean;
+    comparisonGroup?: string;
+    highest?: boolean;
+    naturalCount?: number;
     informationOnly?: boolean;
     shiny?: boolean;
     carryMode?: CarryMode;
@@ -61,6 +64,7 @@ import { formatExpectation } from '../../ui/expectation'
   }>(), {
     result: () => ({ helps: 0, berries: 0, berryEnergy: 0, ingredients: {}, skillProcs: 0, skillEnergy: 0, sneaky: 0, curve: [] })
   });
+  const displayGroup = computed(() => props.comparisonGroup || poke.value?.specialty);
   const showIndividualInfo = shallowRef(false);
 
   const { settings: rawSettings } = storeToRefs(useSettingsStore());
@@ -269,12 +273,22 @@ import { formatExpectation } from '../../ui/expectation'
         {{ showIndividualInfo ? translateUi('收起') : translateUi('详情') }}
       </button>
     </header>
+    <p v-if="comparisonGroup" class="member-line comparison-label">
+      <span>{{ gameText(comparisonGroup === '全部' ? '全能型' : comparisonGroup) }} · {{ translateUi(comparisonGroup === '树果型' ? '树果能量' : comparisonGroup === '食材型' ? '帮忙食材' : comparisonGroup === '技能型' ? '技能触发' : '总能量') }}</span>
+      <b v-if="highest" class="chip">{{ translateUi('最高') }}</b>
+    </p>
     <div v-if="!informationOnly && !showIndividualInfo" class="member-summary">
       <p v-if="showSummaryEnergy" class="member-line member-summary-total">
         <span>{{ translateUi('总能量') }}</span><b>{{ totalEnergyLabel }}</b>
       </p>
+      <template v-if="comparisonGroup && showSummaryEnergy">
+        <p class="member-line berry"><span>{{ translateUi('树果能量') }}</span><b>{{ formatExpectation(result.berryEnergy) }}</b></p>
+        <p class="member-line ing"><span>{{ translateUi('食材能量') }}</span><b>{{ unknownFoodEnergy ? translateUi('还未公布') : formatExpectation(ingEnergy) }}</b></p>
+        <p class="member-line"><span>{{ translateUi('技能能量') }}</span><b>{{ formatExpectation(result.skillEnergy) }}</b></p>
+        <p v-if="result.cooking" class="member-line"><span>{{ translateUi('预计料理能量') }}</span><b>{{ formatExpectation(foodScore) }}</b></p>
+      </template>
       <p
-        v-if="poke.specialty === '树果型' || poke.specialty === '全部'"
+        v-if="displayGroup === '树果型' || displayGroup === '全部'"
         class="member-line berry"
       >
         <span
@@ -286,7 +300,7 @@ import { formatExpectation } from '../../ui/expectation'
       <template
         v-if="
           naturalRows.length ||
-          poke.specialty === '食材型' ||
+          displayGroup === '食材型' ||
           poke.specialty === '全部'
         "
       >
@@ -294,7 +308,8 @@ import { formatExpectation } from '../../ui/expectation'
           <span>{{
             breakdown ? translateUi('帮忙食材') : translateUi('食材合计')
           }}</span
-          ><b v-if="!naturalRows.length">{{ translateUi('0.00 个') }}</b>
+          ><b v-if="displayGroup === '食材型' && naturalCount != null && breakdown">{{ formatExpectation(naturalCount) }} {{ translateUi('个') }}</b>
+          <b v-else-if="!naturalRows.length">{{ translateUi('0.00 个') }}</b>
         </p>
         <p v-for="row in naturalRows" :key="row.name" class="member-line ing">
           <span
@@ -412,7 +427,7 @@ import { formatExpectation } from '../../ui/expectation'
           }}</b>
         </p>
         <p v-if="result.cooking" class="member-line ing">
-          <span>{{ translateUi('实际料理期望') }}</span
+          <span>{{ translateUi('预计料理能量') }}</span
           ><b>{{ formatExpectation(result.cooking.energy) }}</b>
         </p>
         <p v-if="naturalRows.length || skillRows.length" class="member-line ing">
@@ -533,6 +548,8 @@ import { formatExpectation } from '../../ui/expectation'
 .member-title strong { font-size: var(--font-14); }
 .member-subtitle { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; color: var(--muted); font-size: var(--font-12); line-height: 1.25; }
 .member-subtitle b { white-space: nowrap; }
+.comparison-label { min-height: 22px; align-items: center; color: var(--muted); }
+.comparison-label .chip { color: var(--amber); }
 .member-summary-total { border: 1px solid var(--line); border-radius: 8px; background: var(--ink-2); padding: 10px 8px; }
 .member-summary-total b { color: var(--amber); font-variant-numeric: tabular-nums; }
 

@@ -20,6 +20,6 @@ function change(event: unknown) {
 <template>
   <view v-if="type === 'checkbox'" class="wx-switch-control"><switch @touchstart.stop @touchend.stop @touchcancel.stop :checked="Boolean(current)" :disabled="disabled" :color="appearance.palette.amber" @change="change" /></view>
   <picker @touchstart.stop @touchend.stop @touchcancel.stop v-else-if="type === 'time'" class="wx-control" mode="time" :disabled="disabled" :value="String(current)" @change="change"><view class="wx-select">{{ current || translateUi("选择时间") }}</view></picker>
-  <input @touchstart.stop @touchend.stop @touchcancel.stop v-else class="wx-control wx-input" :adjust-position="false" :cursor-spacing="12" :type="type === 'number' ? 'digit' : 'text'" :value="String(current)" :placeholder="placeholder" :disabled="disabled" @input="change"
+  <input @touchstart.stop @touchend.stop @touchcancel.stop v-else class="wx-control wx-input" :adjust-position="false" :cursor-spacing="12" :type="type === 'number' ? 'digit' : 'text'" :value="String(current)" :placeholder="placeholder" placeholder-style="line-height: normal;" :disabled="disabled" @input="change"
     @focus="keyboard.focus" @blur="keyboard.blur" @keyboardheightchange="keyboard.heightChanged" />
 </template>

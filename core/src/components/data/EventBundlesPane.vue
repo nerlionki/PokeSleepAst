@@ -1,5 +1,6 @@
 <script setup lang="ts">
   import { catalogText, gameText, t as translateUi } from '../../ui/i18n';
+  import { bundleRetryMessage } from '#platform/dataSource';
   import { localImage, publicImage } from '#platform/images';
   import { itemImage } from '../../calc/items';
   import { pokemonInitial } from '../../ui/pokemonInitial';
@@ -140,7 +141,7 @@
       {{ translateUi(catalog.error) }}
     </p>
     <p v-else-if="!catalog.data" class="muted">
-      {{ translateUi('当前资料包尚未提供活动礼包，请更新网络资料后查看。') }}
+      {{ translateUi(bundleRetryMessage) }}
     </p>
     <p v-else-if="!rows.length" class="muted">
       {{
@@ -192,10 +193,7 @@
               translateUi(
                 bundle.saleStartsAt.length > 10 ? '销售：' : '销售日期：'
               )
-            }}{{ time(bundle.saleStartsAt) }} ～ {{ time(bundle.saleEndsAt) }}
-            <span v-if="bundle.saleStartsAt.length > 10">{{
-              translateUi('（当地时间）')
-            }}</span>
+            }}{{ time(bundle.saleStartsAt) }} ～ {{ time(bundle.saleEndsAt).slice(0, 10) }} <span v-if="bundle.saleStartsAt.length > 10" class="sale-clock">{{ time(bundle.saleEndsAt).slice(11) }}{{ translateUi('（当地时间）') }}</span>
           </p>
           <p v-else class="muted">{{ translateUi('销售时间未确认') }}</p>
         </div>
@@ -254,6 +252,7 @@
   .bundle-copy {
     gap: 4px;
   }
+  .bundle-summary .sale-clock { display: inline; white-space: nowrap; }
   .bundle-summary p {
     margin: 0;
   }

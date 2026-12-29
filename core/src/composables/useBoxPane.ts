@@ -4,23 +4,16 @@ import { defaultSkillLevel, defaultTune } from '../calc/member';
 import { confirmRemoval } from '#platform/confirm';
 import clientDefaults from '../data/client-defaults.resource';
 import { cloneData } from '../calc/dataClone';
-import { computed, reactive, ref, shallowRef, watch } from 'vue';
+import { computed, ref, shallowRef, watch } from 'vue';
 import { resetPageScroll } from '#platform/pageScroll';
 import type { ImportProgress } from '../calc/ocrImportCore';
 import { useRoute, useRouter } from 'vue-router';
-import {
-    boxMatches,
-    EMPTY_BOX_QUERY,
-    filterCount,
-    type BoxQuery
-  } from '../calc/boxFilter';
-import { selectionList } from '../calc/multiChoice';
-import { NEUTRAL_NATURE, POKEDEX } from '../calc/data';
+import { useBoxBrowser } from './useBoxBrowser'
+import { NEUTRAL_NATURE } from '../calc/data';
 import { cloneMemberDraft } from '../calc/memberDraft';
 import { importScreenshotSelection } from '#platform/screenshots';
 import { useBoxStore } from '../stores/box';
 import type { BoxPokemon, MemberTune, OcrMissingField } from '../types';
-import { SPECIALTY_IDS, sleepTypeId, specialtyId, type PokemonSleepType, type PokemonSpecialty } from '../calc/pokemonCategories';
 import {
     confirmEditedOcrField,
     boxPendingFields
@@ -29,9 +22,6 @@ import {
 export function useBoxPane() {
   const components_pokemon_BoxPane_config_clientDefaults =
     clientDefaults.modules.components_pokemon_BoxPane;
-
-  const TYPES = SPECIALTY_IDS;
-  const sleepTypes = [...new Set(POKEDEX.map(poke => sleepTypeId(poke.sleepType)).filter(id => id !== undefined))];
 
   const route = useRoute();
   const router = useRouter();
@@ -69,26 +59,10 @@ export function useBoxPane() {
       components_pokemon_BoxPane_config_clientDefaults['ocrProgressInitial']
     ) as unknown as ImportProgress
   );
-  const filterPanel = shallowRef<
-    'none' | 'sleep' | 'berry' | 'skill' | 'advanced'
-  >('none');
-  const query = reactive<
-    Omit<BoxQuery, 'berryType' | 'specialty' | 'mainSkill'> & {
-      berryType: string[];
-      specialty: PokemonSpecialty[];
-      mainSkill: string[];
-      sleepTypes: PokemonSleepType[];
-    }
-  >({
-    ...EMPTY_BOX_QUERY,
-    berryType: selectionList(EMPTY_BOX_QUERY.berryType),
-    specialty: (typeof EMPTY_BOX_QUERY.specialty === 'string' ? selectionList(EMPTY_BOX_QUERY.specialty) : EMPTY_BOX_QUERY.specialty).map(specialtyId).filter(id => id !== undefined),
-    mainSkill: selectionList(EMPTY_BOX_QUERY.mainSkill),
-    sleepTypes: [],
-    ingredients: [],
-    subskills: []
-  });
-  watch(query, resetPageScroll);
+  const browser = useBoxBrowser()
+  const filtered = computed(() => browser.filtered)
+  const view = computed(() => browser.view)
+  watch(() => browser.filters, resetPageScroll, { deep: true })
 
   interface BoxDraft extends BoxPokemon {
     tune: MemberTune;
@@ -226,61 +200,21 @@ export function useBoxPane() {
     editing.value = null;
   }
 
-  function clearFilters() {
-    filterPanel.value = 'none';
-    query.text = '';
-    query.sleepTypes = [];
-    query.berryType = [];
-    query.specialty = [];
-    query.mainSkill = [];
-    query.ingredients = [];
-    query.subskills = [];
-    query.ingredientLock = 'unlocked';
-    query.subskillLock = 'unlocked';
-    query.subskillCombine = 'and';
-    shinyOnly.value = false;
-  }
-
-  // Presentation state shared by both native entry pages, without touching saved Box data.
-  const view = shallowRef<'list' | 'detail'>('list');
-  const sort = shallowRef<'level-desc' | 'level-asc' | 'recent'>('level-desc');
-  const shinyOnly = shallowRef(false);
   const currentUid = shallowRef<string | null>(null);
   const detailOpen = shallowRef(false);
-  const filtered = computed(() => {
-    const list = [...box.pokemon].reverse().filter(pokemon =>
-      (!shinyOnly.value || pokemon.shiny === true) && boxMatches(pokemon, query)
-    );
-    if (sort.value !== 'recent') list.sort((a, b) =>
-      sort.value === 'level-desc' ? b.level - a.level : a.level - b.level
-    );
-    return list;
-  });
   const current = computed(() => filtered.value.find(row => row.uid === currentUid.value));
-  const speciesCount = computed(() => new Set(box.pokemon.map(row => row.pokeId)).size);
-  const shinyCount = computed(() => box.pokemon.filter(row => row.shiny).length);
   function showDetail(uid: string) {
+    if (browser.multi) { browser.toggle(uid); return }
     currentUid.value = uid;
     detailOpen.value = true;
   }
   function closeDetail() { detailOpen.value = false; }
-  function rotateSort() {
-    sort.value = sort.value === 'level-desc' ? 'level-asc' : sort.value === 'level-asc' ? 'recent' : 'level-desc';
-  }
+  watch(() => browser.multi, closeDetail)
   function compareIndividual(uid: string) {
     closeDetail();
     void router.push({ path: '/team', query: { tab: 'cmp', uid } });
   }
   watch(current, value => { if (!value) closeDetail(); });
-
-  const activeFilters = computed(() => filterCount(query) + Number(shinyOnly.value));
-  function toggleFilter(panel: typeof filterPanel.value) {
-    filterPanel.value = filterPanel.value === panel ? 'none' : panel;
-  }
-  const advancedCount = computed(
-    () =>
-      Number(query.ingredients.length > 0) + Number(query.subskills.length > 0)
-  );
 
   return {
     ocrBusy,
@@ -291,17 +225,8 @@ export function useBoxPane() {
     openOverview,
     picking,
     pickShots,
-    query,
-    clearFilters,
-    TYPES,
-    filterPanel,
-    toggleFilter,
-    advancedCount,
-    sleepTypes,
-    filtered,
-    view, sort, shinyOnly, current, speciesCount, shinyCount, detailOpen, showDetail, closeDetail, rotateSort, compareIndividual,
+    browser, filtered, view, current, detailOpen, showDetail, closeDetail, compareIndividual,
     box,
-    activeFilters,
     ocrMsg,
     recentImportUids,
     pendingOcr,
