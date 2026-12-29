@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { t as translateUi } from '../../../core/src/ui/i18n'
-import { shallowRef } from 'vue'
 import { usePlanPage } from '../../../core/src/composables/usePlanPage'
 import GuideEntry from '../../../core/src/components/shared/GuideEntry.vue'
 import LegacyEncounterPane from '../../../core/src/components/plan/LegacyEncounterPane.vue'
@@ -21,7 +20,6 @@ import EventExchangePane from '../../../core/src/components/plan/EventExchangePa
 
 const { tab, options, plannerShops, bundles, now, legacy, switchVersion, showUnreleasedToggle, includeUnreleasedPokemon } = usePlanPage(showPreviewFeatures)
 const features = useFeaturesStore()
-const encounterDetailOpen = shallowRef(false)
 const swipe = useTabSwipe(tab, () => options.value.filter(option => features.enabled('plan', option.id)).map(option => option.id))
 </script>
 
@@ -36,7 +34,7 @@ const swipe = useTabSwipe(tab, () => options.value.filter(option => features.ena
       :options="options"
     />
     <CandyPane v-if="tab === 'candy'" />
-    <TabContent v-else :reset-on="legacy ? tab + ':legacy' : tab === 'encounter' ? tab + ':' + encounterDetailOpen : tab">
+    <TabContent v-else :reset-on="legacy ? tab + ':legacy' : tab">
       <section v-if="tab === 'encounter'" class="v6-section-stack v6-layout-wide">
         <button class="btn ghost v6-plan-version" type="button" @click="switchVersion">{{ legacy ? translateUi("切换至新版") : translateUi("切换至旧版") }}</button>
         <label v-if="showUnreleasedToggle" class="row">
@@ -44,7 +42,7 @@ const swipe = useTabSwipe(tab, () => options.value.filter(option => features.ena
           {{ translateUi('未发布宝可梦是否加入抽选') }}
         </label>
         <LegacyEncounterPane v-if="legacy" />
-        <EncounterPane v-else @view="encounterDetailOpen = $event" />
+        <EncounterPane v-else />
       </section>
       <SleepPane v-else-if="tab === 'sleep'" />
       <SplitSleepPane v-else-if="tab === 'split'" />

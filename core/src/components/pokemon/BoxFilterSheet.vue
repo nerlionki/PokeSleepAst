@@ -37,7 +37,7 @@ function reset() {
   <Dialog :title="t('筛选')" @close="emit('close')">
     <div class="box-filters">
       <LevelSelector v-model="draft.minLevel" :label="t('等级下限')" :max="POKEMON_LEVEL_MAX" />
-      <ToggleField v-model="draft.shiny" label="只看异色" />
+      <ToggleField class="filter-row" v-model="draft.shiny" label="只看异色" />
       <div v-for="group in groups" :key="group.key">
         <label v-if="group.key === 'mainSkill'" class="filter-row field">
           <span>{{ t('性格') }}</span>
@@ -78,14 +78,14 @@ function reset() {
         </button>
       </div>
       <button class="filter-row" type="button" @click="panel = panel === 'sleepTypes' ? undefined : 'sleepTypes'">
-        {{ t('睡眠') }} <span>{{ draft.sleepTypes.length || t('全部') }} ﹀</span>
+        <span>{{ t('睡眠') }}</span> <span class="filter-choice">{{ draft.sleepTypes.length || t('全部') }} ﹀</span>
       </button>
       <div v-if="panel === 'sleepTypes'" class="picker-opts">
         <button type="button" :class="{ on: !draft.sleepTypes.length }" @click="draft.sleepTypes = []">{{ t('全部') }}</button>
         <button v-for="id in SLEEP_TYPE_IDS" :key="id" type="button" :class="{ on: draft.sleepTypes.includes(id) }" @click="toggleChoice(draft.sleepTypes, id, SLEEP_TYPE_IDS)">{{ gameText(SLEEP_TYPE_LABELS[id]) }}</button>
       </div>
       <button class="filter-row" type="button" @click="panel = panel === 'subskills' ? undefined : 'subskills'">
-        {{ t('副技能') }} <span>{{ draft.subskills.length || t('全部') }} ﹀</span>
+        <span>{{ t('副技能') }}</span> <span class="filter-choice">{{ draft.subskills.length || t('全部') }} ﹀</span>
       </button>
       <div v-if="panel === 'subskills'" class="stack">
         <div class="picker-filters">
@@ -114,9 +114,11 @@ function reset() {
 <style scoped>
 .filter-actions { display:flex; width:100%; gap:10px; }
 .filter-actions .btn { width:auto; }
-.box-filters .filter-row { display:flex; width:100%; align-items:center; justify-content:space-between; gap:12px; padding:6px 0; min-height:48px; border:0; border-top:1px solid var(--line); border-radius:0; background:none; color:var(--text); text-align:left; }
-.filter-choice, .box-filters .filter-row > select { flex:0 1 62%; min-width:0; overflow-wrap:anywhere; }
+.box-filters { --filter-columns: minmax(0, 1fr) minmax(0, 2fr); }
+.box-filters .filter-row { display:grid; grid-template-columns:var(--filter-columns); width:100%; min-width:0; align-items:center; gap:12px; overflow-wrap:anywhere; padding:6px 0; min-height:48px; border:0; border-top:1px solid var(--line); border-radius:0; background:none; color:var(--text); text-align:left; }
+.box-filters .filter-row > * { min-width:0; }
 .filter-choice { padding:9px; border:1px solid var(--line); border-radius:10px; background:var(--card); }
 .box-filters .picker-opts { padding:6px 0 12px; }
-.box-filters .food-choices button { width:42px; height:42px; justify-content:center; padding:4px; border-radius:10px; }
+.box-filters .food-choices { grid-template-columns:repeat(auto-fit, minmax(42px, 1fr)); }
+.box-filters .food-choices button { min-height:42px; justify-content:center; padding:4px; border-radius:10px; }
 </style>
