@@ -207,6 +207,42 @@ if (
   !i18nPack.includes('hasInterfaceTranslations')
 )
   throw Error('i18n subpackage is missing the translation lookup');
+// PlanningInventory's traditional ingredient recognition must preserve labels
+// with and without the asynchronously loaded i18n package. Compare against the
+// original shared translator, including real resource aliases and synthetic
+// precedence/fallback cases without touching the user's data or screenshots.
+const actualLookup = require(path.join(dist, 'i18n-pack', 'i18n.js'));
+const transform = require('esbuild').transformSync;
+const loadTs = (name, nativeRequire) => {
+  const module = { exports: {} };
+  const compiled = transform(fs.readFileSync(path.join(root, name), 'utf8'), { loader: 'ts', format: 'cjs' }).code;
+  runInNewContext(compiled, { module, exports: module.exports, require: nativeRequire });
+  return module.exports;
+};
+const fallback = loadTs('src/generated/ui/ingredientTraditionalFallback.ts', require);
+let loadedLookup;
+const ocrLookup = loadTs('src/platform/ocrIngredientI18n.ts', name => {
+  if (name === './i18nRuntime') return { i18nPack: () => loadedLookup };
+  if (name === '../generated/ui/ingredientTraditionalFallback') return fallback;
+  throw Error('Unexpected OCR lookup dependency: ' + name);
+});
+const fixtureNames = Object.keys(fallback.ingredientTraditionalFallback);
+const bundledMeta = JSON.parse(fs.readFileSync(path.resolve(root, '../core/src/data/meta.json'), 'utf8'));
+const fixtures = [undefined, ocrLookup.readCatalog(bundledMeta)];
+for (const key of fixtureNames) {
+  fixtures.push({ schemaVersion: 1, aliases: { [key]: key + '别名' }, locales: { 'zh-TW': { messages: { [key + '别名']: key + '繁中' } } } });
+  fixtures.push({ schemaVersion: 1, aliases: { [key]: key + '别名' }, locales: { 'zh-TW': { messages: {} } } });
+}
+for (const fixture of fixtures) {
+  for (const key of fixtureNames) {
+    const expected = actualLookup.translate(fixture, 'zh-TW', key);
+    for (const lookup of [undefined, actualLookup]) {
+      loadedLookup = lookup;
+      if (ocrLookup.translate(fixture, 'zh-TW', key) !== expected) throw Error('OCR ingredient alias mismatch: ' + key);
+    }
+  }
+}
+console.log('Verified ' + fixtureNames.length + ' traditional ingredient names/aliases with loaded and unavailable i18n subpackage.');
 for (const file of main.filter(item => item.endsWith('.js'))) {
   if (fs.readFileSync(file, 'utf8').includes(labelMarker))
     throw Error(

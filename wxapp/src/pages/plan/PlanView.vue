@@ -58,7 +58,7 @@ const swipe = useTabSwipe(tab, () => options.value.filter(option => features.ena
   </view>
 </template>
 
-<style scoped>
+<style>
 .v6-plan-heading { flex: none; min-width: 0; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding-top: 8px; }
 .v6-plan-heading h2 { min-width: 0; overflow-wrap: anywhere; }
 .v6-plan-version { justify-self: end; align-self: flex-end; }

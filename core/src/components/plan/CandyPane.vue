@@ -128,8 +128,8 @@ function missingOf(index: number) {
       <h3>{{ translateUi('培养花费') }}</h3>
       <div v-for="cost in plans" :key="cost.mode" class="candy-cost-row">
         <span>{{ translateUi(cost.mode === 'normal' ? '普通培养' : cost.mode === 'christmas' ? '大型增强' : '迷你增强') }}</span>
-        <strong>{{ cost.candies.toLocaleString('zh-CN') }} {{ translateUi('颗') }}</strong>
-        <span>{{ translateUi('梦碎') }} {{ cost.shards.toLocaleString('zh-CN') }}</span>
+        <strong class="candy-cost-value">{{ cost.candies.toLocaleString('zh-CN') }} {{ translateUi('颗') }}</strong>
+        <span class="candy-cost-value">{{ translateUi('梦碎') }} {{ cost.shards.toLocaleString('zh-CN') }}</span>
       </div>
     </section>
     <p v-if="active.missing" class="amber">{{ translateUi("缺糖") }} {{ active.missing.toLocaleString('zh-CN') }} {{ translateUi("颗") }}</p>
@@ -236,6 +236,6 @@ function missingOf(index: number) {
 .candy-pane-wide .candy-list { min-width: 0; }
 .candy-cost-summary h3 { margin:0; }
 .candy-cost-row { display:grid; grid-template-columns:minmax(0,1.25fr) minmax(0,1fr) minmax(0,1fr); gap:6px; align-items:baseline; padding:8px 0; border-bottom:1px solid var(--line); overflow-wrap:anywhere; }
-.candy-cost-row > :not(:first-child) { text-align:right; font-variant-numeric:tabular-nums; }
+.candy-cost-row > .candy-cost-value { text-align:right; font-variant-numeric:tabular-nums; }
 .candy-cost-row:last-child { border-bottom:0; }
 </style>

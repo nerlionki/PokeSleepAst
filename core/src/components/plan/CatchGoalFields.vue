@@ -20,9 +20,9 @@ function toggleStar(star: number) {
 <template>
   <div :class="position == null ? 'stack' : 'v6-toolbar plan-goal-top catch-goal-fields'">
     <span v-if="position != null" class="muted">{{ position }}</span>
-    <PokePicker v-model="goal.pokeId" :allowed-ids="eligibleIds" />
-    <p v-if="!eligibleIds.includes(goal.pokeId)" class="muted">{{ translateUi("此目标暂不可参与抽选") }}</p>
-    <select v-model="goal.purpose" :aria-label="translateUi('用途')">
+    <PokePicker class="catch-goal-pick" v-model="goal.pokeId" :allowed-ids="eligibleIds" />
+    <p v-if="!eligibleIds.includes(goal.pokeId)" class="muted catch-goal-pick">{{ translateUi("此目标暂不可参与抽选") }}</p>
+    <select class="catch-goal-purpose" v-model="goal.purpose" :aria-label="translateUi('用途')">
       <option value="catch">{{ translateUi("捕捉") }}</option>
       <option value="sleep">{{ translateUi("睡姿") }}</option>
       <option value="candy">{{ translateUi("刷糖") }}</option>
@@ -44,6 +44,6 @@ function toggleStar(star: number) {
 
 <style scoped>
 .catch-goal-fields { display: flex; flex-wrap: wrap; align-items: center; min-width: 0; gap: 10px; }
-.catch-goal-fields > select { flex: 1 1 100px; min-width: 0; max-width: 100%; }
-.catch-goal-fields > :not(span):not(select) { flex: 2 1 180px; min-width: 0; max-width: 100%; }
+.catch-goal-fields > .catch-goal-purpose { flex: 1 1 100px; min-width: 0; max-width: 100%; }
+.catch-goal-fields > .catch-goal-pick { flex: 2 1 180px; min-width: 0; max-width: 100%; }
 </style>

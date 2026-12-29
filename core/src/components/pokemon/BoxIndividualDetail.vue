@@ -51,8 +51,8 @@ const percent = (value?: number) => typeof value === 'number' && Number.isFinite
       </div>
       <strong class="individual-level">Lv.{{ pokemon.level }}</strong>
     </div>
-    <div v-if="pokemon.name && pokemon.name !== species?.name" class="individual-data-row"><span>{{ t('名称') }}</span><b>{{ pokemon.name }}</b></div>
-    <div class="individual-data-row"><span>{{ t('属性') }}</span><span>{{ gameText(species?.berryType) || '？' }}</span></div>
+    <div v-if="pokemon.name && pokemon.name !== species?.name" class="individual-data-row"><span>{{ t('名称') }}</span><b class="individual-data-value">{{ pokemon.name }}</b></div>
+    <div class="individual-data-row"><span>{{ t('属性') }}</span><span class="individual-data-value">{{ gameText(species?.berryType) || '？' }}</span></div>
     <section class="card v6-section-stack">
       <h3>{{ t('物种基础值') }}</h3>
       <div class="individual-probabilities">
@@ -61,7 +61,7 @@ const percent = (value?: number) => typeof value === 'number' && Number.isFinite
       </div>
       <div class="individual-data-row">
         <span class="row individual-skill"><MainSkillIcon v-if="skill" :id="skill.id" :name="skill.name" decorative />{{ gameText(skill?.name || species?.mainSkill) || '？' }}</span>
-        <b>Lv.{{ pokemon.skillLevel }}</b>
+        <b class="individual-data-value">Lv.{{ pokemon.skillLevel }}</b>
       </div>
       <p v-if="pokemon.natureMinted || pokemon.napping" class="muted">
         <span v-if="pokemon.natureMinted">{{ t('· 净白薄荷') }}</span>
@@ -72,7 +72,7 @@ const percent = (value?: number) => typeof value === 'number' && Number.isFinite
       <h3>{{ t('食材槽') }}</h3>
       <div v-for="slot in ingredients" :key="slot.level" class="individual-data-row" :class="{ 'slot-locked': slot.locked }">
         <span>Lv.{{ slot.level }}</span>
-        <div class="row individual-slot"><IngredientIcon v-if="slot.ingredient" :id="slot.ingredient.id" :name="slot.ingredient.name" small />
+        <div class="row individual-slot individual-data-value"><IngredientIcon v-if="slot.ingredient" :id="slot.ingredient.id" :name="slot.ingredient.name" small />
           <span>{{ slot.ingredient ? gameText(slot.ingredient.name) : '？' }}<template v-if="slot.drop"> ×{{ slot.drop.amount }}</template></span>
         </div>
       </div>
@@ -81,7 +81,7 @@ const percent = (value?: number) => typeof value === 'number' && Number.isFinite
       <h3>{{ t('副技能') }}</h3>
       <div v-for="slot in subskills" :key="slot.level" class="individual-data-row" :class="{ 'slot-locked': slot.locked }">
         <span>Lv.{{ slot.level }}</span>
-        <span class="row individual-slot"><SubskillIcon v-if="slot.skill" :id="slot.skill.id" :locked="slot.locked" />{{ slot.skill ? gameText(slot.skill.name) : t('未选择') }}</span>
+        <span class="row individual-slot individual-data-value"><SubskillIcon v-if="slot.skill" :id="slot.skill.id" :locked="slot.locked" />{{ slot.skill ? gameText(slot.skill.name) : t('未选择') }}</span>
       </div>
     </section>
     <section v-if="stages.length > 1" class="card evo-chain">
@@ -117,7 +117,7 @@ const percent = (value?: number) => typeof value === 'number' && Number.isFinite
 .individual-level { white-space: nowrap; }
 .individual-data-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; font-size: var(--font-13); }
 .individual-data-row > span:first-child { color: var(--muted); flex: 0 0 auto; }
-.individual-data-row > :last-child { min-width: 0; overflow-wrap: anywhere; }
+.individual-data-row > .individual-data-value { min-width: 0; overflow-wrap: anywhere; }
 .individual-probabilities { display: flex; flex-wrap: wrap; gap: 8px; }
 .individual-probabilities > div { display: flex; flex-direction: column; flex: 1 1 90px; min-width: 0; gap: 4px; border: 1px solid var(--line); padding: 8px; border-radius: 8px; }
 .individual-probabilities span { font-size: var(--font-12); color: var(--muted); }
