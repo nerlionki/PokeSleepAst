@@ -84,9 +84,8 @@ const precisionOptions = computed(() => [
 
 <template>
   <view class="v6-section-stack form-pane v6-layout-wide sleep-v6-pane" :aria-busy="busy">
-    <section class="v6-section-stack sleep-v6-section card">
-      <h3>{{ translateUi('特殊加成') }}</h3>
-    <div class="lv-row sleep-v6-event-options">
+    <p class="muted">{{ translateUi('特殊加成') }}</p>
+    <div class="lv-row">
       <button
         v-for="bonus in EVENT_BONUSES"
         :key="bonus.mult"
@@ -98,7 +97,6 @@ const precisionOptions = computed(() => [
         {{ translateUi(bonus.label) }}
       </button>
     </div>
-    </section>
     <div class="v6-responsive-split">
       <div class="v6-pane-main v6-section-stack">
         <article class="card v6-section-stack sleep-v6-section">
@@ -339,8 +337,6 @@ const precisionOptions = computed(() => [
 .sleep-v6-pane { min-width: 0; }
 .sleep-v6-pane h3, .sleep-v6-pane p { margin: 0; }
 .sleep-v6-section { padding: 12px; }
-.sleep-v6-event-options { display:flex; flex-wrap:wrap; gap:6px; min-width:0; }
-.sleep-v6-event-options button { flex:1 1 76px; min-width:0; min-height:44px; white-space:normal; overflow-wrap:anywhere; }
 .sleep-v6-overview-stat { font-size:var(--font-26, 26px); font-weight:700; color:var(--sage); }
 .sleep-v6-slots { display:grid; gap:4px; }
 .sleep-v6-split-select { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px; }

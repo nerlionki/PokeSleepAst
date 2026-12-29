@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { inputTarget, type FormInputEvent } from '../../ui/formInput'
 import { gameText, t as translateUi } from '../../ui/i18n'
 import { confirmRemoval } from '#platform/confirm'
 import clientDefaults from '../../data/client-defaults.resource'
@@ -97,9 +98,9 @@ async function applyImport(replace: boolean) {
   } finally { readingFile.value = false }
 }
 
-function toggleReleased(uid: string, event: Event) {
+function toggleReleased(uid: string, event: FormInputEvent) {
   const next = new Set(released.value)
-  if ((event.target as HTMLInputElement).checked) next.add(uid)
+  if (inputTarget(event).checked === true) next.add(uid)
   else next.delete(uid)
   released.value = next
 }

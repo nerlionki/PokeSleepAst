@@ -634,15 +634,6 @@ h3 {
 .picker-body > .horizontal-strip {
   flex: none;
 }
-.picker-body .picker-opts {
-  width: max-content;
-  min-width: 100%;
-  flex-wrap: nowrap;
-}
-.picker-body .picker-opts button {
-  flex: none;
-  white-space: nowrap;
-}
 .picker-search {
   width: 100%;
   background: var(--ink);
@@ -666,6 +657,40 @@ h3 {
   color: var(--muted);
   border-radius: 999px;
   padding: 6px 10px;
+}
+/* Filter grids keep the same tracks on incomplete rows. Other option editors retain flex. */
+.picker-filters,
+.dex-list .picker-opts,
+.gallery-controls .picker-opts,
+.box-filters .picker-opts,
+.box-picker-filter .picker-opts,
+.recipe-filter-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 100px), 1fr));
+  min-width: 0;
+}
+.picker-filters { grid-template-columns: repeat(auto-fit, minmax(min(100%, 76px), 1fr)); }
+.picker-filters button,
+.dex-list .picker-opts button,
+.gallery-controls .picker-opts button,
+.box-filters .picker-opts button,
+.box-picker-filter .picker-opts button,
+.recipe-filter-options button {
+  min-width: 0;
+  justify-content: center;
+  text-align: center;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.box-filters .level-selector {
+  grid-template-columns: var(--filter-columns);
+  column-gap: 12px;
+  align-items: center;
+}
+.box-filters .level-selector-heading {
+  grid-row: 1 / span 2;
+  flex-direction: column;
+  gap: 2px;
 }
 .picker-filters button.on,
 .picker-opts button.on {
@@ -1960,8 +1985,15 @@ textarea {
   overflow-y: auto;
   overflow-x: hidden;
 }
-.picker-controls .picker-opts { width: max-content; min-width: 100%; flex-wrap: nowrap; }
-.picker-controls .picker-opts button { flex: none; white-space: nowrap; }
+/* Keep the horizontal picker scrollable, with tracks sized by its longest label. */
+.picker-body .picker-opts {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  width: max-content;
+  min-width: 100%;
+}
+.picker-body .picker-opts button { white-space: nowrap; justify-content: center; }
 .picker-body > .picker-results { flex: 1 1 0; }
 .picker-body > .picker-scroll-viewport { min-height: 64px; }
 .picker-sheet { padding-top: calc(12px + var(--safe-top, 0px)); }

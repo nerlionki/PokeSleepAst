@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { inputTarget, type FormInputEvent } from '../../ui/formInput'
 import { computed } from 'vue'
 import { exchangeQuantity, groupExchangeOffers, type ExchangeShop } from '../../calc/eventExchange'
 import { pokeById } from '../../calc/data'
@@ -30,10 +31,10 @@ function icon(offer: ExchangeOffer) {
   return item ? itemImage(item) : ''
 }
 
-function update(offer: ExchangeOffer, event: Event) {
+function update(offer: ExchangeOffer, event: FormInputEvent) {
   if (!offer.id) return
-  const input = event.target as HTMLInputElement
-  const quantity = exchangeQuantity(input.value, offer.limit)
+  const input = inputTarget(event)
+  const quantity = exchangeQuantity(Number(input.value), offer.limit)
   emit('set', offer.id, quantity)
 }
 </script>

@@ -107,7 +107,7 @@ function apply(value: BoxFilters) {
 .box-modes button { width:33px; height:36px; border-radius:8px; }
 .box-tools .chosen { background:rgba(127,206,192,.15)!important; }
 .chosen .glyph { filter:brightness(1.04) sepia(.4) saturate(1.8) hue-rotate(115deg); }
-.box-pills { width:max-content; white-space:nowrap; gap:4px; }
+.box-head .box-pills { display:grid; grid-auto-flow:column; grid-auto-columns:1fr; width:max-content; min-width:100%; white-space:nowrap; gap:4px; }
 .box-head .box-pills button { gap:2px; border-radius:30px; color:var(--muted)!important; font-size:var(--font-12); flex:none; padding:0 4px!important; height:37px; border:1px solid var(--line)!important; }
 .box-pills button.selected { color:var(--ink)!important; background:var(--sage)!important; border-color:var(--sage)!important; font-weight:bold; }
 .box-order { justify-content:flex-end; gap:16px; font-size:var(--font-13); min-height:36px; flex-wrap:wrap; }

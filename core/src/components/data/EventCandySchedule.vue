@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { inputTarget, type FormInputEvent } from '../../ui/formInput'
 import { computed } from 'vue'
 import { candyEvents, planEventCandy } from '../../calc/candyPlan'
 import { usePlanStore } from '../../stores/plans'
@@ -24,8 +25,8 @@ const schedule = computed(() => {
   if (new Set(rows.map(row => row.id)).size !== rows.length) return
   return planEventCandy(period.value, rows, store.plan.candyStocks, used.value, budget)
 })
-function setUsed(date: string, event: Event) {
-  eventSettings().used[date] = Math.min(999999, Math.max(0, Math.floor(Number((event.target as HTMLInputElement).value) || 0)))
+function setUsed(date: string, event: FormInputEvent) {
+  eventSettings().used[date] = Math.min(999999, Math.max(0, Math.floor(Number(inputTarget(event).value) || 0)))
 }
 </script>
 <template>

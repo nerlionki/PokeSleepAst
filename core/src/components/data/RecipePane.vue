@@ -95,7 +95,7 @@ function levelOf(recipe: RecipeDisplayRow) {
     </div>
     <Dialog v-if="tools === 'filter'" :title="translateUi('筛选')" @close="tools = null">
       <p class="muted">{{ translateUi("包含任一所选食材") }}</p>
-      <div class="picker-opts">
+      <div class="picker-opts recipe-filter-options">
         <button type="button" :class="{ on: !draft.length }" @click="draft = []">{{ translateUi("全部") }}</button>
         <button v-for="ingredient in ingredientOptions" :key="ingredient.key" type="button" :class="{ on: draft.includes(ingredient.key) }" :aria-pressed="draft.includes(ingredient.key)" @click="toggleChoice(draft, ingredient.key, ingredientOptions.map(item => item.key))"><IngredientIcon :id="ingredient.imageId" :name="ingredient.name" small />{{ gameText(ingredient.name) }}</button>
       </div>
