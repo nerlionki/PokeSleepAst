@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { inputTarget, type FormInputEvent } from '../../ui/formInput'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { calculateExchangePlan, emptyExchangePlan, exchangeBundleOpensAt, exchangeBundles, exchangePlanTime, exchangeQuantity, exchangeResearchDays, exchangeRewards, isExchangeOpen, isNoCommunityGift, type ExchangePlan, type ExchangeShop } from '../../calc/eventExchange'
@@ -51,9 +52,9 @@ function timestamp(value: string | undefined) {
 function edit(change: (next: ExchangePlan) => void) {
   if (shop.value && store.ready) store.update(shop.value.key, change)
 }
-function field(name: 'researchDays' | 'researchPerDay' | 'communityPerDay', event: Event, limit?: number) {
-  const input = event.target as HTMLInputElement
-  const value = exchangeQuantity(input.value, limit)
+function field(name: 'researchDays' | 'researchPerDay' | 'communityPerDay', event: FormInputEvent, limit?: number) {
+  const input = inputTarget(event)
+  const value = exchangeQuantity(Number(input.value), limit)
   edit(next => { next[name] = value })
 }
 function toggleMinor(checked: boolean) {
@@ -62,9 +63,9 @@ function toggleMinor(checked: boolean) {
 function quantity(kind: 'offers' | 'bundles', id: string, value: number) {
   edit(next => { next[kind][id] = value })
 }
-function setBundle(id: string, limit: number, event: Event) {
-  const input = event.target as HTMLInputElement
-  const value = exchangeQuantity(input.value, limit)
+function setBundle(id: string, limit: number, event: FormInputEvent) {
+  const input = inputTarget(event)
+  const value = exchangeQuantity(Number(input.value), limit)
   quantity('bundles', id, value)
 }
 function maxOffers() {
@@ -78,15 +79,15 @@ function maxBundles() {
     for (const { bundle } of bundles.value) next.bundles[bundle.id] = bundle.purchaseLimit
   })
 }
-function updateGlobal(key: 'unlocked' | 'forecast' | 'claimed', event: Event) {
-  const amount = exchangeQuantity((event.target as HTMLInputElement).value)
+function updateGlobal(key: 'unlocked' | 'forecast' | 'claimed', event: FormInputEvent) {
+  const amount = exchangeQuantity(Number(inputTarget(event).value))
   edit(next => { next.globalRewards = { ...next.globalRewards, [key]: amount } })
 }
 const globalFields = [
   { key: 'unlocked', label: '已解锁未领取' }, { key: 'forecast', label: '预测新增' }, { key: 'claimed', label: '已领取（已计入库存）' },
 ] as const
-function toggleReward(reward: ExchangeReward, event: Event) {
-  setRewards([reward], (event.target as HTMLInputElement).checked)
+function toggleReward(reward: ExchangeReward, event: FormInputEvent) {
+  setRewards([reward], inputTarget(event).checked === true)
 }
 function setRewards(rewards: readonly ExchangeReward[], checked: boolean) {
   edit(next => {

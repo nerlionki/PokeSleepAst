@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { inputTarget, type FormInputEvent } from '../../ui/formInput'
 import { computed } from 'vue'
 import meta from '../../data/meta.resource'
 import type { CatalogV3 } from '../../resources/modelV3'
@@ -29,8 +30,8 @@ function update(id:string, value:number, claimed:boolean) {
   const progress = events[props.eventId] ??= {}
   progress[id] = { count, claimed: claimed && count === task.count }
 }
-function input(id:string, event:Event) {
-  update(id, Number((event.target as HTMLInputElement).value), false)
+function input(id:string, event: FormInputEvent) {
+  update(id, Number(inputTarget(event).value), false)
 }
 </script>
 <template>

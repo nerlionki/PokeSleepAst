@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { inputTarget, type FormInputEvent } from '../../ui/formInput'
 import { computed, onUnmounted, ref } from 'vue'
 import { t as translateUi, gameText } from '../../ui/i18n'
 import { importBagScreenshotSelection } from '#platform/screenshots'
@@ -92,8 +93,8 @@ async function importBag() {
 }
 
 function removeUnresolvedFood(key: string) { if (unresolved.value) delete unresolved.value[key] }
-function updateFood(id: number, event: Event) {
-  const input = event.target as HTMLInputElement
+function updateFood(id: number, event: FormInputEvent) {
+  const input = inputTarget(event)
   const value = input.value
   if (input.validity?.badInput) bag.value[id] = Number.NaN
   else if (value === '') delete bag.value[id]

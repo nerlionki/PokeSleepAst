@@ -101,11 +101,12 @@ export function releaseViewportKeyboard() {
 export function useKeyboardInput() {
   const input = Symbol('keyboardInput')
 
-  function focus(event: { detail: { height?: number } }) {
+  function focus({ detail }: { detail: number | { height?: number } }) {
     clearTimeout(blurTimer)
     activeInput = input
     if (!keyboardHeight && !restoreUntil) openingUntil = Date.now() + keyboardRestoreDelay
-    if (event.detail.height) keyboardChanged({ height: event.detail.height })
+    // Only the native focus payload carries a keyboard height.
+    if (typeof detail === 'object' && detail?.height) keyboardChanged({ height: detail.height })
   }
 
   function blur() {
