@@ -948,6 +948,21 @@ export function* scoreWorkerSteps(request: ScoreRequest, reviews: ReviewBuffer) 
   }
 }
 
+// Keep this outside the generator. After minification, Babel can lift a
+// control-loop local over a same-named nested function in the WeChat Worker.
+// If a zero-switch roster already leads both mean and easy rankings, re-plan its staple
+// only after ranking. It cannot displace an incumbent during screening.
+function finalCandidates(request:ScoreRequest, profiles:ReadonlyMap<string,FastProfile>, optimize:ReturnType<typeof optimizer>,
+  base:ScoreCheckpoint['solutions'],sources:EasySources,extended=false) {
+  const leader=base[sources.easy]!
+  if(leader.averageSwaps)return easyCandidates(base,request,profiles,sources)
+  if(sources.maximum!==sources.easy || (!extended && leader.simulations!==reviewCount(request.options.precision)))return []
+  const candidate=optimize.fixedMenu(leader.policy)
+  if(!candidate)return []
+  const key=screeningKey(candidate,request)
+  return base.some(s=>screeningKey(s.policy,request)===key)?[]:[candidate]
+}
+
 /** Slow screening trials can also resume between two complete seeds. */
 export function* scoreSearchSteps(request: ScoreRequest, measuredLookahead = defaultLookaheadNodes, reviews?:ReviewBuffer,
   checkpointMs=250): Generator<ScoreCheckpoint & { policies: ScorePolicy[], preview?: ScoreResult }, ScoreResult> {
@@ -971,17 +986,6 @@ export function* scoreSearchSteps(request: ScoreRequest, measuredLookahead = def
   const initial = policyPool(request, profiles, candidates.filter(p=>!excludedIds.has(p.uid)))
   const policies = initial.policies.map(policy => measuredLookahead > 1 ? { ...policy, lookaheadNodes: measuredLookahead } : policy)
   const optimize = optimizer(request, profiles, initial.selectFoodTeam)
-  // If a zero-switch roster already leads both mean and easy rankings, re-plan its staple
-  // only after ranking. It cannot displace an incumbent during screening.
-  function finalCandidates(base:ScoreCheckpoint['solutions'],sources:EasySources,extended=false) {
-    const leader=base[sources.easy]!
-    if(leader.averageSwaps)return easyCandidates(base,request,profiles,sources)
-    if(sources.maximum!==sources.easy || (!extended && leader.simulations!==reviewCount(request.options.precision)))return []
-    const candidate=optimize.fixedMenu(leader.policy)
-    if(!candidate)return []
-    const key=screeningKey(candidate,request)
-    return base.some(s=>screeningKey(s.policy,request)===key)?[]:[candidate]
-  }
   const initialCount = policies.length
   const shared = !!request.allGoals
   const parentLimit = shared ? sharedParents(request.options.precision) : parentCount(request.options.precision)
@@ -1148,7 +1152,7 @@ export function* scoreSearchSteps(request: ScoreRequest, measuredLookahead = def
       if(original?.easy!==saved.easyReview.easy || original.maximum!==saved.easyReview.maximum)
         throw new Error('规划参数或规则已变化，请重新规划')
     }
-    const expected=finalCandidates(source,saved.easyReview,!!saved.boundarySamples)
+    const expected=finalCandidates(request,profiles,optimize,source,saved.easyReview,!!saved.boundarySamples)
     if(easyCount>expected.length || (saved.index>finalists && easyCount!==expected.length) ||
         saved.solutions.slice(-easyCount).some((row,i)=>actionKey(row.policy,request)!==actionKey(expected[i]!,request)))
       throw new Error('规划参数或规则已变化，请重新规划')
@@ -1395,7 +1399,9 @@ export function* scoreSearchSteps(request: ScoreRequest, measuredLookahead = def
   if(state.controlProgress && order()[Math.floor((state.index-finalists)/rollbacks.length)]!==state.controlProgress.slot)
     throw new Error('规划参数或规则已变化，请重新规划')
   let previewSent=false
-  while (state.index < reviewWork) {
+  // Give each step its own scope. WeChat Babel otherwise wraps this loop
+  // after minification and can shadow profiles and optimize with step locals.
+  function* reviewStep() {
     let began = Date.now()
     const control = state.index - finalists
     if(control===0 && !state.controlProgress && !state.menuReviewed && !state.easyReview){
@@ -1429,7 +1435,7 @@ export function* scoreSearchSteps(request: ScoreRequest, measuredLookahead = def
         extend(slots)
         state.elapsedMs+=Date.now()-began
         yield snapshot()
-        continue
+        return
       }
       if (state.menuSource!=null && rankedSolutions(solutions,'easy')[0]!.averageSwaps!>0) {
         const source=policies[state.menuSource]!
@@ -1438,7 +1444,7 @@ export function* scoreSearchSteps(request: ScoreRequest, measuredLookahead = def
         state.menuReviewed=true
         state.elapsedMs+=Date.now()-began
         yield snapshot()
-        continue
+        return
       }
     }
     if(control===0 && !state.controlProgress){
@@ -1447,13 +1453,13 @@ export function* scoreSearchSteps(request: ScoreRequest, measuredLookahead = def
       const count=state.easyReview?.count??0
       const base=solutions.slice(0,solutions.length-count)
       const sources=state.easyReview??easySources(base,request)
-      const candidate=sources && (state.menuSource==null || state.menuReviewed) && finalCandidates(base,sources)[count]
+      const candidate=sources && (state.menuSource==null || state.menuReviewed) && finalCandidates(request,profiles,optimize,base,sources)[count]
       if(sources && candidate){
         appendReview(candidate)
         state.easyReview={...sources,count:count+1}
         state.elapsedMs+=Date.now()-began
         yield snapshot()
-        continue
+        return
       }
     }
     if(control===0 && !state.controlProgress && finalists>state.trials.length){
@@ -1464,7 +1470,7 @@ export function* scoreSearchSteps(request: ScoreRequest, measuredLookahead = def
         state.boundarySamples=spent+extend(slots)
         state.elapsedMs+=Date.now()-began
         yield snapshot()
-        continue
+        return
       }
     }
     if(control>=0 && !previewSent){
@@ -1552,6 +1558,7 @@ export function* scoreSearchSteps(request: ScoreRequest, measuredLookahead = def
     state.elapsedMs += Date.now() - began
     yield snapshot()
   }
+  while (state.index < reviewWork) yield* reviewStep()
   if(!previewSent && request.baseline)yield {...snapshot(),preview:result()}
   const baselineStart = Date.now()
   const baselineMembers = request.baseline?.members.map(member => member.uid)

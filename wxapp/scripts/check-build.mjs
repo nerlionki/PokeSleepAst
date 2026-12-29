@@ -1,4 +1,3 @@
-import { isBundledImage } from '../../core/src/resources/imagePolicy.ts';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -68,9 +67,6 @@ for (const file of [
   ...walk(path.resolve(root, '../core/src/data')).filter(file =>
     file.endsWith('.json')
   ),
-  ...['image-map.json', 'image-manifest.json'].map(name =>
-    path.join(root, 'src/platform', name)
-  )
 ]) {
   const source = fs.readFileSync(file, 'utf8');
   const module = { exports: {} };
@@ -83,63 +79,11 @@ for (const file of [
     throw Error(`Compressed JSON changed data: ${file}`);
 }
 console.log(
-  'Verified lossless synchronous decompression of shared data and both image indexes.'
+  'Verified lossless synchronous decompression of shared data.'
 );
-const images = JSON.parse(
-  fs.readFileSync(path.join(root, 'src/platform/image-map.json'), 'utf8')
-);
-const manifest = JSON.parse(
-  fs.readFileSync(path.join(root, 'src/platform/image-manifest.json'), 'utf8')
-);
-const imageKinds = new Map();
-for (const [file, url] of Object.entries(images)) {
-  const pack = manifest[url]?.pack;
-  const kind = file.includes('/shiny/') ? 'shiny' : 'ordinary';
-  if (imageKinds.has(pack) && imageKinds.get(pack) !== kind)
-    throw Error(`Shiny images must load independently: ${pack}`);
-  imageKinds.set(pack, kind);
-}
-for (const folder of [
-  path.resolve(root, '../core/src/assets/imgs'),
-  path.resolve(root, '../core/public')
-]) {
-  for (const file of walk(folder).filter(file =>
-    /\.(webp|png|jpe?g)$/i.test(file)
-  )) {
-    const key = path.relative(folder, file).replaceAll('\\', '/');
-    if (!isBundledImage(key)) continue;
-    if (!images[key]) throw Error(`Source image missing from WeChat: ${key}`);
-  }
-}
-const modules = new Map();
-for (const url of Object.values(images)) {
-  const item = manifest[url];
-  if (!item) throw Error(`Image manifest missing ${url}`);
-  if (!modules.has(item.pack))
-    modules.set(item.pack, require(path.join(dist, item.pack, 'images.js')));
-  const data = Buffer.from(modules.get(item.pack)[item.key] ?? '', 'base64');
-  if (
-    data.length !== item.size ||
-    data.subarray(0, 8).toString('hex') !== '89504e470d0a1a0a' ||
-    `${createHash('sha256').update(data).digest('hex')}.png` !== item.file
-  )
-    throw Error(`Invalid image payload: ${url}`);
-}
-for (const folder of [
-  'berry/',
-  'ingredient/',
-  'meal/',
-  'mainSkill/',
-  'subSkill/',
-  'ribbon/',
-  'pokemon/icons/',
-  'pokemon/portrait/'
-]) {
-  if (!Object.keys(images).some(key => key.startsWith(folder)))
-    throw Error(`Missing image category ${folder}`);
-}
-if (Object.keys(images).some(file => !isBundledImage(file)))
-  throw Error('Unexpected bundled image category');
+if (config.subPackages?.some(pack => /^asset-pack\d+$/.test(pack.root)) ||
+    files.some(file => /^asset-pack\d+[\\/]/.test(path.relative(dist, file))))
+  throw Error('Game images must not be bundled');
 const bridge = fs.readFileSync(path.join(dist, 'image-loader.js'), 'utf8');
 if (!bridge.includes('require.async(') || bridge.includes('wx.loadSubpackage'))
   throw Error('Invalid native async image bridge');
@@ -148,18 +92,6 @@ if (!/require\.async\(\s*['"]\.\/i18n-pack\/i18n\.js['"]\s*\)/.test(i18nLoader))
   throw Error('i18n subpackage must load through require.async');
 if (!config.subPackages?.some(item => item.root === 'i18n-pack'))
   throw Error('Missing i18n subpackage');
-const literalImports = new Set(
-  [
-    ...bridge.matchAll(
-      /require\.async\(\s*["']\.\/(asset-pack\d+)\/images\.js["']\s*\)/g
-    )
-  ].map(match => match[1])
-);
-for (const item of Object.values(manifest))
-  if (!literalImports.has(item.pack))
-    throw Error(
-      `Native image package needs a literal async dependency: ${item.pack}`
-    );
 function readWxss(file, seen = new Set()) {
   if (seen.has(file)) return '';
   seen.add(file);
@@ -253,17 +185,16 @@ function nativeModule(file) {
   );
   return module.exports;
 }
-const first = Object.values(manifest)[0];
+const first = config.subPackages.find(item => /^ocr-pack\d+$/.test(item.root));
+if (!first) throw Error('Missing OCR model package');
 for (const chunk of importingChunks) {
-  const loader = nativeModule(
-    path.join(path.dirname(chunk), 'image-loader.js')
-  );
-  const payload = await loader.loadImageModule(first.pack);
-  if (payload[first.key] !== modules.get(first.pack)[first.key])
-    throw Error(`Native image loader returned wrong payload: ${chunk}`);
+  const loader = nativeModule(path.join(path.dirname(chunk), 'image-loader.js'));
+  const payload = await loader.loadModelChunk(first.root);
+  if (payload.path !== first.root + '/model.bin')
+    throw Error('Native OCR model loader returned wrong payload: ' + chunk);
 }
-if (asyncPaths.some(file => file !== path.join(dist, first.pack, 'images.js')))
-  throw Error('Native async image paths must resolve from the root bridge');
+if (asyncPaths.some(file => file !== path.join(dist, first.root, 'images.js')))
+  throw Error('Native OCR model paths must resolve from the root bridge');
 console.log(`Main package: ${size(main)} bytes; total: ${size(files)} bytes`);
 if (size(main) > 2 * 1024 * 1024) throw Error('Main package exceeds 2 MB');
 const labelMarker = '特选苹果咖喱';
@@ -333,10 +264,10 @@ console.log(
   'WeChat build verified: pages, AppID, package sizes and profile scope.'
 );
 console.log(
-  `Verified ${Object.keys(images).length} PNG images and the native async loader.`
+  `Verified remote-only game images and native OCR model loader.`
 );
 console.log(
-  `Verified native image require paths from ${importingChunks.length} importing chunks.`
+  `Verified native model require paths from ${importingChunks.length} importing chunks.`
 );
 
 // Native WXML cannot match Vue attribute scopes; verify Tailwind output as well.

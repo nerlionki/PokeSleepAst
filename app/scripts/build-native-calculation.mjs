@@ -17,7 +17,7 @@ await build({
       },
       load(id) {
         if (id === '\0calculation-images')
-          return 'export const localImage = () => ""; export const publicImage = () => ""; export const bundledImage = value => value';
+          return 'export const localImage = () => ""; export const publicImage = () => ""';
         if (id === '\0calculation-storage')
           return 'export const loadJson = async (_key, fallback) => fallback; export const saveJson = async () => {}; export const clearKey = async () => {}';
         if (id === '\0calculation-vue')
