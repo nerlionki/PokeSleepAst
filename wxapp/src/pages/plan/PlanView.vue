@@ -28,7 +28,7 @@ const swipe = useTabSwipe(tab, () => options.value.filter(option => features.ena
 
 <template>
   <view @touchstart.stop="swipe.touchStart" @touchend.stop="swipe.touchEnd" @touchcancel.stop="swipe.touchCancel" class="stack fixed-tab-view">
-    <view class="v6-plan-heading"><h2>{{ translateUi('规划') }}</h2><GuideEntry page="plan" /></view>
+    <GuideEntry page="plan" :show-trigger="false" />
     <Segmented
       page-tabs
       guide-id="guide-plan-tabs"
@@ -59,7 +59,5 @@ const swipe = useTabSwipe(tab, () => options.value.filter(option => features.ena
 </template>
 
 <style>
-.v6-plan-heading { flex: none; min-width: 0; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding-top: 8px; }
-.v6-plan-heading h2 { min-width: 0; overflow-wrap: anywhere; }
 .v6-plan-version { justify-self: end; align-self: flex-end; }
 </style>

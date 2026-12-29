@@ -111,12 +111,36 @@ async function reset() {
     <p v-if="preview" class="muted">{{ t('兑换预览按活动首日计算。') }}</p>
     <p v-if="shop.exchange.closesAt" class="muted">{{ t('兑换截止 {time}', { time: timestamp(shop.exchange.closesAt) }) }}</p>
     <p v-if="store.storageError" role="status">{{ t('兑换计划未能读取或保存') }}</p>
-    <div v-if="store.ready" class="v6-responsive-split">
-      <div v-if="section === 'income'" class="v6-pane-main v6-section-stack">
+    <div v-if="store.ready" class="v6-section-stack">
+      <div class="v6-responsive-split">
+        <div class="card stack v6-pane-main" aria-live="polite">
+          <h3>{{ t('收入与兑换') }}</h3>
+          <div class="exchange-amount-row"><span>{{ t('预计收入') }}</span><strong>{{ totals.income }}</strong></div>
+          <div class="exchange-amount-row"><span>{{ t('兑换花费') }}</span><strong>{{ totals.spent }}</strong></div>
+          <div class="exchange-amount-row"><span>{{ t('预计剩余') }}</span><strong :class="{ amber: totals.remaining < 0 }">{{ totals.remaining }}</strong></div>
+        </div>
+        <div class="card stack v6-pane-detail">
+          <h3>{{ t('收入明细') }}</h3>
+          <div class="exchange-amount-row"><span>{{ t('可确定领取') }}</span><strong>{{ totals.breakdown.available }}</strong></div>
+          <div class="exchange-amount-row"><span>{{ t('条件奖励') }}</span><strong>{{ totals.breakdown.conditional }}</strong></div>
+          <div class="exchange-amount-row"><span>{{ t('预测新增') }}</span><strong>{{ totals.breakdown.projected }}</strong></div>
+          <div class="exchange-amount-row"><span>{{ t('礼包收入') }}</span><strong>{{ totals.breakdown.paid }}</strong></div>
+          <div class="exchange-amount-row"><span>{{ t('仅计库存与确定收入的缺口') }}</span><strong>{{ totals.breakdown.confirmedDeficit }}</strong></div>
+        </div>
+      </div>
+      <div class="seg">
+        <button type="button" :class="{ on: section === 'income' }" :aria-pressed="section === 'income'"
+          @click="section = 'income'">{{ t('收入') }}</button>
+        <button type="button" :class="{ on: section === 'spending' }" :aria-pressed="section === 'spending'"
+          @click="section = 'spending'">{{ t('支出') }}</button>
+      </div>
+
+      <div v-if="section === 'income'" class="v6-section-stack">
         <section class="card stack">
           <h3>{{ t('收入设置') }}</h3>
-          <div class="exchange-amount-row"><span>{{ t('当前库存') }}</span><strong>{{ exchangeQuantity(plan.owned) }}</strong></div>
-          <div class="exchange-amount-row"><span>{{ t('其他预计收入') }}</span><strong>+{{ totals.bundleIncome }}</strong></div>
+          <div class="exchange-amount-row"><span>{{ t('当前持有') }}</span><strong>{{ exchangeQuantity(plan.owned) }}</strong></div>
+          <div class="exchange-amount-row"><span>{{ t('礼包收入') }}</span><strong>+{{ totals.bundleIncome }}</strong></div>
+          <div v-if="otherGroups.length" class="exchange-amount-row"><span>{{ t(hasOtherGifts ? '任务与赠礼' : '任务奖励') }}</span><strong>+{{ totals.rewardIncome - totals.giftIncome }}</strong></div>
           <div class="exchange-amount-row"><span>{{ t('睡眠研究收入') }}</span><strong>+{{ totals.research }}</strong></div>
           <div v-if="!plan.isMinor" class="exchange-amount-row"><span>{{ t('社群研究收入') }}</span><strong>+{{ totals.communityResearch }}</strong></div>
           <template v-if="days">
@@ -204,40 +228,16 @@ async function reset() {
           </div>
         </section>
       </div>
-      <div class="v6-pane-detail v6-section-stack">
-      <div class="card stack" aria-live="polite">
-        <h3>{{ t('收入与兑换') }}</h3>
-        <div class="exchange-amount-row"><span>{{ t('预计收入') }}</span><strong>{{ totals.income }}</strong></div>
-        <div class="exchange-amount-row"><span>{{ t('兑换花费') }}</span><strong>{{ totals.spent }}</strong></div>
-        <div class="exchange-amount-row"><span>{{ t('预计剩余') }}</span><strong :class="{ amber: totals.remaining < 0 }">{{ totals.remaining }}</strong></div>
-      </div>
-
-      <div class="card stack">
-        <h3>{{ t('收入明细') }}</h3>
-        <div class="exchange-amount-row"><span>{{ t('可确定领取') }}</span><strong>{{ totals.breakdown.available }}</strong></div>
-        <div class="exchange-amount-row"><span>{{ t('条件奖励') }}</span><strong>{{ totals.breakdown.conditional }}</strong></div>
-        <div class="exchange-amount-row"><span>{{ t('预测新增') }}</span><strong>{{ totals.breakdown.projected }}</strong></div>
-        <div class="exchange-amount-row"><span>{{ t('礼包收入') }}</span><strong>{{ totals.breakdown.paid }}</strong></div>
-        <div class="exchange-amount-row"><span>{{ t('仅计库存与确定收入的缺口') }}</span><strong>{{ totals.breakdown.confirmedDeficit }}</strong></div>
-      </div>
-      <div class="seg">
-        <button type="button" :class="{ on: section === 'income' }" :aria-pressed="section === 'income'"
-          @click="section = 'income'">{{ t('收入') }}</button>
-        <button type="button" :class="{ on: section === 'spending' }" :aria-pressed="section === 'spending'"
-          @click="section = 'spending'">{{ t('支出') }}</button>
-      </div>
-
-        <EventExchangeOffers v-if="section === 'spending'" :shop="shop" :quantities="plan.offers" :now="planTime"
+      <EventExchangeOffers v-else :shop="shop" :quantities="plan.offers" :now="planTime"
         @set="(id, value) => quantity('offers', id, value)" @max="maxOffers" />
       <button type="button" class="btn ghost" @click="reset">{{ t('重置兑换计划') }}</button>
-      </div>
     </div>
   </section>
   <p v-else class="card muted">{{ t('暂无兑换活动资料。') }}</p>
 </template>
 
 <style scoped>
-.exchange-plan .v6-pane-detail .seg button { min-height:44px; }
+.exchange-plan .seg button { min-height:44px; }
 .exchange-toolbar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .5rem; }
 .exchange-entry { padding-top: .65rem; border-top: 1px solid var(--line); }
 .exchange-entry .stack { gap: .2rem; }

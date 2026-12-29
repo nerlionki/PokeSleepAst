@@ -31,7 +31,7 @@ function goBack() {
 <template>
   <view class="v6-section-stack form-pane v6-layout-wide profile-page">
     <template v-if="tab === 'home'">
-      <h2>{{ translateUi('我的') }}</h2>
+      <GuideEntry page="profile" />
       <section v-if="userInfo" class="card"><h3>{{ userInfo.name }}</h3></section>
       <div class="v6-responsive-split">
         <div class="v6-pane-main v6-section-stack">
@@ -51,7 +51,6 @@ function goBack() {
           <section class="stack">
             <h3>{{ translateUi('关于应用') }}</h3>
             <ProfileEntry icon="♡" label="鸣谢" description="资料来源与贡献者" @select="tab = 'credits'" />
-            <GuideEntry page="profile" />
             <ShareEntry />
           </section>
           <DataSourcePane />

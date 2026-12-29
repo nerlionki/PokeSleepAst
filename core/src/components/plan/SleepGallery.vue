@@ -252,7 +252,7 @@
         >
           {{ gameText(item.name) }}
         </button>
-        <button v-if="ISLANDS.length > 2" type="button" :aria-expanded="mapsExpanded" @click="mapsExpanded = !mapsExpanded">{{ translateUi('更多') }}{{ mapsExpanded ? ' ⌃' : ' ⌄' }}</button>
+        <button v-if="ISLANDS.length > 2" type="button" :aria-expanded="mapsExpanded" @click="mapsExpanded = !mapsExpanded"><span>{{ translateUi('更多') }}</span><span class="v6-filter-chevron" :class="{ expanded: mapsExpanded }" aria-hidden="true" /></button>
       </div>
     </div>
     <div class="picker-filters gallery-stars">
@@ -308,23 +308,26 @@
       <button
         type="button"
         :class="{ on: panel === 'type' || berryType.length > 0 }"
+        :aria-expanded="panel === 'type'"
         @click="togglePanel('type')"
       >
-        {{ translateUi('属性') }}⌄
+        <span>{{ translateUi('属性') }}</span><span class="v6-filter-chevron" :class="{ expanded: panel === 'type' }" aria-hidden="true" />
       </button>
       <button
         type="button"
         :class="{ on: panel === 'spec' || specialty.length > 0 }"
+        :aria-expanded="panel === 'spec'"
         @click="togglePanel('spec')"
       >
-        {{ translateUi('类型') }}⌄
+        <span>{{ translateUi('类型') }}</span><span class="v6-filter-chevron" :class="{ expanded: panel === 'spec' }" aria-hidden="true" />
       </button>
       <button
         type="button"
         :class="{ on: panel === 'sleep' || sleepType.length > 0 }"
+        :aria-expanded="panel === 'sleep'"
         @click="togglePanel('sleep')"
       >
-        {{ translateUi('睡眠类型') }}⌄
+        <span>{{ translateUi('睡眠类型') }}</span><span class="v6-filter-chevron" :class="{ expanded: panel === 'sleep' }" aria-hidden="true" />
       </button>
       <button type="button" @click="resetFilters">{{ translateUi('重置') }}</button>
     </div>
@@ -482,4 +485,6 @@
 .gallery-found-mark.found { background: var(--sage); color: var(--ink); border-color: var(--sage); }
 .gallery-help-button { display: flex; align-items: center; justify-content: space-between; min-height: 44px; }
 .gallery-rewards { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
+.v6-filter-chevron { display: block; box-sizing: border-box; flex: none; width: 7px; height: 7px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: translateY(-2px) rotate(45deg); }
+.v6-filter-chevron.expanded { transform: translateY(2px) rotate(225deg); }
 </style>

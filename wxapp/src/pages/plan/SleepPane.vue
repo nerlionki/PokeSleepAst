@@ -58,7 +58,6 @@ const {
   perSleep,
   resultTab,
   candies,
-  campTicket,
   board,
   percent,
   progress,
@@ -117,9 +116,6 @@ const precisionOptions = computed(() => [
         {{ translateUi('拆成两觉可以多抓') }}
         {{ overview.best.total - overview.single }}
         {{ translateUi('只，点「不拆分」切换为拆分查看拆法。') }}
-      </p>
-      <p class="muted">
-        {{ translateUi('顶部按每日 100 分推荐；下方模拟使用所选睡眠分数。') }}
       </p>
       <p v-if="nextCatch">
         {{ translateUi('距离抓') }}{{ nextCatch.count
@@ -201,13 +197,6 @@ const precisionOptions = computed(() => [
         :max="INPUT_LIMITS.firstResearchExtras.max"
       />
     </div>
-    <p class="muted">
-      {{
-        translateUi(
-          '每日第11只起糖果为1，研究EXP与梦之碎片减半；实际遇到特殊UP时从第12只起减额。按抽选顺序结算，不减少捕捉数量。额外遭遇只计入累计只数，不模拟其奖励。'
-        )
-      }}
-    </p>
     <button type="button" class="btn ghost sleep-v6-details-button" :aria-expanded="moreResearch" @click="moreResearch = !moreResearch">{{ translateUi('睡眠类型、露营券与薰香') }} {{ moreResearch ? '⌃' : '›' }}</button>
     <section v-show="moreResearch" class="v6-section-stack">
     <div class="field">
@@ -222,17 +211,9 @@ const precisionOptions = computed(() => [
       <WxSelect v-model.number="incenseSession" :disabled="busy" :options="incenseOptions" />
     </label>
     <ToggleField v-model="otherTypes" label="活动期间遇到一些其他类型宝可梦" :disabled="busy" />
-    <p class="muted">
-      {{ gameText(ISLANDS.find(i => i.id === island)?.name)
-      }}{{ translateUi('评级') }} {{ rank
-      }}<template v-if="nextRank"
-        >{{ translateUi('，再') }} {{ nextRank.need.toLocaleString('zh-CN') }}
-        {{ translateUi('能量升到') }} {{ nextRank.rank }}</template
-      >{{
-        translateUi(
-          '。 露营券加 1 只。分数按满睡眠 8 小时 30 分 = 100 分换算。'
-        )
-      }}
+    <p class="sleep-v6-rank muted">
+      <span>{{ gameText(ISLANDS.find(i => i.id === island)?.name) }}{{ translateUi('评级') }} {{ rank }}</span>
+      <span v-if="nextRank">{{ translateUi('，再') }} {{ nextRank.need.toLocaleString('zh-CN') }} {{ translateUi('能量升到') }} {{ nextRank.rank }}</span>
     </p>
     </section>
     <div class="v6-section-stack">
@@ -250,27 +231,21 @@ const precisionOptions = computed(() => [
           {{ busy ? translateUi('正在模拟…') : translateUi(sampled ? '计算 4000 次' : '计算睡姿') }}
         </button>
       </div>
-      <p v-if="!seenTotal" class="muted">{{ translateUi('每只独立抽选闪光 · 全体适用模拟概率') }} {{ (shinyRate * 100).toFixed(2) }}%</p>
       <p v-if="simulationError" class="amber" role="alert">
         {{ simulationError }}
       </p>
       <p v-if="notice" class="muted" role="status">{{ translateUi(notice) }}</p>
-      <p v-if="sampled && !seenTotal && !busy" class="muted">{{ translateUi('点一次单独模拟 4000 次当前方案。再点会换一批结果，不会和上一次加在一起。') }}</p>
       </div>
       </section>
     </div>
     <article v-if="seenTotal" class="card v6-section-stack sleep-v6-reward">
       <h3>{{ translateUi(whole ? '整觉' : '拆分方案') }}<template v-if="sampled"> · {{ BATCH.toLocaleString('zh-CN') }} {{ translateUi('次') }}</template></h3>
       <strong class="sleep-v6-overview-stat">{{ translateUi(sampled ? '共遇到' : '期望') }} {{ sampled ? seenTotal.toLocaleString('zh-CN') : expectedCount(seenTotal) }} {{ translateUi('只') }}</strong>
-      <p class="muted">
-        {{ translateUi('每只独立抽选闪光 · 全体适用模拟概率') }}
-        {{ (shinyRate * 100).toFixed(2) }}%<template v-if="seenTotal">
-          · {{ translateUi(sampled ? '抽到闪光' : '闪光') }}
-          {{ sampled ? seenShiny.toLocaleString('zh-CN') : expectedCount(seenShiny) }}
-          {{ translateUi('只') }}</template
-        >
+      <p class="muted sleep-v6-result-row">
+        <span>{{ translateUi(sampled ? '抽到闪光' : '闪光') }}
+          {{ sampled ? seenShiny.toLocaleString('zh-CN') : expectedCount(seenShiny) }} {{ translateUi('只') }}</span>
+        <span class="sleep-v6-result-value">{{ translateUi('概率') }} {{ (shinyRate * 100).toFixed(2) }}%</span>
       </p>
-      <p v-if="sampled" class="muted">{{ translateUi('点一次单独模拟 4000 次当前方案。再点会换一批结果，不会和上一次加在一起。') }}</p>
       <div v-if="seenTotal" class="sleep-reward-summary">
         <p>
           <span>{{ translateUi('每次方案平均研究 EXP') }}</span
@@ -317,21 +292,15 @@ const precisionOptions = computed(() => [
           class="sleep-candy-line"
         >
           <PokeSprite :id="candy.pokeId" :name="candy.name" />
-          <span>{{ gameText(candy.name) }}</span
-          ><strong>{{ average(candy.average) }} {{ translateUi('颗') }}</strong>
+          <span class="sleep-v6-row-name">{{ gameText(candy.name) }}</span
+          ><strong class="sleep-v6-result-value">{{ average(candy.average) }} {{ translateUi('颗') }}</strong>
         </div>
       </div>
-      <p
-        v-if="seenTotal && campTicket && researchSession === 0"
-        class="muted"
-      >
-        {{ translateUi('已计入露营券额外抽选及奖励。') }}
-      </p>
       <div
         v-if="resultTab === 'encounters' && board.length"
-        class="expect-list v6-card-grid"
+        class="expect-list sleep-v6-encounter-list"
       >
-        <h3 style="flex-basis:100%">{{ translateUi('遭遇明细') }}</h3>
+        <h3>{{ translateUi('遭遇明细') }}</h3>
         <div
           v-for="item in board"
           :key="`${item.pokeId}-${item.shiny}`"
@@ -342,7 +311,7 @@ const precisionOptions = computed(() => [
             <strong>{{ gameText(item.name) }}<ShinyMark v-if="item.shiny" /></strong>
             <span class="muted">{{ translateUi(sampled ? '占本批遭遇' : '占比') }} {{ item.percent.toFixed(2) }}%</span>
           </div>
-          <b>{{ sampled ? item.count.toLocaleString('zh-CN') : expectedCount(item.count) }} {{ translateUi('只') }}</b>
+          <b class="sleep-v6-result-value">{{ sampled ? item.count.toLocaleString('zh-CN') : expectedCount(item.count) }} {{ translateUi('只') }}</b>
         </div>
       </div>
     </article>
@@ -377,19 +346,25 @@ const precisionOptions = computed(() => [
 .sleep-v6-split-select { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px; }
 .sleep-v6-split-select button { min-height:44px; min-width:0; white-space:normal; }
 .sleep-v6-reward { width:100%; min-width:0; }
-.sleep-v6-reward .expect-list, .sleep-v6-reward .sleep-candy-summary { --v6-card-min-width: 300px; }
-.sleep-v6-reward .expect-line { grid-template-columns:36px minmax(0,1fr) auto; gap:8px; padding:8px 0; border-bottom:1px solid var(--line); }
-.sleep-v6-row-name { min-width:0; display:grid; gap:4px; overflow-wrap:anywhere; }
+.sleep-v6-reward .sleep-candy-summary { --v6-card-min-width: 300px; }
+.sleep-v6-reward .expect-line, .sleep-v6-reward .sleep-candy-line { display:flex; align-items:center; gap:8px; padding:8px 0; border-bottom:1px solid var(--line); min-width:0; }
+.sleep-v6-row-name { flex:1 1 0; min-width:0; display:flex; flex-direction:column; gap:4px; overflow-wrap:anywhere; }
 .sleep-v6-row-name .muted { font-size:var(--font-12); }
-.sleep-v6-reward .sleep-candy-line { padding:8px 0; border-bottom:1px solid var(--line); }
+.sleep-v6-result-row, .sleep-v6-rank { display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:4px 8px; }
+.sleep-v6-result-value { margin-left:auto; flex:0 0 auto; text-align:right; max-width:48%; overflow-wrap:anywhere; font-variant-numeric:tabular-nums; }
+.sleep-v6-reward .sleep-reward-summary { display:flex; align-items:stretch; gap:8px; }
+.sleep-v6-reward .sleep-reward-summary p { flex:1 1 0; min-width:0; display:flex; flex-direction:column; align-items:center; text-align:center; overflow-wrap:anywhere; }
 .sleep-v6-reward b, .sleep-v6-reward strong { font-variant-numeric:tabular-nums; }
 .sleep-v6-setting-toggle { display:flex; align-items:center; justify-content:space-between; min-height:44px; flex-wrap:nowrap; gap:8px; }
 .sleep-v6-setting-toggle > span { min-width:0; overflow-wrap:anywhere; }
 .sleep-v6-details-button { width:100%; min-height:44px; text-align:left; white-space:normal; }
 
-.sleep-v6-reward .expect-list.v6-card-grid,.sleep-v6-reward .sleep-candy-summary.v6-card-grid { display:flex; }
+.sleep-v6-reward .sleep-candy-summary.v6-card-grid { display:flex; }
+.sleep-v6-reward .sleep-v6-encounter-list { display:flex; flex-direction:column; align-items:stretch; gap:6px; width:100%; max-width:100%; min-width:0; }
+.sleep-v6-reward .sleep-v6-encounter-list .expect-line { width:100%; max-width:100%; box-sizing:border-box; }
 </style>
 
 <style>
 .sleep-v6-slots p { display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:4px 8px; padding:6px 0; border-bottom:1px solid var(--line); }
+.sleep-v6-slots p > span { margin-left:auto; text-align:right; }
 </style>

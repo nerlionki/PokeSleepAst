@@ -29,7 +29,7 @@
     resolvedSleepdex,
     raeSleepStyleId
   } from '../../calc/sleep';
-  import { eventMixLabel, normalizeEventMix } from '../../calc/sleepRules';
+  import { normalizeEventMix } from '../../calc/sleepRules';
   import {
     newSplitTarget,
     splitTargetKey,
@@ -289,10 +289,6 @@
         (_, index) => result.value!.maxima[index] === 0
       ) ?? []
   );
-  const resultIsland = computed(
-    () =>
-      ISLANDS.find(row => row.id === result.value?.options.island)?.name ?? ''
-  );
   async function removeTarget(index: number) {
     const target = config.value.targets[index];
     if (!(await confirmRemoval('确认移除此拆觉目标？'))) return;
@@ -303,13 +299,6 @@
 
 <template>
   <div class="v6-section-stack v6-layout-wide" :aria-busy="busy">
-    <p class="muted">
-      {{
-        translateUi(
-          '固定岛屿与能量，比较两觉合计 100 分和整觉 100 分，寻找多目标的综合方案与各目标最优方案。'
-        )
-      }}
-    </p>
     <div class="v6-responsive-split">
     <article class="card v6-pane-main v6-section-stack">
       <h3>{{ translateUi("研究条件") }}</h3>
@@ -576,47 +565,6 @@
       <p v-if="dirty" class="amber">
         {{ translateUi('参数已修改，以下为上次计算结果，请重新计算。') }}
       </p>
-      <p class="muted">
-        {{ resultIsland }} {{ translateUi('· 能量') }}
-        {{ result.options.strength.toLocaleString('zh-CN') }} ·
-        <template v-if="(result.options.precision ?? 'low') === 'low'">
-          {{ result.options.iterations.toLocaleString('zh-CN') }}
-          {{ translateUi('次模拟／状态 · 倍率 ×') }}
-        </template>
-        <template v-else>{{ translateUi('睡意之力') }} ×</template>{{ result.options.eventMult }}
-        {{ translateUi('· 露营券：')
-        }}{{
-          result.options.campTicket ? translateUi('开启') : translateUi('关闭')
-        }}
-        {{ translateUi('· 跨类型：')
-        }}{{ translateUi(eventMixLabel(result.options.eventMix))
-        }}{{ translateUi('。结果为本次候选搜索的模拟估计。') }}
-      </p>
-      <p v-for="status in resultNotices" :key="status.label" class="amber">
-        {{ status.label }}：{{ translateUi(status.reason) }}
-      </p>
-      <p
-        v-for="metric in zeroMetrics"
-        :key="`zero-${metric.targetIndex}-${metric.kind}`"
-        class="muted"
-      >
-        {{ translateUi(metricLabel(metric))
-        }}{{ translateUi('：未解锁或本次模拟收益为 0，不参与综合评分。') }}
-      </p>
-      <p v-if="(result.options.precision ?? 'low') === 'low'" class="muted">
-        {{
-          translateUi(
-            '期望值是每天所有睡眠的平均合计。例如期望 1.08 只，表示长期平均每天遇见 1.08 只，单日可能为 0 只、1 只或更多。'
-          )
-        }}
-      </p>
-      <p class="muted">
-        {{
-          translateUi(
-            '“相对最优”是该指标收益占本次候选方案中最优值的比例，综合评分是这些比例的加权平均，均不是遇见概率。标注“概率”的目标睡姿指标才表示该方案至少遇见一次目标的模拟概率。'
-          )
-        }}
-      </p>
       <div class="v6-responsive-split">
         <div class="v6-pane-main v6-section-stack">
       <SplitRecommendation
@@ -657,11 +605,23 @@
             :title="metricLabel(metric)"
             :result="result"
             :metric-labels="metricLabels"
+            compact
             :metric-index="metric.index"
             :optimum="result.individual[metric.index]!"
           />
         </template>
       </section>
+      <p v-for="status in resultNotices" :key="status.label" class="amber">
+        {{ status.label }}：{{ translateUi(status.reason) }}
+      </p>
+      <p
+        v-for="metric in zeroMetrics"
+        :key="`zero-${metric.targetIndex}-${metric.kind}`"
+        class="muted"
+      >
+        {{ translateUi(metricLabel(metric))
+        }}{{ translateUi('：未解锁或本次模拟收益为 0，不参与综合评分。') }}
+      </p>
         </div>
       </div>
     </template>

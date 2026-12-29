@@ -54,7 +54,6 @@
     @touchcancel.stop="swipe.touchCancel"
     class="stack fixed-tab-view"
   >
-    <div class="v6-data-heading"><h2>{{ translateUi('资料') }}</h2></div>
     <GuideEntry page="data" :show-trigger="false" />
     <Segmented
       page-tabs
@@ -85,8 +84,3 @@
     </TabContent>
   </div>
 </template>
-
-<style scoped>
-.v6-data-heading { flex: none; min-width: 0; padding-top: 8px; }
-.v6-data-heading h2 { overflow-wrap: anywhere; }
-</style>

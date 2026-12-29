@@ -10,6 +10,7 @@ const props = withDefaults(defineProps<{
   disabled?: boolean
   ariaLabel?: string
   ariaValueText?: string
+  marked?: boolean
 }>(), { min: 0, max: 100, step: 1 })
 const emit = defineEmits<{
   'update:modelValue': [value: number]
@@ -57,8 +58,3 @@ function change(event: { detail: { value: number } }, committed = false) {
     />
   </view>
 </template>
-
-<style>
-.wx-range-control.wx-range-touch { display: flex; align-items: center; min-height: 44px; padding: 0 10px; box-sizing: border-box; }
-.wx-range.wx-range-touch-input { flex: 1 1 auto; height: 44px; min-height: 44px; margin: 0; }
-</style>

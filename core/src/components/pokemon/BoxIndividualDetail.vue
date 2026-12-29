@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { gameText, individualName, t } from '../../ui/i18n'
-import { INGREDIENTS, SUBSKILLS, pokeCatalogById } from '../../calc/data'
+import { INGREDIENTS, SUBSKILLS, pokeById, pokeCatalogById } from '../../calc/data'
 import { catalogSkillForPokemon } from '../../calc/mainSkills'
 import { evolutionStages, catalogEvolutionStages } from '../../calc/evolution'
 import { INGREDIENT_GATES, slotDrop } from '../../calc/ingredients'
-import { SUBSKILL_GATES } from '../../calc/member'
+import { SUBSKILL_GATES, unlockedSubskills } from '../../calc/member'
+import { resolveMemberSkill } from '../../calc/mew'
+import { effectiveNature } from '../../calc/natureLabels'
+import { findingRate } from '../../calc/produce'
 import { savedIngredientId } from '../../calc/boxFilter'
 import { boxPendingFields } from '../../calc/ocrCompletion'
 import type { SavedPokemon } from '../../calc/boxSnapshot'
@@ -21,7 +24,27 @@ const props = defineProps<{ pokemon: BoxPokemon & Pick<SavedPokemon, 'ingredient
 const emit = defineEmits<{ edit: []; compare: []; remove: []; complete: [] }>()
 const species = computed(() => pokeCatalogById(props.pokemon.pokeId))
 const name = computed(() => individualName(props.pokemon.name, species.value?.name) || '#' + props.pokemon.pokeId)
-const skill = computed(() => species.value && catalogSkillForPokemon(species.value))
+const selectedSkill = computed(() => {
+  const poke = pokeById(props.pokemon.pokeId)
+  return poke ? resolveMemberSkill(poke, props.pokemon) : undefined
+})
+const skill = computed(() => species.value && catalogSkillForPokemon(selectedSkill.value
+  ? { ...species.value, mainSkill: selectedSkill.value.name, mainSkillId: selectedSkill.value.id }
+  : species.value))
+const individualRates = computed<{ ingredient?: number; skill?: number }>(() => {
+  const pokemon = props.pokemon
+  const missing = boxPendingFields(pokemon)
+  if (missing.includes('level') || (!pokemon.natureMinted && missing.includes('nature'))
+    || SUBSKILL_GATES.some((gate, i) => pokemon.level >= gate && missing.some(field => field === 'subskill' + i))) return {}
+  const subs = unlockedSubskills(pokemon.level, pokemon.subskills)
+  const nature = effectiveNature(pokemon)
+  const ingredientBase = species.value?.ingredientRate
+  const skillBase = selectedSkill.value?.rate
+  return {
+    ingredient: typeof ingredientBase === 'number' ? findingRate(ingredientBase, nature, 'ingredient', subs, 'ingS', 'ingM') : undefined,
+    skill: typeof skillBase === 'number' ? findingRate(skillBase, nature, 'skill', subs, 'skillS', 'skillM') : undefined,
+  }
+})
 const pending = computed(() => boxPendingFields(props.pokemon).length)
 const stages = computed(() => species.value?.status === 'partial' ? catalogEvolutionStages(species.value) : evolutionStages(props.pokemon.pokeId))
 const ingredients = computed(() => INGREDIENT_GATES.map((level, index) => {
@@ -54,10 +77,10 @@ const percent = (value?: number) => typeof value === 'number' && Number.isFinite
     <div v-if="pokemon.name && pokemon.name !== species?.name" class="individual-data-row"><span>{{ t('名称') }}</span><b class="individual-data-value">{{ pokemon.name }}</b></div>
     <div class="individual-data-row"><span>{{ t('属性') }}</span><span class="individual-data-value">{{ gameText(species?.berryType) || '？' }}</span></div>
     <section class="card v6-section-stack">
-      <h3>{{ t('物种基础值') }}</h3>
+      <h3>{{ t('个体详情') }}</h3>
       <div class="individual-probabilities">
-        <div><span>{{ t('食材率') }}</span><b>{{ percent(species?.ingredientRate) }}</b></div>
-        <div><span>{{ t('技能概率') }}</span><b>{{ percent(species?.skillRate) }}</b></div>
+        <div><span>{{ t('食材率') }}</span><b>{{ percent(individualRates.ingredient) }}</b><span>{{ t('基础') }} {{ percent(species?.ingredientRate) }}</span></div>
+        <div><span>{{ t('技能概率') }}</span><b>{{ percent(individualRates.skill) }}</b><span>{{ t('基础') }} {{ percent(selectedSkill?.rate ?? species?.skillRate) }}</span></div>
       </div>
       <div class="individual-data-row">
         <span class="row individual-skill"><MainSkillIcon v-if="skill" :id="skill.id" :name="skill.name" decorative />{{ gameText(skill?.name || species?.mainSkill) || '？' }}</span>

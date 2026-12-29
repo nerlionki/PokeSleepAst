@@ -21,9 +21,11 @@ import BoxTrainingPreview from '../../../../core/src/components/pokemon/BoxTrain
 import BoxRecruitment from '../../../../core/src/components/pokemon/BoxRecruitment.vue';
 import BoxIndividualDetail from '../../../../core/src/components/pokemon/BoxIndividualDetail.vue'
 import BoxCompactTile from '../../../../core/src/components/pokemon/BoxCompactTile.vue'
-import { computed } from 'vue'
+import { computed, watch } from 'vue'
 import { pokeCatalogById } from '../../../../core/src/calc/data'
 import PokemonSpecialtyMark from '../../../../core/src/components/shared/PokemonSpecialtyMark.vue'
+import { useContainerWidth } from '#platform/containerWidth'
+import { v6CardColumns } from '../../../../core/src/ui/responsive'
 import { useDataPaneLayout } from '../../../../core/src/composables/useDataPaneLayout'
 import { useBoxPane } from '../../../../core/src/composables/useBoxPane'
 
@@ -65,7 +67,12 @@ const {
   pauseCompletion,
 } = useBoxPane()
 const { containerId, width, wide, layoutStyle } = useDataPaneLayout()
-const compactStyle = computed(() => ({ gridTemplateColumns: 'repeat(' + (width.value > 0 && width.value < 328 ? 2 : 3) + ',minmax(0,1fr))' }))
+const { containerId: browseMainId, width: browseMainWidth, refresh: refreshBrowseWidth } = useContainerWidth()
+const browseWidth = computed(() => browseMainWidth.value || (wide.value ? 0 : width.value))
+const compactStyle = computed(() => ({ gridTemplateColumns: 'repeat(' + (browseWidth.value > 0 && browseWidth.value < 328 ? 2 : 3) + ',minmax(0,1fr))' }))
+const detailColumns = computed(() => wide.value ? v6CardColumns(browseWidth.value, 300) : 1)
+const detailGridStyle = computed(() => ({ gridTemplateColumns: 'repeat(' + detailColumns.value + ',minmax(0,1fr))' }))
+watch([width, wide, view, overviewOpen], () => { void refreshBrowseWidth() }, { flush: 'post' })
 </script>
 
 <template>
@@ -89,7 +96,7 @@ const compactStyle = computed(() => ({ gridTemplateColumns: 'repeat(' + (width.v
     @back="closeOverview"
     @complete="completeFromOverview"
   />
-  <div v-else :id="containerId" class="stack" :inert="ocrBusy">
+  <div v-else :id="containerId" class="stack box-pane" :inert="ocrBusy">
     <div class="card box-summary">
       <h2>{{ translateUi('我的 Box') }}</h2>
       <p><b>{{ box.pokemon.length }} {{ translateUi('只') }}</b> · {{ speciesCount }} {{ translateUi('种') }} · {{ translateUi('异色') }} {{ shinyCount }} {{ translateUi('只') }}</p>
@@ -348,7 +355,7 @@ const compactStyle = computed(() => ({ gridTemplateColumns: 'repeat(' + (width.v
       }}
     </p>
     <p v-if="ocrMsg" class="amber">{{ translateUi(ocrMsg) }}</p>
-    <div v-if="pendingOcr.length" class="card row">
+    <div v-if="pendingOcr.length" class="card box-pending-card">
       <span class="muted"
         >{{ pendingOcr.length }} {{ translateUi('只宝可梦有待补全字段') }}</span
       >
@@ -367,7 +374,7 @@ const compactStyle = computed(() => ({ gridTemplateColumns: 'repeat(' + (width.v
       </button>
     </div>
     <div class="box-browse" :class="{ 'v6-responsive-split': wide }" :style="layoutStyle">
-      <div class="v6-pane-main v6-section-stack">
+      <div :id="browseMainId" class="v6-pane-main v6-section-stack box-browse-main">
         <div class="v6-toolbar box-browse-controls">
           <button class="btn ghost" type="button" @click="rotateSort">
             {{ translateUi(sort === 'recent' ? '默认' : '等级') }}{{ sort === 'level-desc' ? ' ↓' : sort === 'level-asc' ? ' ↑' : '' }}
@@ -383,7 +390,7 @@ const compactStyle = computed(() => ({ gridTemplateColumns: 'repeat(' + (width.v
         <div v-if="view === 'list'" class="box-compact-grid" :style="compactStyle">
           <BoxCompactTile v-for="pokemon in filtered" :key="pokemon.uid" :pokemon="pokemon" :active="current?.uid === pokemon.uid && detailOpen" @pick="showDetail(pokemon.uid)" />
         </div>
-        <div v-else class="v6-card-grid box-detail-grid">
+        <div v-else class="box-detail-grid" :style="detailGridStyle">
           <section v-for="pokemon in filtered" :key="pokemon.uid" class="card box-detail-tile">
             <button type="button" class="box-detail-select" :class="{ on: detailOpen && current?.uid === pokemon.uid }" @click="showDetail(pokemon.uid)">
               <PokemonSpecialtyMark :specialty="pokeCatalogById(pokemon.pokeId)?.specialty" show-label />
@@ -470,12 +477,16 @@ const compactStyle = computed(() => ({ gridTemplateColumns: 'repeat(' + (width.v
   .box-summary { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 6px 10px; }
   .box-summary h2 { margin: 0; min-width: 0; }
   .box-summary p { margin: 0; }
-  .box-browse { min-width: 0; }
+  .box-pane, .box-browse, .box-compact-grid, .box-detail-grid { width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box; }
+  .box-browse-main { min-width: 0; width: 100%; max-width: 100%; box-sizing: border-box; }
   .box-browse-controls { align-items: center; }
   .box-browse-controls .btn, .box-view-switch button { min-height: 44px; }
   .box-compact-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; min-width: 0; }
-  .box-detail-grid { --v6-card-min-width: 300px; }
-  .box-detail-tile { min-width: 0; display: flex; gap: 8px; flex-direction: column; }
+  .box-pending-card { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; text-align: center; gap: 10px; width: 100%; box-sizing: border-box; }
+  .box-pending-card .muted { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+  .box-pending-card .btn { flex: 0 0 auto; max-width: 100%; }
+  .box-detail-grid { display: grid; grid-template-columns: minmax(0,1fr); gap: 14px; align-items: stretch; }
+  .box-detail-tile { width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box; display: flex; gap: 8px; flex-direction: column; }
   .box-detail-select { border: 1px solid transparent; border-radius: 8px; padding: 4px; min-width: 0; color: var(--text); text-align: left; background: transparent; width: 100%; }
   .box-detail-select.on { border-color: var(--sage); }
   .box-current { align-self: start; min-width: 0; }

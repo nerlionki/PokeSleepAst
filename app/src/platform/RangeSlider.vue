@@ -7,6 +7,7 @@ withDefaults(defineProps<{
   disabled?: boolean
   ariaLabel?: string
   ariaValueText?: string
+  marked?: boolean
 }>(), { min: 0, max: 100, step: 1 })
 const emit = defineEmits<{
   'update:modelValue': [value: number]
@@ -29,6 +30,7 @@ function finish(event: Event) {
 <template>
   <input
     class="app-range-slider"
+    :class="{ 'app-range-marked': marked }"
     type="range"
     data-swipe-ignore
     :value="modelValue"
@@ -63,4 +65,8 @@ function finish(event: Event) {
   accent-color: var(--amber);
   touch-action: pan-y;
 }
+.app-range-marked { appearance: none; -webkit-appearance: none; }
+.app-range-marked::-webkit-slider-runnable-track { height: 5px; border-radius: 999px; background: linear-gradient(to right, var(--amber) var(--level-track-progress, 0%), var(--line) var(--level-track-progress, 0%)); }
+.app-range-marked::-webkit-slider-thumb { appearance: none; -webkit-appearance: none; width: 20px; height: 20px; margin-top: -7.5px; border-radius: 50%; border: 1px solid var(--card); background: var(--amber); }
+.app-range-marked:disabled { opacity: .55; }
 </style>

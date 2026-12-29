@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { t as translateUi } from '../../../../core/src/ui/i18n'
 import GuideEntry from '../../generated/components/shared/GuideEntry.vue'
 import { useFeaturesStore } from '../../../../core/src/stores/features'
 import { useTabSwipe } from '#platform/tabSwipe'
@@ -20,7 +19,6 @@ const swipe = useTabSwipe(tab, () => pokemonTabs.filter(option => features.enabl
 <template>
   <view @touchstart.stop="swipe.touchStart" @touchend.stop="swipe.touchEnd" @touchcancel.stop="swipe.touchCancel" class="stack pokemon-view" :class="{ 'dex-view': tab === 'dex' }">
     <GuideEntry page="pokemon" :show-trigger="false" />
-    <h2 v-if="!(tab === 'box' && route.query.boxOverview === '1')" class="pokemon-section-title">{{ translateUi('宝可梦') }}</h2>
     <Segmented
       page-tabs
       guide-id="guide-pokemon-tabs"
@@ -39,5 +37,4 @@ const swipe = useTabSwipe(tab, () => pokemonTabs.filter(option => features.enabl
 <style>
 .pokemon-view.dex-view { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 .pokemon-view.dex-view > .pokemon-tabs { flex-shrink: 0; }
-.pokemon-section-title { margin: 0; flex-shrink: 0; font-size: var(--font-20); }
 </style>

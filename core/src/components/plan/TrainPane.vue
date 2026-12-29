@@ -210,8 +210,8 @@
     <section class="card stack train-section">
       <h3>{{ translateUi('等级与经验') }}</h3>
       <div class="v6-section-stack">
-        <LevelSelector v-model="from" :min="1" :max="levelRangeMax" :label="translateUi('当前等级')" />
-        <LevelSelector v-model="to" :min="1" :max="levelRangeMax" :label="translateUi('目标等级')" />
+        <LevelSelector v-model="from" :min="1" :max="levelRangeMax" :key-levels="clientDefaults.modules.components_team_MemberEditor.LEVELS" :label="translateUi('当前等级')" />
+        <LevelSelector v-model="to" :min="1" :max="levelRangeMax" :key-levels="clientDefaults.modules.components_team_MemberEditor.LEVELS" :label="translateUi('目标等级')" />
       </div>
       <div class="train-fields">
         <FormField v-slot="{ id }" :label="translateUi('距下级剩余 EXP')"

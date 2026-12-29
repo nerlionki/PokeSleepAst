@@ -35,8 +35,8 @@ import Dialog from '#platform/Dialog.vue'
     clientDefaults.modules.components_team_TeamRosterPane;
 
   const props = withDefaults(
-    defineProps<{ editorOnly?: boolean; productionOnly?: boolean }>(),
-    { editorOnly: false, productionOnly: false }
+    defineProps<{ editorOnly?: boolean; productionOnly?: boolean; summaryOnly?: boolean }>(),
+    { editorOnly: false, productionOnly: false, summaryOnly: false }
   );
 
   const { containerId, wide, layoutStyle } = useDataPaneLayout();
@@ -248,6 +248,14 @@ import Dialog from '#platform/Dialog.vue'
 
 <template>
   <div :id="containerId" class="v6-section-stack">
+    <section v-if="props.summaryOnly" class="v6-section-stack roster-list-summary">
+      <p v-if="teamError" class="amber" role="alert">{{ teamError }}{{ translateUi('请调整队伍后计算。') }}</p>
+      <template v-else-if="result">
+        <p class="muted">{{ translateUi('卡比兽能量 ·') }} {{ settings.period === 'week' ? translateUi('周') : translateUi('日') }}</p>
+        <div class="big amber">{{ formatExpectation(result.totalEnergy) }}</div>
+      </template>
+    </section>
+    <template v-else>
     <div :class="{ 'v6-responsive-split': wide && !props.editorOnly && !props.productionOnly }" :style="layoutStyle">
     <div class="v6-pane-main v6-section-stack">
     <section v-if="!props.productionOnly" class="v6-section-stack roster-edit">
@@ -519,6 +527,7 @@ import Dialog from '#platform/Dialog.vue'
         </button>
       </template>
     </Dialog>
+    </template>
   </div>
 </template>
 

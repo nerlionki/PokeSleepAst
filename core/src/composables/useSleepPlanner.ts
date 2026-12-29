@@ -308,7 +308,7 @@ export function useSleepPlanner() {
           count: shiny ? row.shiny : row.count - row.shiny
         }))
       )
-        .filter(row => row.count > 0)
+        .filter(row => row.count > 0 && (sampled.value || formatExpectation(row.count / BATCH) !== '0.00'))
         .map(row => ({ ...row, shiny, percent: (row.count / total) * 100 }))
     )
     return rows.sort((a, b) => b.count - a.count || a.pokeId - b.pokeId)

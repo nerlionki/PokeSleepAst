@@ -19,7 +19,14 @@ const sharedControlStyles = new Map([
   ['components/shared/ToggleField.vue', ''],
   ['components/shared/SegmentedControl.vue', ''],
   ['components/shared/GuideEntry.vue', ''],
-  ['components/team/MemberEditor.vue', '']
+  ['components/team/MemberEditor.vue', ''],
+  ['components/shared/EnvironmentFields.vue', ''],
+  ['components/shared/TimeField.vue', ''],
+  ['components/shared/PokemonSpecialtyMark.vue', ''],
+  ['components/pokemon/BoxPickerFilter.vue', ''],
+  ['components/data/RecipeCard.vue', ''],
+  ['components/data/RecipeDetails.vue', ''],
+  ['components/data/RecipeRow.vue', '']
 ]);
 const {
   nativeScopedStyles,

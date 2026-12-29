@@ -139,7 +139,7 @@ async function wipe() {
       <div v-if="!review || wide" class="v6-pane-main v6-section-stack">
         <section class="card stack">
           <h3>{{ translateUi('本机 Box') }}</h3>
-          <p class="backup-count">{{ box.pokemon.length }} <span class="muted">{{ translateUi('只宝可梦') }}</span></p>
+          <div class="backup-count"><span class="backup-count-number">{{ box.pokemon.length }}</span><span class="muted backup-count-unit">{{ translateUi('只宝可梦') }}</span></div>
           <p class="muted">{{ translateUi("支持本机、sdrice、iqdooh 和 RAE v4 盒子备份。缺失字段可在 Box 中补全。") }}</p>
         </section>
         <section class="card stack">
@@ -197,7 +197,8 @@ async function wipe() {
   </div>
 </template>
 <style scoped>
-.backup-count { font-size: var(--font-28); font-weight: 700; font-variant-numeric: tabular-nums; }
+.backup-count { display: flex; flex-wrap: nowrap; align-items: baseline; gap: 6px; min-width: 0; white-space: nowrap; font-size: var(--font-28); font-weight: 700; font-variant-numeric: tabular-nums; }
+.backup-count-number, .backup-count-unit { flex: 0 0 auto; white-space: nowrap; }
 .backup-count .muted { font-size: var(--font-13); font-weight: 400; }
 .backup-actions > .btn { flex: 1 1 120px; min-width: 0; }
 .backup-review-row { display: flex; align-items: center; justify-content: space-between; min-height: 44px; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); }

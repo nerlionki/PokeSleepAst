@@ -67,6 +67,7 @@
   );
   const number = (value: number) =>
     value.toLocaleString('zh-CN', { maximumFractionDigits: 2 });
+  const standaloneLabel = (key: string) => translateUi(key).replace(/^\s*[·・]\s*/, '');
   const interval = (seconds: number) =>
     translateUi('{minutes}分{seconds}秒', {
       minutes: Math.floor(seconds / 60),
@@ -78,14 +79,6 @@
   <div class="v6-responsive-split form-pane v6-layout-wide">
     <div class="v6-pane-main v6-section-stack">
     <article class="card stack">
-      <h3>{{ translateUi('吹哨规划') }}</h3>
-      <p class="muted">
-        {{
-          translateUi(
-            '从 Box 自动挑选树果收益最高的队伍。仅树果计入目标能量，食材单独列出；调整输入后自动更新。'
-          )
-        }}
-      </p>
       <p>{{ environment }}</p>
       <p class="muted">
         {{ translateUi('喜好树果：')
@@ -125,13 +118,6 @@
           />
         </div>
       </div>
-      <p class="muted">
-        {{
-          translateUi(
-            '每个哨子按满活力的 3 小时帮忙产量计算，计入队伍帮手奖励。露营券和活动的生产加成不生效，不触发主技能；EX 喜好树果的 2.4 倍能量加成仍生效。'
-          )
-        }}
-      </p>
     </article>
     <p v-if="calculation.error" class="amber" role="alert">
       {{ translateUi(calculation.error) }}
@@ -162,13 +148,6 @@
           <div><span>{{ translateUi('每哨树果能量') }}</span><strong>{{ number(result.berryEnergy) }}</strong></div>
           <div><span>{{ translateUi('每哨食材') }}</span><strong>{{ number(foodCount) }} {{ translateUi('个') }}</strong></div>
         </div>
-        <p class="muted">
-          {{
-            translateUi(
-              '同一队伍的吹哨产物固定，按期望值四舍五入计算，无需随机模拟。结果使用 Box 当前等级、性格、副技能、食材配置和睡饱饱勋章。'
-            )
-          }}
-        </p>
       </article>
     </template>
     </div>
@@ -218,9 +197,7 @@
               }}</span>
             </p>
             <p>
-              {{ gameText(member.berry) }} {{ member.berries }}
-              {{ translateUi('颗 ·') }} {{ number(member.berryEnergy) }}
-              {{ translateUi('能量／哨') }}
+              {{ gameText(member.berry) }} {{ member.berries }} {{ translateUi('颗') }}
             </p>
             <p class="muted">
               {{ gameText(member.pokemon.nature) }}
@@ -229,28 +206,22 @@
               {{ number(member.ingredientRate * 100) }}%
             </p>
           </div>
+          <div class="whistle-value">
+            <strong>{{ number(member.berryEnergy) }}</strong>
+            <small class="muted">{{ translateUi('能量／哨') }}</small>
+          </div>
         </div>
       </article>
       <article v-if="foods.length" class="card stack">
         <h3>{{ translateUi('附带食材') }}</h3>
-        <div v-for="food in foods" :key="food.key" class="row">
+        <div v-for="food in foods" :key="food.key" class="whistle-food">
           <IngredientIcon :id="food.id" :name="food.name" small />
-          <span
-            >{{ gameText(food.name) }} {{ translateUi('· 每哨') }}
-            {{ food.amount }} {{ translateUi('个')
-            }}<span v-if="result.whistles != null">
-              {{ translateUi('· 目标所需合计') }} {{ number(food.total) }}
-              {{ translateUi('个') }}</span
-            ></span
-          >
+          <span class="whistle-description">{{ gameText(food.name) }}</span>
+          <div class="whistle-value">
+            <strong>{{ standaloneLabel('· 每哨') }} {{ food.amount }} {{ translateUi('个') }}</strong>
+            <small v-if="result.whistles != null" class="muted">{{ standaloneLabel('· 目标所需合计') }} {{ number(food.total) }} {{ translateUi('个') }}</small>
+          </div>
         </div>
-        <p class="muted">
-          {{
-            translateUi(
-              '食材不折算为卡比兽能量。请预留食材背包空间，并领完本次哨子的产物后再吹下一次。'
-            )
-          }}
-        </p>
       </article>
       <article v-if="result.excluded.length" class="card stack">
         <h3>
@@ -266,17 +237,17 @@
 </template>
 
 <style scoped>
-  .whistle-results { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
-  .whistle-results > div { display:grid; gap:4px; background:var(--ink-2); padding:10px; border-radius:8px; min-width:0; overflow-wrap:anywhere; }
+  .whistle-results { display:flex; align-items:stretch; gap:8px; }
+  .whistle-results > div { flex:1 1 0; display:flex; flex-direction:column; align-items:center; text-align:center; gap:4px; background:var(--ink-2); padding:10px; border-radius:8px; min-width:0; overflow-wrap:anywhere; }
   .whistle-results span { color:var(--muted); font-size:var(--font-12); }
-  .whistle-member {
+  .whistle-member, .whistle-food {
     display: flex;
     align-items: center;
     gap: 12px;
     padding: 10px 0;
     border-bottom: 1px solid var(--line, var(--muted));
   }
-  .whistle-member:last-child {
+  .whistle-member:last-child, .whistle-food:last-child {
     border-bottom: 0;
   }
   .whistle-description {
@@ -284,6 +255,7 @@
     gap: 4px;
     flex: 1;
   }
+  .whistle-value { display:flex; flex-direction:column; align-items:flex-end; gap:4px; flex:0 1 auto; min-width:0; max-width:45%; margin-left:auto; text-align:right; overflow-wrap:anywhere; font-variant-numeric:tabular-nums; }
   .whistle-description p {
     margin: 0;
     overflow-wrap: anywhere;

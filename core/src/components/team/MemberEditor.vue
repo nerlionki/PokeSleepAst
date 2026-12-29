@@ -206,6 +206,7 @@ function stepEvolution(delta: number) {
       :model-value="model.level"
       :min="INPUT_LIMITS.model_level.min"
       :max="POKEMON_LEVEL_MAX"
+      :key-levels="components_team_MemberEditor_config_clientDefaults.LEVELS"
       @update:model-value="setLevel"
     />
     <div v-if="boxLayout && $slots.boxIdentity" class="editor-identity v6-section-stack"><slot name="boxIdentity" /></div>

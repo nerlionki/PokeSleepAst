@@ -85,13 +85,9 @@ watch([editing, creating], () => { void refresh() }, { flush: "post" })
         <p class="muted">{{ translateUi('点击计算本队产量') }}</p>
       </div>
       <div v-if="!creating && active" class="v6-pane-detail v6-section-stack">
-        <section class="card v6-section-stack">
-          <h3>{{ translateUi('队伍详情') }}</h3>
-          <TeamRosterPane :key="active.id + '-members'" editor-only />
-        </section>
-        <section class="v6-section-stack" :aria-label="translateUi('选中队伍产量')">
+        <section class="card v6-section-stack" :aria-label="translateUi('选中队伍产量')">
           <h3>{{ translateUi('选中队伍产量') }}</h3>
-          <TeamRosterPane :key="active.id + '-production'" production-only />
+          <TeamRosterPane :key="active.id + '-summary'" summary-only />
         </section>
       </div>
       </div>

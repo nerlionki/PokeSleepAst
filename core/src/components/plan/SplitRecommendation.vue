@@ -19,7 +19,9 @@
     result: SplitResult;
     metricLabels: readonly string[];
     metricIndex?: number;
+    compact?: boolean;
   }>();
+  const showDetails = ref(false);
   const visible = ref(
     components_plan_SplitRecommendation_config_clientDefaults['visibleInitial']
   );
@@ -46,32 +48,39 @@
       first: props.result.candidates[indices[0]!]!
     }));
   });
+  function benefitValue(kind: string, raw: number) {
+    if (kind === 'probability') return translateUi('{value}% / 天', { value: format(raw * 100) });
+    const value = formatExpectation(raw);
+    if (isRewardKind(kind)) return translateUi('期望 {value} / 天', { value });
+    return kind === 'candy'
+      ? translateUi('期望 {value} 颗 / 天', { value })
+      : translateUi('期望 {value} 只 / 天', { value });
+  }
   const mainValue = computed(() => {
     const metric =
       props.metricIndex == null
         ? null
         : props.result.metrics[props.metricIndex];
-    const value = !metric || metric.kind === 'probability'
-      ? format(props.optimum.value * 100)
-      : formatExpectation(props.optimum.value);
-    if (metric && isRewardKind(metric.kind)) return translateUi('期望 {value} / 天', { value });
-    if (!metric) return translateUi('{value} 分 · 综合评分', { value });
-    if (metric.kind === 'probability')
-      return translateUi('{value}% / 天', { value });
-    return metric.kind === 'count'
-      ? translateUi('期望 {value} 只 / 天', { value })
-      : translateUi('期望 {value} 颗 / 天', { value });
+    if (!metric) return format(props.optimum.value * 100) + ' ' + translateUi('分');
+    return benefitValue(metric.kind, props.optimum.value);
   });
 </script>
 
 <template>
-  <section class="card v6-section-stack split-result">
-    <div class="v6-section-stack result-heading">
+  <section class="card v6-section-stack split-result" :class="{ 'split-result-compact': compact }">
+    <div class="result-heading" :class="{ 'result-heading-compact': compact }">
       <h3>{{ translateUi(title) }}</h3>
       <strong v-if="optimum.indices.length" class="sage result-value">{{
         mainValue
       }}</strong>
+      <span v-if="optimum.indices.length && metricIndex == null" class="muted">
+        {{ translateUi('综合评分') }} · {{ translateUi(groups[0]?.first.sleeps.length === 1 ? '整觉 100 分' : '两觉合计 100 分') }}
+      </span>
     </div>
+    <button v-if="compact && optimum.indices.length" type="button" class="btn ghost split-detail-button"
+      :aria-expanded="showDetails" @click="showDetails = !showDetails">
+      {{ translateUi(showDetails ? '收起' : '详情') }} {{ showDetails ? '⌃' : '›' }}
+    </button>
     <p v-if="!optimum.indices.length" class="muted">
       {{
         translateUi(
@@ -79,7 +88,7 @@
         )
       }}
     </p>
-    <template v-else>
+    <template v-else-if="!compact || showDetails">
       <SplitRewardComparison
         v-if="metricIndex != null && isRewardKind(result.metrics[metricIndex]!.kind)"
         :result="result" :metric-index="metricIndex" />
@@ -107,16 +116,14 @@
             :key="sleepIndex"
             class="sleep-row"
           >
-            <span>{{
-              result.candidates[index]!.sleeps.length === 1
+            <div class="sleep-row-info">
+              <span>{{ result.candidates[index]!.sleeps.length === 1
                 ? translateUi('整觉')
-                : translateUi('第 {arg1} 觉', { arg1: String(sleepIndex + 1) })
-            }}</span>
-            <strong
-              >{{ sleep.score }} {{ translateUi('分 ·') }}
-              {{ formatSleepLength(sleepMinutes(sleep.score)) }}</strong
-            >
-            <span>{{ gameText(sleep.sleepType) }}</span>
+                : translateUi('第 {arg1} 觉', { arg1: String(sleepIndex + 1) }) }}</span>
+              <span class="muted">{{ gameText(sleep.sleepType) }}</span>
+            </div>
+            <strong class="split-row-value">{{ sleep.score }} {{ translateUi('分 ·') }}
+              {{ formatSleepLength(sleepMinutes(sleep.score)) }}</strong>
             <small class="muted"
               >{{ translateUi('睡意之力') }} {{ format(sleep.power) }} ·
               {{ sleep.encounters }} {{ translateUi('只普通研究')
@@ -143,26 +150,8 @@
             :key="index"
             class="benefit"
           >
-            <span>{{ translateUi(metricLabels[index] ?? metric.label) }}</span>
-            <strong
-              >{{
-                metric.kind === 'probability'
-                  ? translateUi('概率')
-                  : translateUi('期望')
-              }}
-              {{
-                metric.kind === 'probability'
-                  ? format(group.first.values[index]! * 100)
-                  : formatExpectation(group.first.values[index]!)
-              }}
-              {{
-                metric.kind === 'probability'
-                  ? '%'
-                  : metric.kind === 'count'
-                    ? translateUi('只')
-                    : metric.kind === 'candy' ? translateUi('颗') : ''
-              }}</strong
-            >
+            <span class="benefit-label">{{ translateUi(metricLabels[index] ?? metric.label) }}</span>
+            <strong class="split-row-value">{{ benefitValue(metric.kind, group.first.values[index]!) }}</strong>
             <small class="muted"
               >{{
                 result.maxima[index]! > 0
@@ -195,11 +184,12 @@
 </template>
 
 <style scoped>
-  .result-heading {
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 8px;
-  }
+  .result-heading { display:flex; flex-direction:column; gap:6px; }
+  .result-heading-compact { flex-direction:row; align-items:center; justify-content:space-between; flex-wrap:wrap; }
+  .result-heading-compact h3 { flex:1 1 0; min-width:0; font-size:var(--font-14,14px); overflow-wrap:anywhere; }
+  .result-heading-compact .result-value { flex:0 1 auto; max-width:55%; margin-left:auto; text-align:right; font-size:var(--font-14,14px); }
+  .split-result-compact { gap:8px; }
+  .split-detail-button { align-self:flex-end; min-height:36px; }
   .result-value { font-size: var(--font-24, 24px); line-height: 1.25; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
   .outcome {
     border-top: 1px solid var(--line);
@@ -208,25 +198,21 @@
   .schedule {
     gap: 8px;
   }
-  .sleep-row {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px 12px;
-    align-items: baseline;
+  .sleep-row, .benefit {
+    display:flex;
+    flex-wrap:wrap;
+    align-items:center;
+    justify-content:space-between;
+    gap:4px 8px;
+    padding:8px 0;
+    border-bottom:1px solid var(--line);
+    min-width:0;
+    overflow-wrap:anywhere;
   }
-  .sleep-row small {
-    flex-basis: 100%;
-  }
-  .benefits { display: flex; flex-wrap: wrap; gap: 12px; }
-  .benefits > .benefit { flex: 1 1 180px; min-width: 0; max-width: 100%; }
-  .benefit {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    min-width: 0;
-    overflow-wrap: anywhere;
-  }
-  .benefit strong {
-    font-variant-numeric: tabular-nums;
-  }
+  .sleep-row-info { display:flex; flex-direction:column; flex:1 1 0; min-width:0; gap:4px; }
+  .benefit-label { flex:1 1 0; min-width:0; }
+  .sleep-row small, .benefit small { flex:0 0 100%; }
+  .benefits { display:flex; flex-direction:column; gap:0; min-width:0; }
+  .split-row-value { text-align:right; font-variant-numeric:tabular-nums; flex:0 1 auto; max-width:60%; min-width:0; margin-left:auto; }
+  .benefit .split-row-value { max-width:55%; }
 </style>

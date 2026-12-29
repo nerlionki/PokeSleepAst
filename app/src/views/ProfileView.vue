@@ -46,7 +46,7 @@ function goBack() {
       <AppLogsPane />
     </template>
     <template v-else-if="tab === 'home'">
-      <h2>{{ translateUi('我的') }}</h2>
+      <GuideEntry page="profile" />
       <section v-if="userInfo" class="card"><h3>{{ userInfo.name }}</h3></section>
       <div class="v6-responsive-split">
         <div class="v6-pane-main v6-section-stack">
@@ -68,7 +68,6 @@ function goBack() {
             <ProfileEntry icon="♡" label="鸣谢" description="资料来源与贡献者" @select="tab = 'credits'" />
             <ProfileEntry v-if="updater.supported" icon="↻" label="检查更新" description="查看当前版本" @select="tab = 'update'" />
             <ProfileEntry icon="≡" label="应用日志" description="记录与导出异常" @select="showLogs('logs')" />
-            <GuideEntry page="profile" />
           </section>
           <DataSourcePane />
         </div>

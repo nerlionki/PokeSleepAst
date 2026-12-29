@@ -20,7 +20,7 @@ const swipe = useTabSwipe(tab, () => teamTabs.filter(option => features.enabled(
 
 <template>
   <view @touchstart.stop="swipe.touchStart" @touchend.stop="swipe.touchEnd" @touchcancel.stop="swipe.touchCancel" class="stack fixed-tab-view">
-    <div class="row v6-toolbar" style="justify-content: space-between"><h2>{{ translateUi('配队') }}</h2><GuideEntry page="team" /></div>
+    <GuideEntry page="team" :show-trigger="false" />
     <Dialog v-if="adjusting" :title="translateUi('配队加成设置')" @close="adjusting = false">
       <p class="muted">{{ translateUi("修改立即同步全局设置。") }}</p>
       <EnvironmentFields :value="settingsStore.settings" @change="settingsStore.setEnvironment" />

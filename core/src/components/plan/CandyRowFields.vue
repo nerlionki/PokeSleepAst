@@ -2,6 +2,7 @@
 import { t as translateUi } from '../../ui/i18n'
 import { INPUT_RANGES } from '../../calc/inputRanges'
 import { CANDY_PRESETS as presets, evolutionLevels, type CandyRow } from '../../calc/candyPlan'
+import clientDefaults from '../../data/client-defaults.resource'
 import FormField from '../shared/FormField.vue'
 import LevelSelector from '../shared/LevelSelector.vue'
 
@@ -24,15 +25,14 @@ function setRemaining(row: CandyRow, raw: string) {
         </select></FormField>
     </div>
     <div class="v6-section-stack">
-      <LevelSelector v-model="row.start" :min="INPUT_LIMITS.row_start.min" :max="INPUT_LIMITS.row_start.max" :label="translateUi('当前等级')" />
-      <LevelSelector v-if="row.method === 'target'" v-model="row.target" :min="INPUT_LIMITS.row_target.min" :max="INPUT_LIMITS.row_target.max" :label="translateUi('目标等级')" />
+      <LevelSelector :key-levels="clientDefaults.modules.components_team_MemberEditor.LEVELS" v-model="row.start" :min="INPUT_LIMITS.row_start.min" :max="INPUT_LIMITS.row_start.max" :label="translateUi('当前等级')" />
+      <LevelSelector v-if="row.method === 'target'" :key-levels="[...clientDefaults.modules.components_team_MemberEditor.LEVELS, ...presets]" v-model="row.target" :min="INPUT_LIMITS.row_target.min" :max="INPUT_LIMITS.row_target.max" :label="translateUi('目标等级')" />
       <div v-else class="field">
         <label>{{ translateUi("使用糖果") }}</label>
         <input v-model.number="row.use" type="number" :min="INPUT_LIMITS.row_use.min" :disabled="row.useAll">
       </div>
     </div>
-    <div v-if="row.method === 'target'" class="picker-opts">
-      <button v-for="lv in presets" :key="lv" type="button" :class="{ on: row.target === lv }" @click="row.target = lv">{{ lv }}</button>
+    <div v-if="row.method === 'target' && evolutionLevels(row.pokeId).length" class="picker-opts">
       <button
         v-for="lv in evolutionLevels(row.pokeId)"
         :key="'e' + lv"
@@ -41,7 +41,7 @@ function setRemaining(row: CandyRow, raw: string) {
         @click="row.target = lv"
       >{{ translateUi("进化") }} {{ lv }}</button>
     </div>
-    <label v-else class="row"><input v-model="row.useAll" type="checkbox"> {{ translateUi("用光当前剩余糖果") }}</label>
+    <label v-if="row.method === 'manual'" class="row"><input v-model="row.useAll" type="checkbox"> {{ translateUi("用光当前剩余糖果") }}</label>
     <div class="row">
       <FormField v-slot="{ id }" :label="translateUi('经验修正')"><select :id="id" v-model="row.nature">
           <option value="flat">{{ translateUi("无修正") }}</option>

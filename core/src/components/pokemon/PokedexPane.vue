@@ -170,35 +170,38 @@
         :class="{ on: spec.includes(s) }"
         @click="toggleChoice(spec, s, SPECIALTY_IDS)"
       >
-        <PokemonSpecialtyMark :specialty="s" />{{ gameText(SPECIALTY_LABELS[s]) }}
+        <PokemonSpecialtyMark :specialty="s" :selected="spec.includes(s)" />{{ gameText(SPECIALTY_LABELS[s]) }}
       </button>
     </div>
     <div class="picker-filters dex-fixed dex-extra-filters">
       <button
         type="button"
         :class="{ on: panel === 'sleep' || sleep.length > 0 }"
+        :aria-expanded="panel === 'sleep'"
         @click="toggle('sleep')"
       >
-        {{ translateUi('睡眠') }}⌄
+        <span>{{ translateUi('睡眠') }}</span><span class="v6-filter-chevron" :class="{ expanded: panel === 'sleep' }" aria-hidden="true" />
       </button>
       <button
         type="button"
         :class="{ on: panel === 'berry' || berry.length > 0 }"
+        :aria-expanded="panel === 'berry'"
         @click="toggle('berry')"
       >
-        {{ translateUi('树果') }}⌄
+        <span>{{ translateUi('树果') }}</span><span class="v6-filter-chevron" :class="{ expanded: panel === 'berry' }" aria-hidden="true" />
       </button>
       <button
         v-if="showSkillFilter"
         type="button"
         :class="{ on: panel === 'skill' || skill.length > 0 }"
+        :aria-expanded="panel === 'skill'"
         @click="toggle('skill')"
       >
-        {{ translateUi('主技能') }}⌄
+        <span>{{ translateUi('主技能') }}</span><span class="v6-filter-chevron" :class="{ expanded: panel === 'skill' }" aria-hidden="true" />
       </button>
       <button type="button" :class="{ on: panel === 'ingredient' || ingredients.length }"
         :aria-expanded="panel === 'ingredient'" @click="toggle('ingredient')">
-        {{ translateUi('食材') }}⌄
+        <span>{{ translateUi('食材') }}</span><span class="v6-filter-chevron" :class="{ expanded: panel === 'ingredient' }" aria-hidden="true" />
       </button>
       <button type="button" class="ghost" @click="resetFilters">{{ translateUi('重置') }}</button>
     </div>
@@ -299,4 +302,6 @@
 .dex-specialty-filters button, .dex-extra-filters button { min-height: 44px; }
 .pokemon-search { flex-wrap: nowrap; }
 .pokemon-search > .picker-search { flex: 1; min-width: 0; width: 0; }
+.v6-filter-chevron { display: block; box-sizing: border-box; flex: none; width: 7px; height: 7px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: translateY(-2px) rotate(45deg); }
+.v6-filter-chevron.expanded { transform: translateY(2px) rotate(225deg); }
 </style>
