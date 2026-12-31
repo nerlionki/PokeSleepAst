@@ -1,6 +1,6 @@
 import type { BoxPokemon, IngredientSlots, OcrMissingField } from '../types'
 import { NEUTRAL_NATURE, NATURES, SUBSKILLS, POKEDEX, pokeById } from './data'
-import { evolutionStages } from './evolution'
+import { rawEvolutionStages } from './evolutionTree'
 import { INGREDIENT_GATES, slotDrop } from './ingredients'
 import { MEMBER_PRESETS } from './memberPresets'
 import { POKEMON_LEVEL_MAX } from './xp'
@@ -524,7 +524,7 @@ export function speciesCandidates(evidence: SpeciesEvidence): number[] {
     // 未读到主技能或没有匹配家族时，继续用食材、持有和头像。
     if (skillFitting.length) fitting = skillFitting
   }
-  const families = new Set(fitting.map(poke => evolutionStages(poke.id)[0]?.[0]?.id ?? poke.id))
+  const families = new Set(fitting.map(poke => rawEvolutionStages(poke.id)[0]?.[0]?.id ?? poke.id))
   if (families.size > 1) {
     const ingredientFitting = fitting.filter(poke => matchesSpeciesIngredients(poke.id, evidence))
     // 食材 OCR 与全部候选冲突时，用户确认保留主技能候选，继续持有与头像判定。

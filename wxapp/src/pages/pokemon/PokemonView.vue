@@ -1,14 +1,15 @@
 <script setup lang="ts">
-import GuideEntry from '../../generated/components/shared/GuideEntry.vue'
+import { featureComponent } from '#platform/resourcePage'
 import { useFeaturesStore } from '../../../../core/src/stores/features'
 import { useTabSwipe } from '#platform/tabSwipe'
 import { taskNavigationLocked } from '../../../../core/src/composables/taskNavigationLock'
 import { useRoute } from 'vue-router'
-import SleepGallery from '../../generated/components/plan/SleepGallery.vue'
 import BoxPane from './BoxPane.vue'
-import PokedexPane from '../../generated/components/pokemon/PokedexPane.vue'
 import Segmented from '../../generated/components/shared/Segmented.vue'
 import { pokemonTabs, usePokemonPage } from '../../../../core/src/composables/usePokemonPage'
+
+const SleepGallery = featureComponent(() => import(/* webpackChunkName: "feature-pokemon/SleepGallery" */ '../../generated/components/plan/SleepGallery.vue'))
+const PokedexPane = featureComponent(() => import(/* webpackChunkName: "feature-pokemon/PokedexPane" */ '../../generated/components/pokemon/PokedexPane.vue'))
 
 const route = useRoute()
 const tab = usePokemonPage()
@@ -18,7 +19,6 @@ const swipe = useTabSwipe(tab, () => pokemonTabs.filter(option => features.enabl
 
 <template>
   <view @touchstart.stop="swipe.touchStart" @touchend.stop="swipe.touchEnd" @touchcancel.stop="swipe.touchCancel" class="stack pokemon-view" :class="{ 'dex-view': tab === 'dex' }">
-    <GuideEntry page="pokemon" :show-trigger="false" />
     <Segmented
       page-tabs
       guide-id="guide-pokemon-tabs"

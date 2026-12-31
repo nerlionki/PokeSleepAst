@@ -1,3 +1,4 @@
+import { checkPackageBudget } from './package-budget.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -58,7 +59,7 @@ const walk = d =>
       f.isDirectory() ? walk(path.join(d, f.name)) : [path.join(d, f.name)]
     );
 const files = walk(dist);
-for (const worker of ['baby.js', 'sleep.js', 'ocr.js'])
+for (const worker of ['baby.js', 'sleep.js', 'score.js', 'ocr.js'])
   if (!fs.existsSync(path.join(dist, 'workers', worker)))
     throw Error('Missing background calculation worker: ' + worker);
 const require = createRequire(import.meta.url);
@@ -145,7 +146,7 @@ const main = files.filter(
       file.startsWith(path.join(dist, config.workers.path) + path.sep)
     )
 );
-const importingChunks = main.filter(
+const importingChunks = files.filter(
   file =>
     file.endsWith('.js') &&
     /require\(["']\.\/image-loader\.js["']\)/.test(
@@ -154,11 +155,17 @@ const importingChunks = main.filter(
 );
 if (!importingChunks.length)
   throw Error('Image loader must remain a native require');
-const commonJs = fs.readFileSync(path.join(dist, 'common.js'), 'utf8');
+// Bridge calls may move with their feature. Check the actual chunk-relative
+// forwarder and the root module instead of requiring a specific common.js layout.
 for (const bridge of ['image', 'i18n']) {
-  if (!commonJs.includes(`require("./${bridge}-loader.js")`) &&
-      !commonJs.includes(`require('./${bridge}-loader.js')`))
-    throw Error(`The ${bridge} loader must be available in the common chunk before pages load`);
+  const file = bridge + '-loader.js';
+  const callers = files.filter(chunk => {
+    if (!chunk.endsWith('.js')) return false;
+    const text = fs.readFileSync(chunk, 'utf8');
+    return text.includes('require("./' + file + '")') || text.includes("require('./" + file + "')");
+  });
+  if (!callers.length || callers.some(chunk => !fs.existsSync(path.join(path.dirname(chunk), file))))
+    throw Error('Unresolved native bridge: ' + file);
 }
 const nativeModules = new Map();
 const asyncPaths = [];
@@ -196,77 +203,22 @@ for (const chunk of importingChunks) {
 if (asyncPaths.some(file => file !== path.join(dist, first.root, 'images.js')))
   throw Error('Native OCR model paths must resolve from the root bridge');
 console.log(`Main package: ${size(main)} bytes; total: ${size(files)} bytes`);
-if (size(main) > 2 * 1024 * 1024) throw Error('Main package exceeds 2 MB');
 const labelMarker = '特选苹果咖喱';
 const i18nPack = fs.readFileSync(
   path.join(dist, 'i18n-pack', 'i18n.js'),
   'utf8'
 );
-if (
-  !i18nPack.includes(labelMarker) ||
-  !i18nPack.includes('hasInterfaceTranslations')
-)
-  throw Error('i18n subpackage is missing the translation lookup');
-// PlanningInventory's traditional ingredient recognition must preserve labels
-// with and without the asynchronously loaded i18n package. Compare against the
-// original shared translator, including real resource aliases and synthetic
-// precedence/fallback cases without touching the user's data or screenshots.
-const actualLookup = require(path.join(dist, 'i18n-pack', 'i18n.js'));
-const transform = require('esbuild').transformSync;
-const loadTs = (name, nativeRequire) => {
-  const module = { exports: {} };
-  const compiled = transform(fs.readFileSync(path.join(root, name), 'utf8'), { loader: 'ts', format: 'cjs' }).code;
-  runInNewContext(compiled, { module, exports: module.exports, require: nativeRequire });
-  return module.exports;
-};
-const fallback = loadTs('src/generated/ui/ingredientTraditionalFallback.ts', require);
-let loadedLookup;
-const ocrLookup = loadTs('src/platform/ocrIngredientI18n.ts', name => {
-  if (name === './i18nRuntime') return { i18nPack: () => loadedLookup };
-  if (name === '../generated/ui/ingredientTraditionalFallback') return fallback;
-  throw Error('Unexpected OCR lookup dependency: ' + name);
-});
-const fixtureNames = Object.keys(fallback.ingredientTraditionalFallback);
-const bundledMeta = JSON.parse(fs.readFileSync(path.resolve(root, '../core/src/data/meta.json'), 'utf8'));
-const fixtures = [undefined, ocrLookup.readCatalog(bundledMeta)];
-for (const key of fixtureNames) {
-  fixtures.push({ schemaVersion: 1, aliases: { [key]: key + '别名' }, locales: { 'zh-TW': { messages: { [key + '别名']: key + '繁中' } } } });
-  fixtures.push({ schemaVersion: 1, aliases: { [key]: key + '别名' }, locales: { 'zh-TW': { messages: {} } } });
-}
-for (const fixture of fixtures) {
-  for (const key of fixtureNames) {
-    const expected = actualLookup.translate(fixture, 'zh-TW', key);
-    for (const lookup of [undefined, actualLookup]) {
-      loadedLookup = lookup;
-      if (ocrLookup.translate(fixture, 'zh-TW', key) !== expected) throw Error('OCR ingredient alias mismatch: ' + key);
-    }
-  }
-}
-console.log('Verified ' + fixtureNames.length + ' traditional ingredient names/aliases with loaded and unavailable i18n subpackage.');
+const labels = require(path.join(dist, 'i18n-pack', 'i18n.js'));
+if (!i18nPack.includes(labelMarker) || labels.gameLabel('特選蘋果咖哩') !== labelMarker)
+  throw Error('Missing Chinese game label normalization');
+if (Object.keys(labels).some(key => key !== 'gameLabel'))
+  throw Error('Only Chinese game labels should be exported from i18n-pack');
 for (const file of main.filter(item => item.endsWith('.js'))) {
   if (fs.readFileSync(file, 'utf8').includes(labelMarker))
     throw Error(
       `Game labels must stay in the i18n subpackage: ${path.relative(dist, file)}`
     );
 }
-for (const pack of sub) {
-  const bytes = size(
-    files.filter(f => f.startsWith(path.join(dist, pack.root) + path.sep))
-  );
-  console.log(`${pack.root}: ${bytes} bytes`);
-  if (bytes > 2 * 1024 * 1024) throw Error(`${pack.root} exceeds 2 MB`);
-}
-if (size(files) > 30 * 1024 * 1024) throw Error('Total package exceeds 30 MB');
-if (
-  config.workers?.isSubpackage &&
-  size(
-    files.filter(file =>
-      file.startsWith(path.join(dist, config.workers.path) + path.sep)
-    )
-  ) >
-    2 * 1024 * 1024
-)
-  throw Error('Worker subpackage exceeds 2 MB');
 const profile = fs.readFileSync(
   path.join(root, 'src/pages/profile/ProfileView.vue'),
   'utf8'
@@ -297,9 +249,6 @@ for (const [name, info] of Object.entries(models)) {
     throw Error(`Packaged OCR model differs: ${name}`);
 }
 console.log(
-  'WeChat build verified: pages, AppID, package sizes and profile scope.'
-);
-console.log(
   `Verified remote-only game images and native OCR model loader.`
 );
 console.log(
@@ -326,13 +275,16 @@ for (const file of files.filter(file => file.endsWith('.wxss'))) {
 }
 if (/\[data-v-[^\]]+\]/.test(nativeCss))
   throw Error('Native CSS contains unsupported Vue attribute scopes');
-if (!nativeCss.includes('wx-s-')) throw Error('Missing native class scopes');
+const scopes = new Set(nativeCss.match(/(?<=\.)_w[a-z0-9]{2,}(?![\w-])/g));
+if (!scopes.size) throw Error('Missing native class scopes');
 const nativeJs = files
   .filter(file => file.endsWith('.js') && !/asset-pack|ocr-pack/.test(file))
   .map(file => fs.readFileSync(file, 'utf8'))
   .join('\n');
+// The Pokédex and its official ad/native list now live in the lazy feature chunk.
+// Validate that actual chunk, not the entry page that requests it.
 const pokemonJs = fs.readFileSync(
-  path.join(dist, 'pages/pokemon/index.js'),
+  path.join(dist, 'feature-pokemon/PokedexPane.js'),
   'utf8'
 );
 // Reject the reviewed ad dismissal regression in the actual uploadable output.
@@ -356,8 +308,9 @@ if (
     'Pokemon virtual list must enable native vertical scrolling with a boolean true'
   );
 }
-for (const scope of new Set(nativeCss.match(/wx-s-[a-f0-9]{10}/g)))
-  if (!nativeJs.includes(scope))
+const attachedScopes = new Set(nativeJs.match(/(?<![\w-])_w[a-z0-9]{2,}(?![\w-])/g));
+for (const scope of scopes)
+  if (!attachedScopes.has(scope))
     throw Error('Style scope is not attached to native elements: ' + scope);
 if (!/tw[^{}]*flex[^{}]*\{[^}]*display\s*:\s*flex/.test(nativeCss))
   throw Error('Missing compiled Tailwind flex utilities');
@@ -372,3 +325,5 @@ console.log(
 console.log(
   'Verified the Pokemon virtual list enables native vertical scrolling.'
 );
+checkPackageBudget(root, files, config);
+console.log('WeChat build verified: pages, AppID, package sizes, asynchronous features and profile scope.');

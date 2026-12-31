@@ -5,7 +5,7 @@ import { cloneData } from './dataClone'
 import type { MemberTune, ProduceInput } from '../types'
 import { clampSkillLevel, skillMaxFor } from './mainSkills'
 import { pokeById } from './data'
-import { evolutionDepth, evolutionStages } from './evolution'
+import { evolutionDepth, rawEvolutionStages } from './evolutionTree'
 const member_config_extracted0 = extracted0.modules.member
 const member_compareHelpingBonus_ruleParameters = ruleParameters.modules.member.compareHelpingBonus
 const member_subskillLevelBonus_ruleParameters = ruleParameters.modules.member.subskillLevelBonus
@@ -40,7 +40,7 @@ export function defaultTune(pokeId?: number): MemberTune {
 /** 同链切换用于个体规划；保留面板配置，按阶段差联动进化次数与主技能等级。 */
 export function switchMemberEvolution<T extends MemberDraft>(member: T, pokeId: number): T {
   if (member.pokeId === pokeId) return member
-  const stages = evolutionStages(member.pokeId)
+  const stages = rawEvolutionStages(member.pokeId)
   const targetDepth = stages.findIndex(stage => stage.some(node => node.id === pokeId))
   const target = pokeById(pokeId)
   if (targetDepth < 0 || !target) return member

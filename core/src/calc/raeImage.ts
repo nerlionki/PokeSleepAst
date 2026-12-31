@@ -74,6 +74,27 @@ export function pokemonShinyPortraitUrl(id: number): string {
   return localImage(`pokemon/portrait/shiny/${pokemonFile(id)}.webp`);
 }
 
+// RAE /zh/sleepdex/lookup: internalId identifies the collection record, subId
+// identifies its artwork within a species. The filename includes the full form ID.
+const sleepFiles: Readonly<Record<string, string>> | undefined = raeImage_config_extracted0.SLEEP_STYLE_FILE;
+
+// The original 3.0.11 image layout predates SLEEP_STYLE_FILE. These are the
+// non-star filenames in that release, including distinct four-star Ditto poses.
+const legacySleepFiles: Readonly<Record<number, string>> = {
+  322: '132-5', 323: '132-7', 324: '132-6', 325: '132-12', 326: '132-11',
+  327: '132-10', 623: '132-9', 858: '132-13', 881: '381-4', 882: '380-4', 938: '150-4',
+};
+
+export function sleepStyleImageUrl(pokeId: number, raeStyleId: number, stars: number, shiny: boolean): string {
+  const file = sleepFiles
+    ? sleepFiles[raeStyleId]
+    : legacySleepFiles[raeStyleId] ?? `${pokeId}-${stars}`;
+  if (!file || !file.startsWith(`${pokeId}-`) || !/^\d+-[1-9]\d*$/.test(file)) return '';
+  return localImage(shiny
+    ? `pokemon/sleep/shiny/${file}-shine.webp`
+    : `pokemon/sleep/normal/${file}.webp`);
+}
+
 /** 旧资料没有食谱 id 时，仍用名称对照。新资料以食谱 id 为准。 */
 const MEAL_ID: Record<string, number> = cloneData(
   raeImage_config_extracted0.MEAL_ID

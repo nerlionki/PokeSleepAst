@@ -61,7 +61,7 @@ watch([editing, creating], () => { void refresh() }, { flush: "post" })
                   item.tunes[uid]?.ribbonHours
                 "
               />
-              <span v-else class="team-empty-icon" :aria-label="translateUi('空位')">＋</span>
+              <span v-else class="team-empty-icon" :aria-label="translateUi('空位')">–</span>
             </div>
           </div>
           <div class="row team-list-count"><span>{{ translateUi('成员') }}</span><b>{{ item.slots.filter(uid => uid && member(uid, item.customs)).length }} / 5</b></div>
@@ -146,7 +146,7 @@ watch([editing, creating], () => { void refresh() }, { flush: "post" })
 .team-create { width: 100%; min-height: 46px; }
 .team-list-name .chip { color:var(--sage); background:rgba(127,206,192,.12); }
 .team-list-count b { color:var(--sage); }
-.team-position { display:flex; justify-content:center; align-items:center; height:76px; min-width:0; border:1px solid var(--line); border-radius:14px; overflow:hidden; }
+.team-position { display:flex; justify-content:center; align-items:center; height:64px; padding:4px; box-sizing:border-box; min-width:0; border:1px solid var(--line); border-radius:14px; overflow:hidden; }
 .team-position .team-empty-icon { color:var(--sage); font-size:24px; font-weight:bold; }
 .team-entry { flex-direction: column; align-items: stretch; min-width: 0; }
 .team-entry .team-list-name { justify-content:flex-start; gap:12px; }

@@ -1,8 +1,9 @@
 <script setup lang="ts">
+import { ingredientBaseEnergy } from '../../calc/ingredientCatalog'
 import { t as translateUi, gameText } from '../../ui/i18n'
 import { INPUT_RANGES } from '../../calc/inputRanges'
 import { computed } from 'vue'
-import { POKEDEX, ingredientById } from '../../calc/data'
+import { POKEDEX } from '../../calc/data'
 import { isFinalEvolution } from '../../calc/evolution'
 import { ingredientColumns } from '../../calc/ingredients'
 const INPUT_LIMITS = INPUT_RANGES.RecipeSheet
@@ -34,7 +35,7 @@ const INPUT_LIMITS = INPUT_RANGES.RecipeSheet
     const parts: { id: number; name: string; value: number; color: string }[] = []
     let count = 0
     for (const [index, ingredient] of ingredients.entries()) {
-      const energy = ingredientById(ingredient.id)?.energy
+      const energy = ingredientBaseEnergy(ingredient.filterKey ?? String(ingredient.id))
       if (ingredient.count == null || ingredient.count <= 0 || !Number.isFinite(ingredient.count)
         || energy == null || energy <= 0 || !Number.isFinite(energy)) return null
       count += ingredient.count
@@ -118,6 +119,7 @@ const INPUT_LIMITS = INPUT_RANGES.RecipeSheet
         <div class="row recipe-ingredient">
           <IngredientIcon :id="ing.id" :name="ing.name" />
           <span>{{ gameText(ing.name) }} × {{ ing.count ?? translateUi("还未公布") }}</span>
+          <span class="recipe-unit-energy">{{ translateUi('单份基础能量') }} <b>{{ ingredientBaseEnergy(ing.filterKey ?? String(ing.id)) ?? '？' }}</b></span>
         </div>
         <div v-if="suppliers.get(ing.id)?.length" class="recipe-suppliers">
           <PokeSprite v-for="pokemon in suppliers.get(ing.id)" :key="pokemon.id" class="recipe-supplier"
@@ -160,7 +162,9 @@ const INPUT_LIMITS = INPUT_RANGES.RecipeSheet
 .recipe-energy-slice { display: flex; align-items: center; gap: 6px; }
 .recipe-energy-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
 .recipe-energy-label { min-width: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
-.recipe-ingredient { align-items: center; }
+.recipe-ingredient { align-items:center; flex-wrap:wrap; gap:6px; }
+.recipe-unit-energy { margin-left:auto; font-size:var(--font-12); color:var(--muted); }
+.recipe-unit-energy b { font-size:var(--font-14); color:var(--sage); font-variant-numeric:tabular-nums; }
 .recipe-suppliers { display: flex; flex-wrap: wrap; gap: 4px 6px; }
 .recipe-supplier.sprite { width: 38px; height: 38px; }
 .recipe-detail-metrics { display: flex; flex-wrap: wrap; gap: 8px; }

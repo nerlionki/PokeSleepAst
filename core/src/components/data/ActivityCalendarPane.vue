@@ -25,6 +25,7 @@ const weekdays = ['一', '二', '三', '四', '五', '六', '日']
 const today = computed(() => localActivityDate(new Date(activityNow.value)))
 const month = shallowRef(today.value.slice(0, 7))
 const selected = shallowRef<CalendarEvent | null>(null)
+const selectedDate = shallowRef<string>()
 const dayEvents = shallowRef<CalendarEvent[]>([])
 let releaseClock: (() => void) | undefined
 
@@ -84,13 +85,15 @@ const weeks = computed(() => {
   return result
 })
 
-function openEvent(event: CalendarEvent) {
+function openEvent(event: CalendarEvent, date = today.value) {
+  selectedDate.value = date
   dayEvents.value = []
   selected.value = event
 }
 
-function openDay(events: CalendarEvent[]) {
-  if (events.length === 1) openEvent(events[0])
+function openDay(events: CalendarEvent[], date: string) {
+  selectedDate.value = date
+  if (events.length === 1) openEvent(events[0], date)
   else dayEvents.value = events
 }
 
@@ -140,13 +143,13 @@ function eventTone(event: Activity) {
             :class="{ outside: !day.date.startsWith(month), today: day.date === today }"
             :style="{ gridColumn: column + 1 }" type="button" :disabled="!day.events.length"
             :aria-label="[day.date, ...day.events.map(eventTitle)].join(' · ')"
-            @click="openDay(day.events)">
+            @click="openDay(day.events, day.date)">
             <span>{{ Number(day.date.slice(8)) }}</span>
           </button>
           <button v-for="bar in week.bars" :key="`${bar.event.id}-${bar.start}`" type="button"
             class="calendar-bar" :class="eventTone(bar.event)"
             :style="{ gridColumn: `${bar.start + 1} / ${bar.end + 1}`, gridRow: bar.lane + 2 }"
-            @click="openEvent(bar.event)">
+            @click="openEvent(bar.event, week.days[bar.start]?.date)">
             {{ eventTitle(bar.event) }}
           </button>
         </div>
@@ -155,10 +158,10 @@ function eventTone(event: Activity) {
     </section>
 
     <DrawerSheet v-if="selected" :title="eventTitle(selected)" @close="selected = null">
-      <ActivityDetailPane :key="selected.id" :event="selected" :announced-on="selected.announcedOn" />
+      <ActivityDetailPane :key="selected.id" :event="selected" :selected-date="selectedDate" :announced-on="selected.announcedOn" />
     </DrawerSheet>
     <DrawerSheet v-else-if="dayEvents.length" :title="t('当天活动')" @close="dayEvents = []">
-      <button v-for="event in dayEvents" :key="event.id" class="btn" type="button" @click="openEvent(event)">{{ eventTitle(event) }}</button>
+      <button v-for="event in dayEvents" :key="event.id" class="btn" type="button" @click="openEvent(event, selectedDate)">{{ eventTitle(event) }}</button>
     </DrawerSheet>
   </section>
 </template>

@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import ToggleField from '../../../../core/src/components/shared/ToggleField.vue'
 const moreResearch = ref(false)
+const showBonuses = ref(false)
 import { formatSleepLength, gameText, t as translateUi } from '../../../../core/src/ui/i18n'
 import { INPUT_RANGES } from '../../../../core/src/calc/inputRanges'
 import { EFFICIENCY_SLEEP_TYPES } from '../../../../core/src/calc/babyEfficiency'
@@ -60,6 +61,8 @@ const {
   progress,
   cancel,
 } = useSleepPlanner()
+const visibleBonuses = computed(() => EVENT_BONUSES.filter((bonus, i) =>
+  showBonuses.value || i < 3 || sameMult(bonus.mult)))
 </script>
 
 <template>
@@ -67,46 +70,19 @@ const {
     <p class="muted">{{ translateUi('特殊加成') }}</p>
     <div class="lv-row">
       <button
-        v-for="bonus in EVENT_BONUSES"
+        v-for="bonus in visibleBonuses"
         :key="bonus.mult"
         type="button"
         :disabled="busy"
         :class="{ on: sameMult(bonus.mult) }"
-        @click="eventMult = bonus.mult"
+        @click="eventMult = bonus.mult; showBonuses = false"
       >
         {{ translateUi(bonus.label) }}
       </button>
+      <button type="button" :aria-expanded="showBonuses" @click="showBonuses = !showBonuses">{{ translateUi(showBonuses ? '收起' : '更多') }}</button>
     </div>
     <div class="v6-responsive-split">
       <div class="v6-pane-main v6-section-stack">
-        <article class="card v6-section-stack sleep-v6-section">
-          <h3>{{ translateUi('每日满睡眠') }} · {{ overviewScore }}{{ translateUi('分') }}</h3>
-          <p class="sleep-v6-overview-stat">{{ translateUi('可捕捉') }} {{ shown }} {{ translateUi('只') }}</p>
-          <p class="muted">{{ formatSleepLength(sleepMinutes(overviewScore)) }} · {{ Math.round(dp).toLocaleString('zh-CN') }} {{ translateUi('睡意之力') }} · {{ translateUi('掉') }} {{ energyLost(overviewScore) }} {{ translateUi('点活力') }}</p>
-      <div v-if="!overviewWhole && overviewSplitHelps" class="sleep-v6-slots">
-        <p>{{ translateUi('第一觉') }} · {{ overview.best.a }} {{ translateUi('分') }}<span>{{ formatSleepLength(sleepMinutes(overview.best.a)) }} · {{ overview.best.first }} {{ translateUi('只') }}</span></p>
-        <p>{{ translateUi('第二觉') }} · {{ overview.best.b }} {{ translateUi('分') }}<span>{{ formatSleepLength(sleepMinutes(overview.best.b)) }} · {{ overview.best.second }} {{ translateUi('只') }}</span></p>
-      </div>
-      <p v-else-if="!overviewWhole" class="muted">
-        {{ translateUi('这个岛屿每日 100 分下拆分不会多抓，按一觉睡满计算。') }}
-      </p>
-      <p v-else-if="overviewSplitHelps" class="muted">
-        {{ translateUi('拆成两觉可以多抓') }}
-        {{ overview.best.total - overview.single }}
-        {{ translateUi('只，点「不拆分」切换为拆分查看拆法。') }}
-      </p>
-      <p v-if="nextCatch">
-        {{ translateUi('距离抓') }}{{ nextCatch.count
-        }}{{ translateUi('只还需') }}
-        {{ nextCatch.need.toLocaleString('zh-CN') }} {{ translateUi('能量') }}
-      </p>
-      <p v-else class="muted">{{ translateUi('这个睡意之力已经到 8 只。') }}</p>
-
-          <div class="sleep-brief sleep-v6-split-select">
-            <button type="button" :disabled="busy" :class="{ on: !overviewWhole }" :aria-pressed="!overviewWhole" @click="manualWhole = false">{{ translateUi('拆分') }}</button>
-            <button type="button" :disabled="busy" :class="{ on: overviewWhole }" :aria-pressed="overviewWhole" @click="manualWhole = true">{{ translateUi('不拆分') }}</button>
-          </div>
-        </article>
         <section class="card v6-section-stack sleep-v6-section">
           <h3>{{ translateUi('本次模拟') }}</h3>
     <div class="field">
@@ -153,6 +129,34 @@ const {
       />
     </div>
         </section>
+        <article class="card v6-section-stack sleep-v6-section">
+          <h3>{{ translateUi('每日满睡眠') }} · {{ overviewScore }}{{ translateUi('分') }}</h3>
+          <p class="sleep-v6-overview-stat">{{ translateUi('可捕捉') }} {{ shown }} {{ translateUi('只') }}</p>
+          <p class="muted">{{ formatSleepLength(sleepMinutes(overviewScore)) }} · {{ Math.round(dp).toLocaleString('zh-CN') }} {{ translateUi('睡意之力') }} · {{ translateUi('掉') }} {{ energyLost(overviewScore) }} {{ translateUi('点活力') }}</p>
+      <div v-if="!overviewWhole && overviewSplitHelps" class="sleep-v6-slots">
+        <p>{{ translateUi('第一觉') }} · {{ overview.best.a }} {{ translateUi('分') }}<span>{{ formatSleepLength(sleepMinutes(overview.best.a)) }} · {{ overview.best.first }} {{ translateUi('只') }}</span></p>
+        <p>{{ translateUi('第二觉') }} · {{ overview.best.b }} {{ translateUi('分') }}<span>{{ formatSleepLength(sleepMinutes(overview.best.b)) }} · {{ overview.best.second }} {{ translateUi('只') }}</span></p>
+      </div>
+      <p v-else-if="!overviewWhole" class="muted">
+        {{ translateUi('这个岛屿每日 100 分下拆分不会多抓，按一觉睡满计算。') }}
+      </p>
+      <p v-else-if="overviewSplitHelps" class="muted">
+        {{ translateUi('拆成两觉可以多抓') }}
+        {{ overview.best.total - overview.single }}
+        {{ translateUi('只，点「不拆分」切换为拆分查看拆法。') }}
+      </p>
+      <p v-if="nextCatch">
+        {{ translateUi('距离抓') }}{{ nextCatch.count
+        }}{{ translateUi('只还需') }}
+        {{ nextCatch.need.toLocaleString('zh-CN') }} {{ translateUi('能量') }}
+      </p>
+      <p v-else class="muted">{{ translateUi('这个睡意之力已经到 8 只。') }}</p>
+
+          <div class="sleep-brief sleep-v6-split-select">
+            <button type="button" :disabled="busy" :class="{ on: !overviewWhole }" :aria-pressed="!overviewWhole" @click="manualWhole = false">{{ translateUi('拆分') }}</button>
+            <button type="button" :disabled="busy" :class="{ on: overviewWhole }" :aria-pressed="overviewWhole" @click="manualWhole = true">{{ translateUi('不拆分') }}</button>
+          </div>
+        </article>
       </div>
       <section class="v6-pane-detail card v6-section-stack sleep-v6-section">
         <h3>{{ translateUi('研究设置') }}</h3>

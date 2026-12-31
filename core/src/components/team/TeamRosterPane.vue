@@ -83,6 +83,7 @@ import Dialog from '#platform/Dialog.vue'
     name: string;
   }
 
+  const activeSlot = shallowRef(0);
   const memberInfoOpen = shallowRef<string | null>(null);
   const members = computed(() =>
     roster.slots.map((uid): SlotMember | null => {
@@ -280,7 +281,16 @@ import Dialog from '#platform/Dialog.vue'
     <div :class="{ 'v6-responsive-split': wide && !props.editorOnly && !props.productionOnly }" :style="layoutStyle">
     <div class="v6-pane-main v6-section-stack">
     <section v-if="!props.productionOnly" class="v6-section-stack roster-edit">
-      <article v-for="(member, idx) in members" :key="idx" class="card roster-editor-slot">
+      <div class="slot-strip">
+        <button v-for="(member, idx) in members" :key="idx" type="button" :aria-pressed="activeSlot === idx"
+          :aria-label="'#' + (idx + 1) + ' ' + (member ? boxLabel(member) : translateUi('空位'))"
+          :class="{ on: activeSlot === idx }" @click="activeSlot = idx; memberInfoOpen = null">
+          <PokeSprite v-if="member" :id="member.pokeId" :shiny="member.shiny" :ribbon-hours="member.tune.ribbonHours" />
+          <span v-else>＋</span>
+        </button>
+      </div>
+      <template v-for="(member, idx) in members" :key="idx">
+      <article v-if="idx === activeSlot" class="card roster-editor-slot">
         <span class="chip">#{{ idx + 1 }}</span>
         <template v-if="member">
           <div class="row roster-editor-member">
@@ -307,6 +317,7 @@ import Dialog from '#platform/Dialog.vue'
           </div>
         </template>
       </article>
+      </template>
     </section>
     <section v-if="!props.editorOnly" class="card v6-section-stack">
     <h3>{{ translateUi('产量设置') }}</h3>
@@ -560,6 +571,9 @@ import Dialog from '#platform/Dialog.vue'
 .quick-member b { color:var(--sage); }
 .quick-actions { display:flex; gap:10px; margin-top:12px; }
 .quick-actions button { flex:1; min-height:44px; }
+.slot-strip { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:6px; }
+.slot-strip button { display:flex; justify-content:center; align-items:center; min-width:0; height:60px; padding:4px; background:var(--card); border:1px solid var(--line); border-radius:var(--radius-control); color:var(--sage); font-size:20px; }
+.slot-strip button.on { border-color:var(--amber); background:var(--ink-2); }
 .roster-editor-slot { min-width: 0; display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
 .roster-editor-slot > .chip { align-self: flex-start; }
 .roster-editor-member { min-width: 0; flex-wrap: nowrap; gap: 8px; align-items: center; }

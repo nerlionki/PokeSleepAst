@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, shallowRef, toRefs } from 'vue'
+import { boxLabel } from '../../calc/boxFilter'
 import Dialog from '#platform/Dialog.vue'
 import { t } from '../../ui/i18n'
 import { boxViews, boxSorts, type BoxBrowser, type BoxFilters } from '../../composables/useBoxBrowser'
@@ -7,7 +8,7 @@ import BoxFilterSheet from './BoxFilterSheet.vue'
 const props = defineProps<{ browser: BoxBrowser; collapsed: boolean; importing: boolean }>()
 const emit = defineEmits<{ add: []; importShots: []; more: [] }>()
 const { filters, view, sort, favoritesOnly, multi, checked } = toRefs(props.browser)
-const sheet = shallowRef<'filters' | 'sort'>()
+const sheet = shallowRef<'filters' | 'sort' | 'hidden'>()
 const viewLabel = { grid: '宫格', list: '列表', detail: '详情' }
 const sortLabel = computed(() => ({
   'level-desc': t('等级') + ' ↓', 'level-asc': t('等级') + ' ↑',
@@ -58,12 +59,19 @@ function apply(value: BoxFilters) {
     </div>
     <div v-if="multi" class="batch-row">
       <b>{{ checked.size }} {{ t('只') }}</b>
+      <button v-if="browser.hidden.length" type="button" class="btn ghost" @click="sheet = 'hidden'">{{ t('已隐藏 {count} 只', { count: browser.hidden.length }) }}</button>
       <button class="btn ghost" type="button" :disabled="!browser.ready || browser.saving || !checked.size" @click="browser.saveFavorites(true)">{{ t('收藏') }}</button>
       <button class="btn ghost" type="button" :disabled="!browser.ready || browser.saving || !checked.size" @click="browser.saveFavorites(false)">{{ t('取消收藏') }}</button>
       <button class="btn sage" type="button" :disabled="!browser.canCompare || browser.saving" @click="browser.compare()">{{ t('对比') }}</button>
       <span v-if="checked.size && !browser.canCompare" class="muted">{{ t('资料暂不完整，无法计算') }}</span>
     </div>
     <p v-if="browser.failed" class="amber">{{ t('本机收藏暂不可用') }}</p>
+    <Dialog v-if="sheet === 'hidden'" :title="t('已选中')" @close="sheet = undefined">
+      <button v-for="p in browser.hidden" :key="p.uid" type="button" class="data-row"
+        @click="browser.toggle(p.uid); if (!browser.hidden.length) sheet = undefined">
+        {{ boxLabel(p) }} · Lv.{{ p.level }} · {{ t('移除') }}
+      </button>
+    </Dialog>
     <BoxFilterSheet v-if="sheet === 'filters'" :browser="browser" @close="sheet = undefined" @apply="apply" />
     <Dialog v-if="sheet === 'sort'" :title="t('排序')" @close="sheet = undefined">
       <button v-for="option in boxSorts" :key="option" class="data-row" type="button" @click="sort = option; sheet = undefined">{{ sortLabel[option] }} {{ sort === option ? '✓' : '' }}</button>

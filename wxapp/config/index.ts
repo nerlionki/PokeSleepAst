@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import { defineConfig } from '@tarojs/cli';
 import { WeappTailwindcss } from 'weapp-tailwindcss/webpack';
 import { NativeImageLoaderPlugin } from './native-image-loader.cjs';
+import { FeaturePackagesPlugin } from './feature-packages.cjs';
 import { NativeWxmlPlugin } from './native-wxml.cjs';
 
 export default defineConfig({
@@ -53,6 +54,9 @@ export default defineConfig({
     ]
   },
   mini: {
+    // Keep one runtime, with explicit async chunks and page-owned native styles.
+    optimizeMainPackage: { enable: false },
+    miniCssExtractPluginOption: { runtime: false },
     compile: { include: [path.resolve(__dirname, '../../core')] },
     postcss: {
       // Shared layouts use logical pixels. rpx scales every control with the
@@ -132,6 +136,7 @@ export default defineConfig({
           }
         }
       );
+      chain.plugin('feature-packages').use(FeaturePackagesPlugin);
       chain.plugin('native-image-loader-paths').use(NativeImageLoaderPlugin);
       chain.plugin('native-wxml').use(NativeWxmlPlugin);
       chain.plugin('weapp-tailwindcss').use(WeappTailwindcss, [

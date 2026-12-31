@@ -2,7 +2,6 @@
   import { t as translateUi } from '../ui/i18n';
   import TabContent from '#platform/TabContent.vue';
   import Segmented from '../components/shared/Segmented.vue';
-  import GuideEntry from '../components/shared/GuideEntry.vue';
   import { useTabSwipe } from '#platform/tabSwipe';
   import clientDefaults from '../data/client-defaults.resource';
 
@@ -54,7 +53,6 @@
     @touchcancel.stop="swipe.touchCancel"
     class="stack fixed-tab-view"
   >
-    <GuideEntry page="data" :show-trigger="false" />
     <Segmented
       page-tabs
       guide-id="guide-data-tabs"

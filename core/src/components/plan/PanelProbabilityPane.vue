@@ -1,9 +1,9 @@
 <script setup lang="ts">
+import BoxMemberSelect from '../pokemon/BoxMemberSelect.vue'
 import { formatExpectation } from '../../ui/expectation'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { NATURES, POKEDEX, SUBSKILLS, pokeById } from '../../calc/data'
-import { boxLabel } from '../../calc/boxFilter'
 import { friendTiers } from '../../calc/ingredients'
 import { SUBSKILL_GATES } from '../../calc/member'
 import { STAT_LABEL } from '../../calc/natureLabels'
@@ -264,13 +264,8 @@ function lockedLevels(mask: number) {
         </template>
       </PokePicker>
     </div>
-    <label v-if="boxMembers.length" class="field">
-      <span>{{ t('从 Box 载入副本') }}</span>
-      <select v-model="selection" @change="importMember">
-        <option value="">{{ t('手动设置') }}</option>
-        <option v-for="member in boxMembers" :key="member.uid" :value="member.uid">{{ boxLabel(member) }} · Lv.{{ member.level }}</option>
-      </select>
-    </label>
+    <BoxMemberSelect v-model="selection" v-if="boxMembers.length" :pokemon="boxMembers" @change="importMember"
+      :title="t('从 Box 载入副本')" :manual="t('手动设置')" />
     <section class="card v6-section-stack">
       <h3>{{ t('目标条件') }}</h3>
       <button type="button" class="panel-target-row" @click="targetSection = 'ingredients'"><span><strong>{{ t('食材组合') }}</strong><span class="muted">{{ plan.ingredients.length ? plan.ingredients.join(' / ') : t('不限制') }}</span></span><span>›</span></button>

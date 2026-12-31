@@ -437,7 +437,7 @@ export function optimizer(request: ScoreRequest, profiles: Map<string, FastProfi
   }
   // Re-test consensus lineups without the random day/night mutations.
   // Count a roster only once per parent, regardless of member ordering.
-  function* consensus(parents:ScorePolicy[],baseline?:string[]) {
+  function* consensus(parents:ScorePolicy[],baseline?:string[]): Generator<ScorePolicy, void, unknown> {
     if (!expectedSlots.length || !parents.length) return
     const votes=new Map<string,{team:string[],count:number}>()
     for (const parent of parents) {
@@ -477,11 +477,20 @@ export function optimizer(request: ScoreRequest, profiles: Map<string, FastProfi
       const choices=[...new Set(rotationDurations(o.collectMinutes,base))].map(length=>{
         const forecast=forecastRotation(request,clock,{teams,lengths:[length,length,length,0]},profiles,o.maxSwaps??Infinity)
         const meals=solve(forecast.income,true)
-        return {forecast,meals,value:forecast.direct+meals.score*(1+settings.areaBonus)}
+        return {length,forecast,meals,value:forecast.direct+meals.score*(1+settings.areaBonus)}
       })
       const selected=choices.sort((a,b)=>b.value-a.value)[0]
-      if (selected && Object.keys(selected.forecast.changes).length>1) yield {...anchor(team),
-        day:[team,best],rotation:selected.forecast.changes,weeklyRecipes:selected.meals.plan}
+      if (selected && Object.keys(selected.forecast.changes).length>1) {
+        // One collection leaves no second chance for a missed ingredient.
+        // Keep the conservative menu, but give the supply team a second
+        // collection where the clock permits. Recheck the actual route.
+        const buffer=!high && selected.length===o.collectMinutes
+        const span=2*o.collectMinutes
+        const rotation=buffer ? forecastRotation(request,clock,{teams,lengths:[span,span,span,0]},
+          profiles,o.maxSwaps??Infinity).changes : selected.forecast.changes
+        yield {...anchor(team),day:[team,best],rotation,weeklyRecipes:selected.meals.plan,
+          mealFallback:buffer?'available':'surplus'}
+      }
     }
     const fixedTeams=ranked.slice(0,2).map(x=>x.team)
     const exchange=!high && baseline ? steadyExchange(request,profiles,baseline) : undefined

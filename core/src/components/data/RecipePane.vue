@@ -4,7 +4,7 @@ import DialogScroll from '#platform/DialogScroll.vue'
 import { gameText, t as translateUi } from '../../ui/i18n'
 
 
-import { INGREDIENT_CATALOG } from '../../calc/ingredientCatalog'
+import { INGREDIENT_CATALOG, ingredientBaseEnergy } from '../../calc/ingredientCatalog'
 import { RECIPE_CATALOG, recipeDisplayLevelKey, type RecipeDisplayRow } from '../../calc/recipeCatalog'
 import { recipeLevelOf } from '../../calc/cook'
 import { useSettingsStore } from '../../stores/settings'
@@ -38,6 +38,18 @@ const draft = ref<string[]>([])
 const category = shallowRef<MealCategorySelection>((components_data_RecipePane_config_clientDefaults.categoryViewInitial ?? 'all') as MealCategorySelection)
 const sort = shallowRef<'energy' | 'pot'>('energy')
 const ascending = shallowRef(false)
+const draftSort = shallowRef(sort.value)
+const draftAscending = shallowRef(false)
+function editSort() {
+  draftSort.value = sort.value
+  draftAscending.value = ascending.value
+  tools.value = 'sort'
+}
+function applySort() {
+  sort.value = draftSort.value
+  ascending.value = draftAscending.value
+  tools.value = null
+}
 const opened = shallowRef<RecipeDisplayRow | null>((components_data_RecipePane_config_clientDefaults["openedInitial"] as unknown as RecipeDisplayRow | null))
 
 const list = computed(() => {
@@ -91,13 +103,13 @@ function levelOf(recipe: RecipeDisplayRow) {
     <div class="v6-toolbar">
       <span class="muted recipe-count">{{ list.length }} {{ translateUi("道") }}</span>
       <button type="button" class="btn ghost" @click="editIngredients">{{ translateUi('筛选') }}{{ ingredients.length ? ' · ' + ingredients.length : '' }}</button>
-      <button type="button" class="btn ghost" @click="tools = 'sort'">{{ translateUi('排序') }} · {{ translateUi(sort === 'pot' ? '锅容量' : '基础能量') }} {{ ascending ? '↑' : '↓' }}</button>
+      <button type="button" class="btn ghost" @click="editSort">{{ translateUi('排序') }} · {{ translateUi(sort === 'pot' ? '锅容量' : '基础能量') }} {{ ascending ? '↑' : '↓' }}</button>
     </div>
     <Dialog v-if="tools === 'filter'" :title="translateUi('筛选')" @close="tools = null">
-      <p class="muted">{{ translateUi("包含任一所选食材") }}</p>
+      <p class="muted">{{ translateUi("包含任一所选食材") }} · {{ translateUi('单份基础能量') }}</p>
       <div class="picker-opts recipe-filter-options">
         <button type="button" :class="{ on: !draft.length }" @click="draft = []">{{ translateUi("全部") }}</button>
-        <button v-for="ingredient in ingredientOptions" :key="ingredient.key" type="button" :class="{ on: draft.includes(ingredient.key) }" :aria-pressed="draft.includes(ingredient.key)" @click="toggleChoice(draft, ingredient.key, ingredientOptions.map(item => item.key))"><IngredientIcon :id="ingredient.imageId" :name="ingredient.name" small />{{ gameText(ingredient.name) }}</button>
+        <button v-for="ingredient in ingredientOptions" :key="ingredient.key" type="button" :class="{ on: draft.includes(ingredient.key) }" :aria-pressed="draft.includes(ingredient.key)" @click="toggleChoice(draft, ingredient.key, ingredientOptions.map(item => item.key))"><IngredientIcon :id="ingredient.imageId" :name="ingredient.name" small /><span>{{ gameText(ingredient.name) }} · {{ ingredientBaseEnergy(ingredient.key) ?? '？' }}</span></button>
       </div>
       <template #footer>
         <button type="button" class="btn ghost" @click="draft = []">{{ translateUi('重置') }}</button>
@@ -106,15 +118,15 @@ function levelOf(recipe: RecipeDisplayRow) {
     </Dialog>
     <Dialog v-if="tools === 'sort'" :title="translateUi('排序')" @close="tools = null">
       <div class="seg">
-        <button type="button" :class="{ on: sort === 'energy' }" @click="sort = 'energy'">{{ translateUi('基础能量') }}</button>
-        <button type="button" :class="{ on: sort === 'pot' }" @click="sort = 'pot'">{{ translateUi('锅容量') }}</button>
+        <button type="button" :class="{ on: draftSort === 'energy' }" @click="draftSort = 'energy'">{{ translateUi('基础能量') }}</button>
+        <button type="button" :class="{ on: draftSort === 'pot' }" @click="draftSort = 'pot'">{{ translateUi('锅容量') }}</button>
       </div>
       <h4>{{ translateUi('顺序') }}</h4>
       <div class="seg">
-        <button type="button" :class="{ on: !ascending }" @click="ascending = false">{{ translateUi('从高到低') }}</button>
-        <button type="button" :class="{ on: ascending }" @click="ascending = true">{{ translateUi('从低到高') }}</button>
+        <button type="button" :class="{ on: !draftAscending }" @click="draftAscending = false">{{ translateUi('从高到低') }}</button>
+        <button type="button" :class="{ on: draftAscending }" @click="draftAscending = true">{{ translateUi('从低到高') }}</button>
       </div>
-      <template #footer><button class="btn sage" type="button" @click="tools = null">{{ translateUi('完成') }}</button></template>
+      <template #footer><button class="btn sage" type="button" @click="applySort">{{ translateUi('完成') }}</button></template>
     </Dialog>
     <p v-if="!list.length" class="muted">{{ translateUi("暂无符合条件的食谱，可调整食材筛选。") }}</p>
     <div v-if="selectable" class="meal-grid">

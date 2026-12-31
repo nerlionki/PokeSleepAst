@@ -1,5 +1,6 @@
 <script setup lang="ts">
-  import { gameText, t as translateUi } from '../../ui/i18n';
+  import BoxMemberSelect from '../pokemon/BoxMemberSelect.vue'
+  import { t as translateUi } from '../../ui/i18n';
 
   import { INPUT_RANGES } from '../../calc/inputRanges';
   const INPUT_LIMITS = INPUT_RANGES.TrainPane;
@@ -15,7 +16,6 @@
   import {
     NATURES,
     NEUTRAL_NATURE,
-    POKEDEX,
     XP_TABLE,
     natureByName
   } from '../../calc/data';
@@ -168,16 +168,8 @@
 <template>
   <div class="v6-responsive-split form-pane v6-layout-wide train-pane">
     <div class="v6-pane-main v6-section-stack">
-    <FormField v-slot="{ id }" :label="translateUi('从 Box 带入')"
-      ><select :id="id" v-model="uid">
-        <option value="">{{ translateUi('不使用 Box') }}</option>
-        <option v-for="p in box.withSpeciesData" :key="p.uid" :value="p.uid">
-          {{ gameText(POKEDEX.find(x => x.id === p.pokeId)?.name) }} Lv.{{
-            p.level
-          }}
-        </option>
-      </select></FormField
-    >
+    <BoxMemberSelect v-model="uid" :pokemon="box.withSpeciesData"
+      :title="translateUi('从 Box 带入')" :manual="translateUi('不使用 Box')" />
 
     <p v-if="result.error" class="amber" role="alert">
       {{ translateUi('无法计算：') }}{{ translateUi(result.error) }}

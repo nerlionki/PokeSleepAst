@@ -2,6 +2,7 @@ import compatibility from '../data/compatibility-maps.resource'
 import type { BoxPokemon, IngredientSlots, OcrMissingField } from '../types'
 import { NATURES, pokeById } from './data'
 import { INGREDIENT_GATES } from './ingredients'
+import { newUid } from './uid'
 
 interface Selection { unlockLevel: number, ingredientId: number | null, unresolved?: boolean, deferredIndex?: number }
 type Member = Pick<BoxPokemon, 'pokeId' | 'nature' | 'ingredientSlots' | 'ocrMissing'> & {
@@ -110,9 +111,11 @@ export function restoreBox(file: BoxFile) {
   if (![1,2].includes(file.schemaVersion) || !Array.isArray(file.pokemon)) throw new Error('Invalid box schema')
   const seen = new Set<string>()
   return file.pokemon.map(row => {
-    if (!row.uid || seen.has(row.uid) || !Number.isInteger(row.pokeId)) throw new Error('Invalid box identity')
-    seen.add(row.uid)
-    return restorePokemon(row, file.schemaVersion)
+    // Keep the V1 source untouched for the verified migration backup.
+    const uid = file.schemaVersion === 1 && (row.uid == null || row.uid === '') ? newUid() : row.uid
+    if (!uid || seen.has(uid) || !Number.isInteger(row.pokeId)) throw new Error('Invalid box identity')
+    seen.add(uid)
+    return restorePokemon(uid === row.uid ? row : { ...row, uid }, file.schemaVersion)
   })
 }
 

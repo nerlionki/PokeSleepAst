@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ingredientBaseEnergy } from '../../calc/ingredientCatalog'
 import { t as translateUi, gameText } from '../../ui/i18n'
 
   import { bonusLabel, dishEnergy } from '../../calc/recipes';
@@ -50,7 +51,8 @@ import { t as translateUi, gameText } from '../../ui/i18n'
       <em class="pot-badge">{{ recipe.pot }}</em>
       <span v-for="ing in recipe.ingredients" :key="ing.name" class="meal-ing">
         <IngredientIcon :id="ing.id" :name="ing.name" small />
-        <i>{{ ing.count ?? translateUi("还未公布") }}</i>
+        <i>×{{ ing.count ?? translateUi("还未公布") }}</i>
+        <small class="muted" :aria-label="translateUi('单份基础能量')">({{ ingredientBaseEnergy(ing.filterKey ?? String(ing.id)) ?? '？' }})</small>
       </span>
       <span v-if="!recipe.ingredients.length" class="muted">{{ translateUi("剩余食材") }}</span>
     </span>

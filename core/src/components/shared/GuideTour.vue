@@ -23,13 +23,19 @@ const current = computed(() => OVERVIEW_STEPS[guide.step] ?? OVERVIEW_STEPS[0])
 const page = computed<GuidePage>(() => overview.value ? current.value.page : guide.page)
 const content = computed(() => PAGE_GUIDES[page.value])
 const open = computed(() => activeHost.value && guide.mode !== null && !guide.navigating && !taskNavigationLocked.value && route.name === page.value)
+const sections = computed(() => {
+  const visible = content.value.sections.filter(section => features.enabled(page.value, section.tab))
+  const currentIndex = visible.findIndex(section => section.tab === route.query.tab)
+  if (currentIndex > 0) visible.unshift(...visible.splice(currentIndex, 1))
+  return visible
+})
 const actions = computed(() => content.value.actions.filter(action => features.enabled(page.value, action.tab)))
-const anchors: Record<GuidePage, readonly string[]> = {
-  pokemon: ['#guide-pokemon-tabs-box', '#guide-pokemon-tabs'],
-  plan: ['#guide-plan-tabs'],
-  team: ['#guide-team-tabs-meal', '#guide-team-tabs'],
-  data: ['#guide-data-tabs'],
-}
+const anchors = computed(() => {
+  const strip = '#guide-' + page.value + '-tabs'
+  const tab = route.query.tab
+  return typeof tab === 'string' && /^[a-z0-9-]+$/.test(tab) && features.enabled(page.value, tab)
+    ? [strip + '-' + tab, strip] : [strip]
+})
 const initialTabs: Record<GuidePage, string> = { pokemon: 'box', plan: 'encounter', team: 'meal', data: 'recipe' }
 const layout = shallowRef(guideLayout({ width: 390, height: 720 }))
 const positioned = shallowRef(false)
@@ -65,14 +71,14 @@ async function refresh(reveal = false) {
   const token = ++generation
   if (!open.value) return
   await nextTick()
-  const measured = await measureGuide(anchors[page.value], reveal)
+  const measured = await measureGuide(anchors.value, reveal)
   if (token !== generation || !open.value) return
   layout.value = guideLayout(measured)
   if (!positioned.value) {
     // Re-measure at the final constrained width before revealing the popover,
     // so line wrapping cannot cause a visible expansion on the next frame.
     await nextTick()
-    const settled = await measureGuide(anchors[page.value])
+    const settled = await measureGuide(anchors.value)
     if (token !== generation || !open.value) return
     layout.value = guideLayout(settled)
     await nextTick()
@@ -133,14 +139,14 @@ function navigate(tab: string) {
             <div id="guide-tour-content" class="guide-content">
               <template v-if="overview">
                 <h2>{{ translateUi(current.title) }}</h2>
-                <p v-for="paragraph in current.paragraphs" :key="paragraph">{{ paragraph }}</p>
-                <p v-if="'note' in current" class="guide-return-note">{{ current.note }}</p>
+                <p v-for="paragraph in current.paragraphs" :key="paragraph">{{ translateUi(paragraph) }}</p>
+                <p v-if="'note' in current" class="guide-return-note">{{ translateUi(current.note) }}</p>
               </template>
               <template v-else>
                 <h2>{{ translateUi(content.title) }}</h2>
                 <p v-if="content.intro">{{ translateUi(content.intro) }}</p>
                 <ol v-if="content.steps" class="guide-steps"><li v-for="text in content.steps" :key="text">{{ translateUi(text) }}</li></ol>
-                <section v-for="section in content.sections" :key="section.title" class="guide-section"><h3>{{ translateUi(section.title) }}</h3><p>{{ translateUi(section.text) }}</p></section>
+                <section v-for="section in sections" :key="section.title" class="guide-section"><h3>{{ translateUi(section.title) }}</h3><p>{{ translateUi(section.text) }}</p></section>
                 <p v-if="content.note" class="guide-note">{{ content.note }}</p>
                 <div v-if="actions.length" class="guide-actions"><button v-for="action in actions" :key="action.tab" type="button" class="guide-button" @click="navigate(action.tab)">{{ translateUi(action.label) }}</button></div>
               </template>

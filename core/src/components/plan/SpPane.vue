@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import BoxMemberSelect from '../pokemon/BoxMemberSelect.vue'
 import { individualName, t as translateUi } from '../../ui/i18n'
 import { computed, ref } from 'vue'
 import { calculateSp, defaultSpInput, spInputFromMember } from '../../calc/sp'
@@ -31,13 +32,8 @@ function choose(id: number) {
   <div class="v6-responsive-split form-pane v6-layout-wide">
     <section class="v6-pane-main v6-section-stack">
     <h3>{{ translateUi("SP 计算") }}</h3>
-    <label class="field">
-      <span>{{ translateUi("从 Box 导入") }}</span>
-      <select v-model="selected">
-        <option value="">{{ translateUi("手动设置") }}</option>
-        <option v-for="member in box.withSpeciesData" :key="member.uid" :value="member.uid">{{ individualName(member.name, speciesName(member.pokeId)) }} · Lv.{{ member.level }}</option>
-      </select>
-    </label>
+    <BoxMemberSelect v-model="selected" :pokemon="box.withSpeciesData"
+      :title="translateUi('从 Box 导入')" :manual="translateUi('手动设置')" />
     <div v-if="!selectedMember" class="field">
       <span>{{ translateUi("选择宝可梦") }}</span>
       <PokePicker :model-value="input.pokeId" editor-title="编辑个体" @update:model-value="choose" @pick="editingInPicker = true" @close="editingInPicker = false">

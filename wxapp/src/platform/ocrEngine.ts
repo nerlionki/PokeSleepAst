@@ -3,7 +3,6 @@ import { recognize, type OcrModel, type OcrSessions } from '../../../core/src/ca
 export { recognize }
 export type { PixelImage } from '../../../core/src/calc/ocrVision'
 import { loadModelChunk } from './nativeLoaders'
-import dictText from './ocr-dict.json'
 import modelInfo from './ocr-models.json'
 import { workerErrorMessage } from './workerError'
 
@@ -115,6 +114,10 @@ export function loadOcr(): Promise<OcrSessions> {
   if (loading) return loading
   const version = ++generation
   loading = (async () => {
+    // The dictionary is generated from the same source as the recognition model.
+    // It is required even when both model binaries are already in device storage.
+    const { default: dictText } = await import(/* webpackChunkName: "ocr-pack0/dictionary" */ './ocr-dict.json')
+      .catch(() => { throw new Error(OCR_SOURCE_ERROR) })
     const detector = await prepareModel('det')
     const recognizer = await prepareModel('rec')
     const device = typeof wx.getDeviceInfo === 'function' ? wx.getDeviceInfo() : wx.getSystemInfoSync()

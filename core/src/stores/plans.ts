@@ -6,7 +6,7 @@ import { ref, watch } from 'vue'
 import type { CandyRow } from '../calc/candyPlan'
 import { migrateCandyStocks } from '../calc/candyPlan'
 import type { CatchGoal } from '../calc/catch'
-import { DEFAULT_BABY_EFFICIENCY, DEFAULT_COMPLETION_EFFICIENCY, normalizeBabyEfficiencyPokemonId, validateBabyEfficiency, type BabyEfficiencyOptions, type EfficiencyPrecision } from '../calc/babyEfficiency'
+import { DEFAULT_BABY_EFFICIENCY, DEFAULT_COMPLETION_EFFICIENCY, normalizeBabyEfficiencyPokemonId, restoreEfficiencyOptions, validateBabyEfficiency, type BabyEfficiencyOptions, type EfficiencyPrecision } from '../calc/babyEfficiency'
 import { DEFAULT_WHISTLE, normalizeWhistleOptions, type WhistleOptions } from '../calc/whistle'
 import { loadMigratable, migrateStore } from './migration'
 import { saveJson } from '../storage'
@@ -75,10 +75,10 @@ export const usePlanStore = defineStore('plans', () => {
     const original = await loadMigratable<Partial<PlanState> & { migrationVersion?: number, undiscoveredBoost?: boolean, undiscoveredPreference?: boolean }>('plans')
     if (original && (typeof original !== 'object' || Array.isArray(original) || (original.migrationVersion ?? 1) > 2)) throw new Error('Invalid plans')
     const { undiscoveredBoost: _legacyBoost, undiscoveredPreference: _legacyPreference, ...saved } = original ? cloneData(original) : {}
-    const babyEfficiency = { ...DEFAULT_BABY_EFFICIENCY, ...saved.babyEfficiency }
+    const babyEfficiency = restoreEfficiencyOptions(DEFAULT_BABY_EFFICIENCY, saved.babyEfficiency)
     babyEfficiency.pokeId = normalizeBabyEfficiencyPokemonId(babyEfficiency.pokeId)
     const selectionMode = saved.completionEfficiency?.selectionMode === 'free' ? 'free' : 'sleepdex'
-    const completionEfficiency: CompletionEfficiencyOptions = { ...DEFAULT_COMPLETION_EFFICIENCY, ...saved.completionEfficiency, selectionMode }
+    const completionEfficiency: CompletionEfficiencyOptions = { ...restoreEfficiencyOptions(DEFAULT_COMPLETION_EFFICIENCY, saved.completionEfficiency), selectionMode }
     completionEfficiency.completionTarget = resolveSleepStyleRef(completionEfficiency.completionTarget) ?? completionEfficiency.completionTarget
     plan.value = {
       ...empty,

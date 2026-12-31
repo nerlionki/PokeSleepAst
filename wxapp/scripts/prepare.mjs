@@ -50,7 +50,7 @@ function clean(dir) {
   fs.rmSync(checked, { recursive: true, force: true });
 }
 clean(generated);
-for (const file of walk(core)) {
+for (const file of walk(core).sort()) {
   const rel = path.relative(core, file).replaceAll('\\', '/');
   if (
     !/\.(vue|ts)$/.test(file) ||
@@ -69,13 +69,6 @@ for (const file of walk(core)) {
     continue;
   }
   let text = fs.readFileSync(file, 'utf8').replaceAll('\r\n', '\n');
-  // OCR only needs traditional ingredient labels. Keep the main bundle from
-  // importing the complete multilingual interface lookup already in i18n-pack.
-  if (rel === 'components/team/PlanningInventory.vue') {
-    const directLookup = "from '../../ui/i18nLookup'";
-    if (!text.includes(directLookup)) throw Error('PlanningInventory OCR lookup changed');
-    text = text.replace(directLookup, "from '#platform/ocrIngredientI18n'");
-  }
   if (rel === 'components/shared/ShinyMark.vue') {
     // WXML has no template for inline SVG paths. Keep the marker in a native text node.
     text = text.replace(
@@ -310,7 +303,8 @@ for (const dir of fs
   .filter(n => /^asset-pack\d+$/.test(n)))
   clean(path.join(wxRoot, 'src', dir));
 const sharp = require('sharp');
-const subPackages = [];
+const { featurePackages } = require('../config/feature-packages.cjs');
+const subPackages = featurePackages.map(root => ({ name: root, root, pages: ['index'] }));
 // Keep original model bytes in resource packages, below the single-package limit.
 for (const dir of fs
   .readdirSync(path.join(wxRoot, 'src'))
@@ -364,7 +358,6 @@ for (const item of subPackages) {
 await require('esbuild').build({
   stdin: {
     contents: `export { gameLabel } from './core/src/ui/gameLabels.ts';
-export { translate, hasInterfaceTranslations } from './core/src/ui/i18nLookup.ts';
 `,
     resolveDir: root,
     sourcefile: 'i18n-pack-entry.ts'
@@ -377,18 +370,6 @@ export { translate, hasInterfaceTranslations } from './core/src/ui/i18nLookup.ts
   minify: true,
   charset: 'utf8'
 });
-// Preserve the exact bundled traditional ingredient translations even when
-// the i18n subpackage cannot be downloaded; resource-catalog entries still win.
-const bundledLookup = require(path.join(wxRoot, 'src/i18n-pack/i18n.js'));
-const ingredientRows = JSON.parse(fs.readFileSync(path.join(core, 'data/ingredients.json'), 'utf8'));
-const gameLabels = JSON.parse(fs.readFileSync(path.join(core, 'ui/gameLabels.json'), 'utf8'));
-const names = new Set(ingredientRows.map(row => row.name));
-for (const [name, label] of Object.entries(gameLabels)) {
-  if (names.has(name) || names.has(label)) { names.add(name); names.add(label); }
-}
-const ingredientFallback = Object.fromEntries([...names].map(name => [name, bundledLookup.translate(undefined, 'zh-TW', name)]));
-write(path.join(generated, 'ui/ingredientTraditionalFallback.ts'),
-  'export const ingredientTraditionalFallback: Readonly<Record<string, string>> = ' + JSON.stringify(ingredientFallback) + '\n');
 const pages = ['pokemon', 'plan', 'team', 'data', 'profile'];
 const labels = ['宝可梦', '规划', '配队', '资料', '我的'];
 const tabBarItems =
@@ -410,7 +391,8 @@ const {
   schedulerSource,
   calculationWorkerEntry
 } = require('../config/calculation-worker.cjs');
-await esbuild.build({
+const workerBuild = await esbuild.build({
+  metafile: true,
   stdin: {
     contents: `export { resourceRevision } from './core/src/resources/runtime';
 import { babyEfficiencySteps } from './core/src/calc/babyEfficiency';
@@ -468,6 +450,21 @@ ${schedulerSource}`,
   minify: true,
   plugins: [
     {
+      name: 'worker-bundled-data',
+      setup(build) {
+        const compress = require('../config/compressed-json.cjs');
+        const dataDir = path.join(core, 'data');
+        build.onLoad({ filter: /\.json$/ }, args => {
+          if (path.dirname(args.path) !== dataDir) return;
+          return {
+            contents: compress(fs.readFileSync(args.path, 'utf8')),
+            loader: 'js',
+            resolveDir: dataDir
+          };
+        });
+      }
+    },
+    {
       name: 'calculation-images',
       setup(build) {
         build.onResolve({ filter: /^#platform\/images$/ }, () => ({
@@ -495,6 +492,7 @@ ${schedulerSource}`,
     }
   ]
 });
+write(path.join(wxRoot, '.package-audit/worker-meta.json'), JSON.stringify(workerBuild.metafile));
 for (const [name, handler] of [
   ['baby', 'runBaby'],
   ['sleep', 'runSleep'],

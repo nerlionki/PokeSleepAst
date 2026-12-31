@@ -10,3 +10,5 @@ src/platform/image-manifest.json
 *.log
 .swc/
 .taro/
+src/feature-*/
+.package-audit/

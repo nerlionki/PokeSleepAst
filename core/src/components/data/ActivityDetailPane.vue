@@ -1,10 +1,11 @@
 <script setup lang="ts">
-  import { computed, shallowRef } from 'vue';
+  import { computed, shallowRef, watch } from 'vue';
   // DataView also loads bundles before the calendar. Keep the shared WXSS order identical.
   import EventBundlesPane from './EventBundlesPane.vue';
   import EventCandySchedule from './EventCandySchedule.vue';
   import EventMissions from './EventMissions.vue';
-  import { offsetActivityDate, type Activity } from '../../calc/activities';
+  import { activityWeeks, archivedWeekSections, weeklyAreas, weeklyUps, type ActivityWeek } from '../../ui/activityWeeks';
+  import { localActivityDate, offsetActivityDate, type Activity } from '../../calc/activities';
   import { BERRIES, ISLANDS, pokeById } from '../../calc/data';
   import { ingredientKey } from '../../calc/catalogIds';
   import { INGREDIENT_CATALOG } from '../../calc/ingredientCatalog';
@@ -29,15 +30,19 @@
     ActivityBonusRef
   } from '../../resources/activityArchive';
 
-  const props = defineProps<{ event: Activity; announcedOn?: string | null; bonusesOnly?: boolean }>();
+  const props = defineProps<{ event: Activity; announcedOn?: string | null; selectedDate?: string; bonusesOnly?: boolean }>();
   const meta: { activityArchive?: ActivityArchive } = resourceMeta as { activityArchive?: ActivityArchive };
-  const record = computed(() =>
-    meta?.activityArchive?.events.find(
-      event =>
-        event.id === props.event.id || event.source === props.event.source
-    )
-  );
-  const areas = computed(() => record.value?.bonusGroups ?? []);
+  const record = computed(() => {
+    const events = meta?.activityArchive?.events;
+    return events?.find(event => event.id === props.event.id)
+      ?? events?.find(event => props.event.source && event.source === props.event.source);
+  });
+  const weeks = computed(() => props.bonusesOnly ? [] : activityWeeks(props.event));
+  const initialDate = props.selectedDate ?? localActivityDate();
+  const weekId = shallowRef<ActivityWeek['id']>(weeks.value.find(w => w.startsOn <= initialDate && initialDate < w.endsOn)?.id ?? 'first');
+  const week = computed(() => weeks.value.find(w => w.id === weekId.value));
+  const sections = computed(() => archivedWeekSections(record.value, week.value));
+  const areas = computed(() => weeklyAreas(record.value?.bonusGroups ?? [], week.value));
   const berries = computed(() => record.value?.berryGroup?.items ?? []);
   const notes = computed(() => record.value?.notes ?? []);
   const router = useRouter();
@@ -53,8 +58,10 @@
   const encounterUps = computed(() => {
     const ups = meta?.activityArchive?.encounterUps;
     if (!ups) return [];
-    return ups[record.value?.id ?? ''] ?? ups[props.event.id] ?? [];
+    return (ups[props.event.id] ?? ups[record.value?.id ?? ''] ?? [])
+      .filter(group => group.pokemonIds.length > 0);
   });
+  const upsForWeek = computed(() => weeklyUps(encounterUps.value, week.value));
   const tierNames = {
     large: '大 UP',
     medium: '中 UP',
@@ -63,10 +70,14 @@
   };
   const tabs = computed(() => [
     { id: 'bonuses', label: '活动加成' },
+    ...(upsForWeek.value.length ? [{ id: 'ups', label: '出没提升' } as const] : []),
     { id: 'bundles', label: '活动礼包' },
     ...(shops.value.length ? [{ id: 'exchange', label: '兑换道具' } as const] : [])
   ] as const);
-  const tab = shallowRef<'bonuses' | 'bundles' | 'exchange'>('bonuses');
+  const tab = shallowRef<'bonuses' | 'ups' | 'bundles' | 'exchange'>('bonuses');
+  watch(tabs, options => {
+    if (!options.some(option => option.id === tab.value)) tab.value = 'bonuses';
+  });
   const groupOrder = [
     'energy',
     'candy',
@@ -213,7 +224,7 @@
       areas.value.some(area => area.groups.length) ||
       berries.value.length > 0 ||
       notes.value.length > 0 ||
-      encounterUps.value.length > 0
+      sections.value.length > 0
   );
 </script>
 
@@ -229,16 +240,14 @@
       </div>
     </div>
     <SegmentedControl v-if="!bonusesOnly" v-model="tab" :options="tabs" />
+    <div v-if="week && (tab === 'bonuses' || tab === 'ups')" class="activity-week-select">
+      <button v-for="option in weeks" :key="option.id" type="button" :aria-pressed="weekId === option.id"
+        :class="{ active: weekId === option.id }" @click="weekId = option.id">
+        <strong>{{ t(option.label) }}</strong>
+        <span>{{ option.startsOn.slice(5) }} – {{ offsetActivityDate(option.endsOn, -1).slice(5) }}</span>
+      </button>
+    </div>
     <div v-if="bonusesOnly || tab === 'bonuses'" class="v6-section-stack">
-      <section v-if="announcedOn !== undefined" class="card stack">
-        <h3>{{ t('活动公告来源') }}</h3>
-        <p v-if="announcedOn" class="muted">
-          {{ t('公告日期') }} {{ announcedOn }}
-        </p>
-        <p class="announcement-source">{{ event.source }}</p>
-      </section>
-      <EventCandySchedule v-if="!bonusesOnly && event.miniCandyBoost" :event-id="event.id" />
-      <EventMissions v-if="!bonusesOnly" :event-id="event.id" />
       <slot name="bonus-rules">
         <section
           v-for="(area, areaIndex) in orderedAreas"
@@ -301,17 +310,33 @@
       <section v-if="notes.length" class="card stack">
         <p v-for="note in notes" :key="note">{{ t(note) }}</p>
       </section>
-      <section v-if="!bonusesOnly && encounterUps.length" class="card stack">
-        <h3>{{ t('出没提升') }}</h3>
+      <section v-for="section in sections" :key="section.title" class="card stack">
+        <h4>{{ t(section.title) }}</h4>
+        <p v-for="line in section.lines" :key="line">{{ t(line) }}</p>
+      </section>
+      <p v-if="!hasBonuses && !$slots['bonus-rules']" class="muted">
+        {{ t('该活动暂无已收录的加成。') }}
+      </p>
+      <section v-if="announcedOn !== undefined" class="card stack">
+        <h3>{{ t('活动公告来源') }}</h3>
+        <p v-if="announcedOn" class="muted">
+          {{ t('公告日期') }} {{ announcedOn }}
+        </p>
+        <p class="announcement-source">{{ event.source }}</p>
+      </section>
+      <EventCandySchedule v-if="!bonusesOnly && event.miniCandyBoost" :event-id="event.id" />
+      <EventMissions v-if="!bonusesOnly" :event-id="event.id" />
+    </div>
+    <section v-else-if="tab === 'ups'" class="card stack">
         <div
-          v-for="(group, index) in encounterUps"
+          v-for="(group, index) in upsForWeek"
           :key="index"
           class="bonus-rule"
         >
           <div v-if="group.tier || group.label" class="bonus-row">
             <strong v-if="group.tier">{{ t(tierNames[group.tier]) }}</strong
-            ><span v-if="group.label" class="muted">{{
-              gameText(group.label)
+            ><span v-if="group.label && group.label !== week?.label" class="muted">{{
+              t(group.label)
             }}</span>
           </div>
           <p v-if="group.islands?.length" class="muted bonus-scope">
@@ -319,11 +344,7 @@
           </p>
           <ActivityPokemonIcons :ids="group.pokemonIds" />
         </div>
-      </section>
-      <p v-if="!hasBonuses && !$slots['bonus-rules']" class="muted">
-        {{ t('该活动暂无已收录的加成。') }}
-      </p>
-    </div>
+    </section>
     <div v-else-if="tab === 'exchange'" class="v6-section-stack">
       <button v-if="canPlanExchange" type="button" class="btn" @click="openExchangePlan">{{ t('前往兑换规划') }}</button>
       <div v-for="shop in shops" :key="shop.key" class="stack">
@@ -338,6 +359,10 @@
 </template>
 
 <style scoped>
+  .activity-week-select { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+  .activity-week-select button { display:grid; gap:3px; min-width:0; padding:8px 4px; border-radius:var(--radius-control); background:var(--ink-2); border:1px solid var(--line); color:var(--muted); }
+  .activity-week-select button.active { color:var(--sage); border-color:var(--sage); }
+  .activity-week-select span { font-size:var(--font-12); font-variant-numeric:tabular-nums; }
   .activity-detail {
     align-self: start;
     min-width: 0;

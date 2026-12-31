@@ -14,7 +14,7 @@ import { foldText } from './text'
 import { boxPendingFields, normalizeOcrMissing } from './ocrCompletion'
 import { parseIqdoohEntry } from './iqdoohBox'
 import { defaultSkillLevel, defaultTune, parseImportedSkillLevel } from './member'
-import { evolutionDepth } from './evolution'
+import { evolutionDepth } from './evolutionTree'
 import { isAllRounderId } from './specialty'
 const boxio_config_extracted0 = extracted0.modules.boxio
 const boxio_config_ruleCatalogs = ruleCatalogs.modules.boxio

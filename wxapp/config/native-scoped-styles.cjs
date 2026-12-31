@@ -1,4 +1,3 @@
-const { createHash } = require('node:crypto')
 const { parse, compileStyle } = require('@vue/compiler-sfc')
 const { parse: parseTemplate } = require('@vue/compiler-dom')
 
@@ -7,12 +6,22 @@ exports.stripWebCheckboxStyles = function stripWebCheckboxStyles(css) {
   return css.replace(/input\[type=(["'])checkbox\1\][^{]*\{[^}]*\}/g, '')
 }
 
+// One prepare pass generates all templates and styles together. Assign short,
+// unique classes per file rather than repeating a hash on every native node.
+const scopeByFile = new Map()
+function scopeFor(filename) {
+  if (!scopeByFile.has(filename)) {
+    scopeByFile.set(filename, '_w' + scopeByFile.size.toString(36).padStart(2, '0'))
+  }
+  return scopeByFile.get(filename)
+}
+
 // Taro's native templates preserve class, but not Vue's data-v-* attributes.
 // Give every template element a stable class and compile scoped selectors to it.
 exports.nativeScopedStyles = function nativeScopedStyles(source, filename) {
   const { descriptor } = parse(source)
   if (!descriptor.styles.some(style => style.scoped)) return source
-  const scope = 'wx-s-' + createHash('sha256').update(filename).digest('hex').slice(0, 10)
+  const scope = scopeFor(filename)
   const edits = []
   const visit = node => {
     if (node.type === 1 && !['template', 'slot'].includes(node.tag)) {

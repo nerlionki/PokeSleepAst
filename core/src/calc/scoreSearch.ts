@@ -1,3 +1,4 @@
+import { closingBonusPair, closingTeam } from './scoreRoster'
 import { allocateWeek, proposalBudget, weekPotential, type ParentEvidence } from './scoreWeek'
 import { clearShortlistGap, hasSampledRotation, fastRoster, orderChallengers, rotationSeats, screeningKey } from './scoreScreening'
 import { selectedIngredientDrops } from './ingredients'
@@ -32,7 +33,7 @@ const candidateProductionRevision = 4
 
 
 export function scoreFingerprint(request: ScoreRequest, lookaheadNodes = defaultLookaheadNodes): string {
-  return sha256(utf8(JSON.stringify({ timezoneOffsetMinutes: request.options.carryMeals ? request.timezoneOffsetMinutes ?? new Date().getTimezoneOffset() : undefined, version: SCORE_RULE_VERSION, searchRevision:17, candidateProductionRevision, resource: resourceRevision(), activityRuleVersion: 3, lookaheadNodes,
+  return sha256(utf8(JSON.stringify({ timezoneOffsetMinutes: request.options.carryMeals ? request.timezoneOffsetMinutes ?? new Date().getTimezoneOffset() : undefined, version: SCORE_RULE_VERSION, searchRevision:22, candidateProductionRevision, resource: resourceRevision(), activityRuleVersion: 3, lookaheadNodes,
     settings: snapshotActivity(request.settings, 'week'), box: request.box, allGoals: request.allGoals, options: request.allGoals ? { ...request.options,goal: undefined } : request.options, baseline: request.baseline })))
 }
 /** Rank candidates using the actual planning interval, including midweek event phases. */
@@ -145,6 +146,13 @@ export function actionKey(p:ScorePolicy, request:ScoreRequest) {
     foodWindow:p.day.length>1 && !p.rotation?p.foodWindow:undefined,
     recipeId:p.mealRecipeIds?undefined:p.recipeId})
 }
+// A JSON checkpoint drops undefined properties. A reconstructed spread
+// may then insert rotation at the end. Compare named actions independently
+// of property insertion order while keeping every roster in its original order.
+function checkpointActionKey(policy:ScorePolicy,request:ScoreRequest) {
+  const actions=JSON.parse(actionKey(policy,request)) as Record<string,unknown>
+  return JSON.stringify(Object.keys(actions).sort().map(key=>[key,actions[key]]))
+}
 const sharedVariants = 22
 const steadyLimit = (precision: ScoreRequest['options']['precision']) => precision==='high' ? 2 : 0
 const menuLimit = (precision: ScoreRequest['options']['precision']) => precision==='high' ? 3 : 2
@@ -163,8 +171,8 @@ function initialLimit(precision: ScoreRequest['options']['precision']) {
 
 export function scoreSearchLimit(precision: ScoreRequest['options']['precision'], options: Pick<ScoreRequest['options'], 'goal' | 'maxSwaps'> = {}, allGoals = false) {
   const replacements=precision==='high'?4:2
-  // A fixed menu (shared only) and at most two independent easy reviews.
-  if (allGoals) return initialLimit(precision) + sharedParents(precision)*(firstVariants+sharedVariants+replacements) + menuLimit(precision) + 2*steadyLimit(precision) + 3
+  // A fixed menu (shared only) two optional finalists and a medium-only reserve comparison.
+  if (allGoals) return initialLimit(precision) + sharedParents(precision)*(firstVariants+sharedVariants+replacements) + menuLimit(precision) + 2*steadyLimit(precision) + (precision==='medium'?4:3)
   if (options.goal === 'stable') options = { ...options, goal: 'easy' }
   return initialLimit(precision) + parentCount(precision) * (firstVariants + secondLimit(options)+replacements) + (options.goal==='easy'?2:0)
 }
@@ -734,14 +742,18 @@ export function simplifyRotation(source:ScorePolicy, request:ScoreRequest) {
   if(Object.keys(rotation).length<entries.length)return {...source,rotation}
 }
 
-type EasySources=Pick<NonNullable<ScoreCheckpoint['easyReview']>,'maximum'|'easy'>
-function easySources(solutions:RankedPlan[], request:ScoreRequest):EasySources|undefined {
+type EasySources=Omit<NonNullable<ScoreCheckpoint['easyReview']>,'count'>
+function easySources(solutions:(RankedPlan & {simulations?:number})[], request:ScoreRequest):EasySources|undefined {
   if(!request.allGoals && request.options.goal!=='easy')return
   const easy=rankedSolutions(solutions,'easy')[0]
   if(!easy)return
   const maximum=rankedSolutions(solutions,'maximum')[0]!
-  if(!easy.averageSwaps && (!request.allGoals || maximum!==easy))return
-  return {maximum:solutions.indexOf(maximum),easy:solutions.indexOf(easy)}
+  // Freeze admission decisions before a boundary extension can move the floor.
+  const stable=!!request.allGoals && request.options.precision==='medium' &&
+    solutions.filter(s=>s.mean>easy.mean).length<2
+  if(!easy.averageSwaps && (!request.allGoals || maximum!==easy && !stable))return
+  const fixedMenu=maximum===easy && easy.simulations===reviewCount(request.options.precision)
+  return {maximum:solutions.indexOf(maximum),easy:solutions.indexOf(easy),fixedMenu,stable}
 }
 export function overnightCandidate(solutions:RankedPlan[],request:ScoreRequest,profiles:ReadonlyMap<string,Pick<FastProfile,'healer'>>,
   sources=easySources(solutions,request)) {
@@ -776,10 +788,10 @@ const reviewCount=(precision:ScoreRequest['options']['precision']):number=>preci
 function screenCounts(high:boolean) {
   return {search:3,shortlist:high?12:8,refine:high?30:20}
 }
-function reviewOne(request:ScoreRequest, run:ReturnType<typeof createScoreSimulator>, policy:ScorePolicy, supplied?:ReviewSample[]) {
+function reviewOne(request:ScoreRequest, run:ReturnType<typeof createScoreSimulator>, policy:ScorePolicy, supplied?:ReviewSample[], iterations=reviewCount(request.options.precision)) {
   const reuse:(number|null)[]=[], decay:([number,number]|null)[]=[]
   const totals:number[]=[]
-  const solution=evaluate(request,run,policy,reviewCount(request.options.precision),1,true,reuse,decay,supplied,totals)
+  const solution=evaluate(request,run,policy,iterations,1,true,reuse,decay,supplied,totals)
   return {reuse,decay,solution,totals}
 }
 export function reviewBatch(state:ScoreCheckpoint & {policies:ScorePolicy[]},
@@ -950,17 +962,131 @@ export function* scoreWorkerSteps(request: ScoreRequest, reviews: ReviewBuffer) 
 
 // Keep this outside the generator. After minification, Babel can lift a
 // control-loop local over a same-named nested function in the WeChat Worker.
-// If a zero-switch roster already leads both mean and easy rankings, re-plan its staple
-// only after ranking. It cannot displace an incumbent during screening.
+function canPairMenu(request:ScoreRequest, leader?:RankedPlan) {
+  return request.allGoals && request.options.precision==='medium' && leader?.averageSwaps===0 &&
+    leader.policy?.lowSwitchVariant && leader.policy.planMeals
+}
+
+// Use the original common prefix so a boundary extension cannot change
+// the source when a paused search reconstructs the optional finalists.
+function pairedMenu(base:ScoreCheckpoint['solutions'],totals:number[][],leader:number,n:number) {
+  const scores=base.map((s,i)=>{
+    const values=totals[i]!.slice(0,n)
+    const mean=values.reduce((sum,x)=>sum+x,0)/n
+    return {policy:s.policy,mean,variance:scoreVariance(values,mean)}
+  })
+  const best=scores[leader]!
+  const rival=scores.filter(({policy:p,mean,variance})=>mean>=best.mean*.95 && variance<best.variance &&
+    !p.relief && !p.rotation && !p.planMeals && !p.rollingPlan && p.day.length===1 && p.recipeId==null)
+    .sort((a,b)=>b.mean-a.mean)[0]
+  if(rival)return {...rival.policy,planMeals:true}
+}
+
+// Drop only daytime visits shorter than one collection. Unlike the easy
+// simplification this keeps the previous producer until the next change.
+function skipBriefVisit(p:ScorePolicy,request:ScoreRequest):ScorePolicy|undefined {
+  if(!p.rotation || p.responsive || !p.weeklyRecipes)return
+  const entries=Object.entries(p.rotation)
+  const sleeps=scoreSleeps(request.options,request.settings)
+  const rotation:NonNullable<ScorePolicy['rotation']>={}
+  let last:string[]|undefined
+  let skipped=false
+  for(const [i,[at,team]] of entries.entries()){
+    const next=entries[i+1]
+    if(last && next && +next[0]-Number(at)<request.options.collectMinutes &&
+        !sleeps.some(s=>s.start<+next[0] && s.end>Number(at))){
+      skipped=true
+      continue
+    }
+    if(last && last.length===team.length && team.every(uid=>last!.includes(uid)))continue
+    last=rotation[+at]=team
+  }
+  if(skipped)return {...p,rotation}
+}
+
+function closingShift(p:ScorePolicy,request:ScoreRequest,profiles:ReadonlyMap<string,FastProfile>):ScorePolicy|undefined {
+  const o=request.options
+  if(p.day.length!==1 || p.relief || p.responsive || p.dayAlternates || o.maxSwaps===0 ||
+      p.switchCap===0 || o.carryMeals || !o.meals.length)return
+  const {start,end}=scoreBounds(o)
+  const home=p.day[0]!
+  if(p.rotation && (Object.keys(p.rotation).length!==1 || !p.rotation[start]?.every(id=>home.includes(id))))return
+  if(p.sleep.some(team=>team.length!==home.length || !team.every(id=>home.includes(id))))return
+  const lastMeal=Math.floor((end-1-240)/1440)*1440+Math.max(...o.meals.map(scoreMealMinute))
+  if(lastMeal<start || lastMeal>=end)return
+  const step=o.collectMinutes
+  // Preserve recovery until the last daytime collection. Do not create
+  // a new visit during sleep, or change the supply for any remaining meal.
+  const sleep=scoreSleeps(o,request.settings).find(s=>s.end>lastMeal)
+  const until=sleep?.start??end
+  const at=start+Math.floor((until-start-1)/step)*step
+  if(at<=lastMeal || at-start<(o.minStay??0) || sleep && sleep.end<end)return
+  const team=closingTeam(request,profiles,home)
+  if(team)return {...p,rotation:{[start]:home,[at]:team}}
+}
+
 function finalCandidates(request:ScoreRequest, profiles:ReadonlyMap<string,FastProfile>, optimize:ReturnType<typeof optimizer>,
-  base:ScoreCheckpoint['solutions'],sources:EasySources,extended=false) {
+  base:ScoreCheckpoint['solutions'],sources:EasySources,totals:number[][],pendingMenu:boolean) {
   const leader=base[sources.easy]!
-  if(leader.averageSwaps)return easyCandidates(base,request,profiles,sources)
-  if(sources.maximum!==sources.easy || (!extended && leader.simulations!==reviewCount(request.options.precision)))return []
-  const candidate=optimize.fixedMenu(leader.policy)
-  if(!candidate)return []
-  const key=screeningKey(candidate,request)
-  return base.some(s=>screeningKey(s.policy,request)===key)?[]:[candidate]
+  const candidates=easyCandidates(base,request,profiles,sources)
+  function offer(p?:ScorePolicy){
+    if(!p || candidates.length>=2)return
+    const key=screeningKey(p,request)
+    if(!base.some(s=>screeningKey(s.policy,request)===key) &&
+       !candidates.some(other=>screeningKey(other,request)===key))candidates.push(p)
+  }
+  if(leader.averageSwaps){
+    if(sources.stable && sources.maximum===sources.easy && candidates.length===1)
+      offer(skipBriefVisit(leader.policy,request))
+    return candidates
+  }
+  const pair=canPairMenu(request,leader)
+  if(sources.maximum===sources.easy && (!pendingMenu || pair)){
+    const rival=pair ? pairedMenu(base,totals,sources.maximum,reviewCount(request.options.precision)) : undefined
+    offer(rival ?? (sources.fixedMenu ? optimize.fixedMenu(leader.policy) : undefined))
+  }
+  // Reuse the second optional seat only for a stationary meal plan. Keep
+  // the original finalists and compare with the same simulation prefix.
+  if(sources.stable && !pair && (sources.maximum===sources.easy || !base[sources.maximum]!.policy.rotation)){
+    const fixed=candidates[0]
+    if(fixed?.lowSwitchVariant)offer(closingShift(fixed,request,profiles))
+    else if(leader.policy.rollingPlan && leader.policy.weeklyRecipes)offer(closingShift(leader.policy,request,profiles))
+  }
+  return candidates
+}
+
+// Compare the stable finalist against a stock-saving finish on exactly
+// its own prefix. The half-deviation buffer allows for production after
+// dinner. It affects only spare ingredients, never the ranking threshold.
+function reserveCandidate(base:ScoreCheckpoint['solutions'],request:ScoreRequest,profiles:ReadonlyMap<string,FastProfile>) {
+  const stable=rankedSolutions(base,'stable')[0]
+  const easy=rankedSolutions(base,'easy')[0]
+  if(!stable || !easy || stable!==base[base.length-1] || stable.mean<=easy.mean ||
+      !stable.policy.rotation || stable.policy.relief || request.options.carryMeals)return
+  const p=stable.policy
+  const deviation=Math.sqrt(stable.variance)
+  const margin=stable.mean-easy.mean
+  const finalMealTarget=easy.mean-deviation/2
+  let rotation=p.rotation!
+  const times=Object.keys(rotation).map(Number)
+  if(times.length===2 && p.day.length===1 && margin<deviation/4){
+    const last=times[1]!
+    if(p.lowSwitchVariant){
+      const bonus=closingBonusPair(request,profiles,p.day[0]!)
+      if(bonus)rotation={...rotation,[last]:bonus}
+    }else if(p.allowHealerRest && stable!==rankedSolutions(base,'maximum')[0]){
+      // Let a rested producer cover the entire post-dinner window.
+      const o=request.options
+      const start=times[0]!
+      const meal=Math.floor((last-240)/1440)*1440+Math.max(...o.meals.map(scoreMealMinute))
+      const at=start+(Math.floor((meal-start)/o.collectMinutes)+1)*o.collectMinutes
+      if(at<last && at-start>=(o.minStay??0) && !scoreSleeps(o,request.settings).some(s=>s.start<last && s.end>at))
+        rotation={[start]:rotation[start]!,[at]:rotation[last]!}
+    }
+  }
+  // Only risk reducing a second meal when there is ample score margin.
+  const includePenultimateMeal=p.fill && margin>deviation/2 || undefined
+  return {policy:{...p,rotation,finalMealTarget,includePenultimateMeal},samples:stable.simulations}
 }
 
 /** Slow screening trials can also resume between two complete seeds. */
@@ -1036,13 +1162,19 @@ export function* scoreSearchSteps(request: ScoreRequest, measuredLookahead = def
   const menuCount=Number(saved?.menuReviewed===true)
   const easyCount=saved?.easyReview?.count??0
   const screenedFinalists=baseFinalists+Math.min(1,reserved)
-  let finalists = screenedFinalists + menuCount + easyCount
+  const reserveCount=Number(saved?.reserveReviewed===true)
+  let finalists = screenedFinalists + menuCount + easyCount + reserveCount
   if (saved && ((saved.menuSource!=null && (!Number.isInteger(saved.menuSource) ||
       !policies[saved.menuSource]?.relief || !shared || !['refine','review'].includes(saved.phase))) ||
       (saved.menuReviewed!=null && (!menuCount || saved.phase!=='review' || saved.index<finalists ||
         saved.menuSource==null || saved.solutions?.[screenedFinalists]?.policy?.switchCap!==0)) ||
+      (saved.reserveReviewed!=null && (!reserveCount || !saved.easyReview?.stable || !shared || high)) ||
       (saved.easyReview!=null && (![1,2].includes(easyCount) || saved.phase!=='review' || saved.index<finalists ||
-        (!shared && request.options.goal!=='easy') || (saved.menuSource!=null && !menuCount) ||
+        (!shared && request.options.goal!=='easy') ||
+        typeof saved.easyReview.fixedMenu!=='boolean' || typeof saved.easyReview.stable!=='boolean' ||
+        (saved.easyReview.stable && (!shared || high)) ||
+        (saved.menuSource!=null && !menuCount && !canPairMenu(request,saved.solutions?.[saved.easyReview.easy]) &&
+          (!saved.easyReview.stable || saved.solutions?.[saved.easyReview.easy]?.averageSwaps!==0)) ||
         [saved.easyReview.maximum,saved.easyReview.easy].some(i=>!Number.isInteger(i)||i<0||i>=screenedFinalists+menuCount))) ||
       (saved.boundarySamples!=null && (!menuCount && !easyCount ||
         !Number.isInteger(saved.boundarySamples) || saved.boundarySamples<=0 ||
@@ -1083,7 +1215,7 @@ export function* scoreSearchSteps(request: ScoreRequest, measuredLookahead = def
   const extraWork=saved?.solutions.reduce((n,s)=>n+s.simulations-reviewIterations,0)??0
   if(saved){
     const spent=saved.boundarySamples??0
-    const optional=saved.solutions.slice(screenedFinalists).reduce((n,s)=>n+s.simulations-reviewIterations,0)
+    const optional=saved.solutions.slice(screenedFinalists,finalists-reserveCount).reduce((n,s)=>n+s.simulations-reviewIterations,0)
     if(spent>extraWork || optional>spent || spent>2*optional)throw new Error('规划参数或规则已变化，请重新规划')
   }
   const total = work('review', reviewWork, policyCount - initialCount + remaining)+extraWork
@@ -1146,15 +1278,24 @@ export function* scoreSearchSteps(request: ScoreRequest, measuredLookahead = def
     throw new Error('规划参数或规则已变化，请重新规划')
   }
   if(saved?.easyReview){
-    const source=saved.solutions.slice(0,-easyCount)
-    if(!saved.boundarySamples){
-      const original=easySources(source,request)
-      if(original?.easy!==saved.easyReview.easy || original.maximum!==saved.easyReview.maximum)
+    const reviewed=saved.solutions.slice(0,finalists-reserveCount)
+    if(reserveCount){
+      const expected=reserveCandidate(reviewed,request,profiles)
+      const last=saved.solutions[finalists-1]!
+      if(!expected || expected.samples!==last.simulations ||
+          checkpointActionKey(expected.policy,request)!==checkpointActionKey(last.policy,request))
         throw new Error('规划参数或规则已变化，请重新规划')
     }
-    const expected=finalCandidates(request,profiles,optimize,source,saved.easyReview,!!saved.boundarySamples)
-    if(easyCount>expected.length || (saved.index>finalists && easyCount!==expected.length) ||
-        saved.solutions.slice(-easyCount).some((row,i)=>actionKey(row.policy,request)!==actionKey(expected[i]!,request)))
+    const source=reviewed.slice(0,-easyCount)
+    if(!saved.boundarySamples){
+      const original=easySources(source,request)
+      if(original?.easy!==saved.easyReview.easy || original.maximum!==saved.easyReview.maximum ||
+          original.fixedMenu!==saved.easyReview.fixedMenu || original.stable!==saved.easyReview.stable)
+        throw new Error('规划参数或规则已变化，请重新规划')
+    }
+    const expected=finalCandidates(request,profiles,optimize,source,saved.easyReview,saved.reviewTotals!,saved.menuSource!=null && !menuCount)
+    if(easyCount>expected.length || ((reserveCount || saved.index>finalists) && easyCount!==expected.length) ||
+        reviewed.slice(-easyCount).some((row,i)=>checkpointActionKey(row.policy,request)!==checkpointActionKey(expected[i]!,request)))
       throw new Error('规划参数或规则已变化，请重新规划')
   }
   const newTrial = (id: number): ScoreTrial => ({ id, sum: 0, count: 0, swaps: 0, totals: [] })
@@ -1348,8 +1489,8 @@ export function* scoreSearchSteps(request: ScoreRequest, measuredLookahead = def
   }
   // Optional reviews have no screening trial. Account for their samples and
   // rollback data just once, including when resuming between the two reviews.
-  function appendReview(policy:ScorePolicy) {
-    const {reuse,decay,solution,totals}=reviewOne(request,run,policy)
+  function appendReview(policy:ScorePolicy,iterations=reviewIterations) {
+    const {reuse,decay,solution,totals}=reviewOne(request,run,policy,undefined,iterations)
     state.reviewTotals=[...state.reviewTotals!,totals]
     state.decayReuse=[...state.decayReuse!,decay]
     state.reviewReuse=[...state.reviewReuse!,reuse]
@@ -1359,9 +1500,9 @@ export function* scoreSearchSteps(request: ScoreRequest, measuredLookahead = def
     finalists++
     reviewWork++
     state.index++
-    state.completed+=reviewIterations
-    state.total+=reviewIterations
-    state.simulations+=reviewIterations
+    state.completed+=iterations
+    state.total+=iterations
+    state.simulations+=iterations
   }
   function extend(slots:number[]){
     state.reviewTotals=state.reviewTotals!.slice()
@@ -1392,7 +1533,7 @@ export function* scoreSearchSteps(request: ScoreRequest, measuredLookahead = def
     const ranked = rankedSolutions(display, requestedOptions.goal)
     return { version:SCORE_RULE_VERSION, options:requestedOptions, excluded,
       solutions:requestedOptions.goal === 'stable' ? [...new Set([...ranked, ...display])] : ranked,
-      compared:state.policyCount+Number(!!state.menuReviewed)+(state.easyReview?.count??0),
+      compared:state.policyCount+Number(!!state.menuReviewed)+(state.easyReview?.count??0)+Number(!!state.reserveReviewed),
       simulations:state.simulations, elapsedMs:state.elapsedMs,
       warnings:[...SCORE_ASSUMPTIONS,'技能衰退为模拟假设',...new Set(solutions.flatMap(s=>s.trace.warnings))] }
   }
@@ -1447,13 +1588,15 @@ export function* scoreSearchSteps(request: ScoreRequest, measuredLookahead = def
         return
       }
     }
-    if(control===0 && !state.controlProgress){
+    if(control===0 && !state.controlProgress && !state.reserveReviewed){
       // Freeze both sources before adding either variant. The first review
       // may itself change the mean leader or the least-swapping plan.
       const count=state.easyReview?.count??0
       const base=solutions.slice(0,solutions.length-count)
       const sources=state.easyReview??easySources(base,request)
-      const candidate=sources && (state.menuSource==null || state.menuReviewed) && finalCandidates(request,profiles,optimize,base,sources)[count]
+      const pending=state.menuSource!=null && !state.menuReviewed
+      const candidate=sources && (!pending || !base[sources.easy]!.averageSwaps) &&
+        finalCandidates(request,profiles,optimize,base,sources,state.reviewTotals!,pending)[count]
       if(sources && candidate){
         appendReview(candidate)
         state.easyReview={...sources,count:count+1}
@@ -1462,12 +1605,30 @@ export function* scoreSearchSteps(request: ScoreRequest, measuredLookahead = def
         return
       }
     }
-    if(control===0 && !state.controlProgress && finalists>state.trials.length){
+    if(control===0 && !state.controlProgress && !state.reserveReviewed && finalists>state.trials.length){
       // A separate two-block allowance protects the original review budget.
       const spent=state.boundarySamples??0
-      const slots=easyBoundaryReview(solutions,state.reviewTotals!,state.trials.length,reviewIterations,boundaryBudget-spent)
+      const remaining=boundaryBudget-spent
+      const slots=easyBoundaryReview(solutions,state.reviewTotals!,state.trials.length,reviewIterations,remaining)
+      // Match shorter challengers to the incumbent's seed prefix, within
+      // the existing two blocks. Never displace a 95% boundary check.
+      const source=state.easyReview
+      if(!slots.length && source && remaining>=reviewBlock &&
+          (canPairMenu(request,solutions[source.easy]) || source.stable && !solutions[source.easy]!.averageSwaps &&
+            solutions[finalists-1]!.policy.rotation) &&
+          solutions[finalists-1]!.simulations<solutions[source.easy]!.simulations)slots.push(finalists-1)
       if(slots.length){
         state.boundarySamples=spent+extend(slots)
+        state.elapsedMs+=Date.now()-began
+        yield snapshot()
+        return
+      }
+    }
+    if(control===0 && !state.controlProgress && state.easyReview?.stable && !state.reserveReviewed){
+      const candidate=reserveCandidate(solutions,request,profiles)
+      if(candidate){
+        appendReview(candidate.policy,candidate.samples)
+        state.reserveReviewed=true
         state.elapsedMs+=Date.now()-began
         yield snapshot()
         return

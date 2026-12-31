@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import GuideEntry from '../../../core/src/components/shared/GuideEntry.vue'
 import { useFeaturesStore } from '../../../core/src/stores/features'
 import { useTabSwipe } from '#platform/tabSwipe'
 import { taskNavigationLocked } from '../../../core/src/composables/taskNavigationLock'
@@ -18,7 +17,6 @@ const swipe = useTabSwipe(tab, () => pokemonTabs.filter(option => features.enabl
 
 <template>
   <div @touchstart.stop="swipe.touchStart" @touchend.stop="swipe.touchEnd" @touchcancel.stop="swipe.touchCancel" class="stack pokemon-view" :class="{ 'dex-view': tab === 'dex' }">
-    <GuideEntry page="pokemon" :show-trigger="false" />
     <Segmented
       page-tabs
       guide-id="guide-pokemon-tabs"

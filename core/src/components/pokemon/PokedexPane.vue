@@ -14,10 +14,11 @@
     toggleChoice,
     matchesChoice
   } from '../../calc/multiChoice';
-  import { PokemonSpecialty, SPECIALTY_IDS, SPECIALTY_LABELS, SLEEP_TYPE_LABELS, sleepTypeId, specialtyId } from '../../calc/pokemonCategories';
+  import { SPECIALTY_IDS, SPECIALTY_LABELS, SLEEP_TYPE_LABELS, sleepTypeId, specialtyId } from '../../calc/pokemonCategories';
   import { pokeHit } from '../../calc/pokeSearch';
   import { compareDex } from '../../calc/pokedexOrder';
   import { specialtyHit } from '../../calc/specialty';
+  import FilterOptionsScroll from '#platform/FilterOptionsScroll.vue';
   import BerryIcon from '../shared/BerryIcon.vue';
   import MainSkillIcon from '../shared/MainSkillIcon.vue';
   import VirtualPokedex from './VirtualPokedex.vue';
@@ -40,7 +41,7 @@
       components_pokemon_PokedexPane_config_clientDefaults['specInitial']
     ).map(specialtyId).filter(id => id !== undefined)
   );
-  type FilterPanel = 'none' | 'sleep' | 'berry' | 'skill' | 'ingredient';
+  type FilterPanel = 'none' | 'spec' | 'sleep' | 'berry' | 'skill' | 'ingredient';
   const panel = shallowRef<FilterPanel>(
     components_pokemon_PokedexPane_config_clientDefaults[
       'panelInitial'
@@ -70,12 +71,6 @@
   });
   const ingredientOptions = ingredientFilters.map(item => item.filterId);
   const ingredientFilterIds = new Map(ingredientFilters.map(item => [item.key, item.filterId]));
-  const showSkillFilter = computed(() => spec.value.includes(PokemonSpecialty.Skill));
-  watch(showSkillFilter, shown => {
-    if (shown) return;
-    skill.value = [];
-    if (panel.value === 'skill') panel.value = 'none';
-  }, { immediate: true, flush: 'sync' });
   const selected = shallowRef<number | null>(
     components_pokemon_PokedexPane_config_clientDefaults[
       'selectedInitial'
@@ -91,7 +86,6 @@
   const skills = computed(() => {
     const options = new Map<number, MainSkillCatalogEntry>();
     for (const pokemon of POKEDEX_CATALOG) {
-      if (!matchesSpecialty(pokemon)) continue;
       const entry = skillsByPokemon.get(pokemon.id);
       if (entry) options.set(entry.id, entry);
     }
@@ -108,7 +102,7 @@
       if (!matchesChoice(sleep.value, sleepTypeId(p.sleepType))) return false;
       if (!matchesChoice(berry.value, p.berryId == null ? undefined : String(p.berryId))) return false;
       const skillId = skillsByPokemon.get(p.id)?.id;
-      if (showSkillFilter.value && skill.value.length && (skillId === undefined || !skill.value.includes(skillId))) return false;
+      if (skill.value.length && (skillId === undefined || !skill.value.includes(skillId))) return false;
       if (ingredients.value.length && !p.ingredients?.some(item => ingredients.value.includes(String(item.id)))) {
         const key = p.canGatherIngredientKey && ingredientKey(`announced:${p.canGatherIngredientKey}`);
         const id = key && ingredientFilterIds.get(key);
@@ -157,23 +151,14 @@
   <div :id="containerId" class="v6-responsive-split dex-pane" :class="{ 'dex-is-wide': wide }" :style="layoutStyle">
     <div class="v6-pane-main dex-list">
     <div class="row dex-fixed pokemon-search">
-      <input v-model="q" class="picker-search" :placeholder="translateUi('搜索中文、英文或图鉴编号')" />
-    </div>
-    <div class="picker-filters dex-fixed dex-specialty-filters">
-      <button type="button" :class="{ on: !spec.length }" @click="spec = []">
-        {{ translateUi('全部') }}
-      </button>
-      <button
-        v-for="s in SPECIALTY_IDS"
-        :key="s"
-        type="button"
-        :class="{ on: spec.includes(s) }"
-        @click="toggleChoice(spec, s, SPECIALTY_IDS)"
-      >
-        <PokemonSpecialtyMark :specialty="s" :selected="spec.includes(s)" />{{ gameText(SPECIALTY_LABELS[s]) }}
-      </button>
+      <input v-model="q" class="picker-search" :aria-label="translateUi('搜索中文、英文或图鉴编号')" :placeholder="translateUi('搜索中文、英文或图鉴编号')" />
     </div>
     <div class="picker-filters dex-fixed dex-extra-filters">
+      <button type="button" :class="{ on: panel === 'spec' || spec.length }"
+        :aria-expanded="panel === 'spec'" @click="toggle('spec')">
+        <span>{{ translateUi('专长') }}</span><b v-if="spec.length" class="choice-count">{{ spec.length }}</b>
+        <span class="v6-filter-chevron" :class="{ expanded: panel === 'spec' }" aria-hidden="true" />
+      </button>
       <button
         type="button"
         :class="{ on: panel === 'sleep' || sleep.length > 0 }"
@@ -191,7 +176,6 @@
         <span>{{ translateUi('树果') }}</span><span class="v6-filter-chevron" :class="{ expanded: panel === 'berry' }" aria-hidden="true" />
       </button>
       <button
-        v-if="showSkillFilter"
         type="button"
         :class="{ on: panel === 'skill' || skill.length > 0 }"
         :aria-expanded="panel === 'skill'"
@@ -205,7 +189,21 @@
       </button>
       <button type="button" class="ghost" @click="resetFilters">{{ translateUi('重置') }}</button>
     </div>
-    <div v-if="panel === 'sleep'" class="picker-opts dex-fixed">
+    <div v-if="panel === 'spec'" class="picker-opts dex-fixed dex-specialty-filters">
+      <button type="button" :class="{ on: !spec.length }" @click="spec = []">
+        {{ translateUi('全部') }}
+      </button>
+      <button
+        v-for="s in SPECIALTY_IDS"
+        :key="s"
+        type="button"
+        :class="{ on: spec.includes(s) }"
+        @click="toggleChoice(spec, s, SPECIALTY_IDS)"
+      >
+        <PokemonSpecialtyMark :specialty="s" :selected="spec.includes(s)" />{{ gameText(SPECIALTY_LABELS[s]) }}
+      </button>
+    </div>
+    <div v-else-if="panel === 'sleep'" class="picker-opts dex-fixed">
       <button type="button" :class="{ on: !sleep.length }" @click="sleep = []">
         {{ translateUi('全部') }}
       </button>
@@ -241,20 +239,25 @@
         <BerryIcon :name="b.name" />{{ gameText(b.name) }}
       </button>
     </div>
-    <div v-else-if="panel === 'skill' && showSkillFilter" class="picker-opts dex-fixed">
-      <button type="button" :class="{ on: !skill.length }" @click="skill = []">
-        {{ translateUi('全部') }}
-      </button>
-      <button
-        v-for="s in skills"
-        :key="s.id"
-        type="button"
-        :class="{ on: skill.includes(s.id) }"
-        @click="toggleChoice(skill, s.id, skillOptions)"
-      >
-        <MainSkillIcon :id="s.id" decorative />{{ gameText(s.name) }}
-      </button>
-    </div>
+    <FilterOptionsScroll v-else-if="panel === 'skill'">
+      <div class="picker-opts dex-skill-options">
+        <button type="button" :aria-pressed="!skill.length" :class="{ on: !skill.length }" @click="skill = []">
+          {{ translateUi('全部') }}
+        </button>
+        <button
+          v-for="s in skills"
+          :key="s.id"
+          type="button"
+          class="dex-skill-option"
+          :aria-pressed="skill.includes(s.id)"
+          :class="{ on: skill.includes(s.id) }"
+          @click="toggleChoice(skill, s.id, skillOptions)"
+        >
+          <span class="dex-skill-icon"><MainSkillIcon :id="s.id" decorative /></span>
+          <span class="option-label">{{ gameText(s.name) }}</span>
+        </button>
+      </div>
+    </FilterOptionsScroll>
     <div v-else-if="panel === 'ingredient'" class="picker-opts dex-fixed">
       <button type="button" :class="{ on: !ingredients.length }" @click="ingredients = []">
         {{ translateUi('全部') }}
@@ -299,6 +302,13 @@
 .dex-pane > .dex-side { flex: 2 1 var(--v6-detail-min-width, 260px); min-height: 0; min-width: 0; display: flex; flex-direction: column; overflow: hidden; }
 .dex-fixed { flex-shrink: 0; }
 .dex-list > .picker-opts { max-height: 25vh; overflow-y: auto; }
+.dex-list .picker-opts { grid-auto-rows: minmax(44px, auto); align-content: start; }
+.dex-list .dex-skill-options { grid-template-columns: repeat(auto-fit, minmax(min(100%, 146px), 1fr)); }
+.dex-list .dex-skill-options button { min-height: 44px; height: auto; padding: 6px 8px; border-radius: 12px; font-size: var(--font-13); line-height: 1.35; }
+.dex-list .dex-skill-options button.dex-skill-option { justify-content: flex-start; }
+.dex-skill-icon { display: flex; flex: none; width: 22px; }
+.dex-extra-filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.dex-extra-filters button { padding-inline: 4px; gap: 5px; }
 .dex-specialty-filters button, .dex-extra-filters button { min-height: 44px; }
 .pokemon-search { flex-wrap: nowrap; }
 .pokemon-search > .picker-search { flex: 1; min-width: 0; width: 0; }

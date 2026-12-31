@@ -3,14 +3,14 @@
 
   import clientDefaults from '../../data/client-defaults.resource';
 
-  import { computed, ref, shallowRef, watch } from 'vue';
+  import { nextTick, computed, ref, shallowRef, watch } from 'vue';
   import {
     selectionList,
     toggleChoice,
     matchesChoice
   } from '../../calc/multiChoice';
   import { specialtyHit } from '../../calc/specialty';
-  import { SPECIALTY_IDS, SPECIALTY_LABELS, SLEEP_TYPE_LABELS, specialtyId, sleepTypeId } from '../../calc/pokemonCategories';
+  import { PokemonSpecialty, SPECIALTY_IDS, SPECIALTY_LABELS, SLEEP_TYPE_LABELS, specialtyId, sleepTypeId } from '../../calc/pokemonCategories';
   import { nationalDex } from '../../calc/pokedexOrder';
   import { pokeHit } from '../../calc/pokeSearch';
   import { storeToRefs } from 'pinia';
@@ -23,9 +23,12 @@
   import { useSettingsStore } from '../../stores/settings';
   import { useActivities } from '../../composables/useActivities';
   import { activitySleepStyles } from '../../calc/activities';
-  import PokeSprite from '../shared/PokeSprite.vue';
+  import { hasShiny, sleepStyleImageUrl } from '../../calc/raeImage';
+  import { activeSnapshot } from '../../resources/runtime';
+  import SleepStyleImage from './SleepStyleImage.vue';
   import BerryIcon from '../shared/BerryIcon.vue';
-  import { resetPageScroll } from '#platform/pageScroll';
+  import PokemonSpecialtyMark from '../shared/PokemonSpecialtyMark.vue';
+  import { resetPageScroll, scrollToGallery } from '#platform/pageScroll';
   import { useDataPaneLayout } from '../../composables/useDataPaneLayout';
   import { useContainerWidth } from '#platform/containerWidth';
   import { v6CardColumns } from '../../ui/responsive';
@@ -33,7 +36,7 @@
   const { containerId, wide, layoutStyle } = useDataPaneLayout();
   const cards = useContainerWidth();
   const appearance = useAppearanceStore();
-  const cardsColumns = computed(() => cards.width.value > 0 ? v6CardColumns(cards.width.value, Math.ceil(140 * Math.max(1, Number.parseFloat(appearance.variables['--font-16'] ?? '16') / 16)), 8) : 2);
+  const cardsColumns = computed(() => cards.width.value > 0 ? v6CardColumns(cards.width.value, Math.ceil(130 * Math.max(1, Number.parseFloat(appearance.variables['--font-16'] ?? '16') / 16)), 8) : 2);
   watch([wide, () => appearance.variables], () => { void cards.refresh(); }, { flush: 'post' });
   const components_plan_SleepGallery_config_clientDefaults =
     clientDefaults.modules.components_plan_SleepGallery;
@@ -46,9 +49,17 @@
   const islandIds = new Set(ISLANDS.map(island => island.id));
   const pokeOf = new Map(POKEDEX.map(poke => [poke.id, poke]));
   const island = ref<string[]>([]);
-  const mapsExpanded = shallowRef(false);
+  const shiny = shallowRef(false);
+  // Limited legendary rewards can have artwork despite being unavailable as shiny.
+  // Holiday variants without a permanent map placement remain eligible.
+  const limitedStyles = new Set(SLEEP_STYLES.filter(row => row.limited).map(row => row.raeStyleId));
+  const hasShinyCatalog = Object.keys(activeSnapshot()?.manifest.assets ?? {})
+    .some(key => key.startsWith('images/pokemon/sleep/shiny/'));
+  function toggleShiny() {
+    shiny.value = !shiny.value;
+    resetPage();
+  }
   const showCollectionHelp = shallowRef(false);
-  const visibleMaps = computed(() => mapsExpanded.value ? ISLANDS : ISLANDS.filter((item, index) => index < 2 || island.value.includes(item.id)));
   const rankLabels = { 普通: '普通{level}', 超级: '超级{level}', 高级: '高级{level}', 大师: '大师{level}' };
   function unlockRankLabel(style: SleepStyleRow) {
     const index = styleUnlockRequirement(style.island as IslandId, style);
@@ -81,10 +92,10 @@
       components_plan_SleepGallery_config_clientDefaults['sleepTypeInitial']
     ).map(sleepTypeId).filter(id => id !== undefined)
   );
-  const panel = shallowRef<'none' | 'type' | 'spec' | 'sleep'>(
+  const panel = shallowRef<'none' | 'map' | 'type' | 'spec' | 'sleep'>(
     components_plan_SleepGallery_config_clientDefaults[
       'panelInitial'
-    ] as unknown as 'none' | 'type' | 'spec' | 'sleep'
+    ] as unknown as 'none' | 'map' | 'type' | 'spec' | 'sleep'
   );
   const page = shallowRef(
     components_plan_SleepGallery_config_clientDefaults['pageInitial']
@@ -121,6 +132,11 @@
         return false;
       const id = raeSleepStyleId(style);
       if (id == null) return false;
+      if (shiny.value && (
+        specialtyId(poke?.specialty) === PokemonSpecialty.All ||
+        limitedStyles.has(id) || ('limited' in style && style.limited) ||
+        (hasShinyCatalog && !hasShiny(style.pokeId) && !sleepStyleImageUrl(style.pokeId, id, style.stars, true))
+      )) return false;
       if (view.value === 'found' && !found.has(id)) return false;
       if (view.value === 'missing' && found.has(id)) return false;
       if (!matchesChoice(berryType.value, poke?.berryType)) return false;
@@ -172,10 +188,12 @@
       .map(item => gameText(item.name)).join(' · ');
   }
 
-  function setName(value: string) {
-    nameQuery.value = value;
-    resetPage();
-  }
+  const facets = computed(() => [
+    { key: 'map', label: '地图', count: island.value.length },
+    { key: 'type', label: '属性', count: berryType.value.length },
+    { key: 'spec', label: '专长', count: specialty.value.length },
+    { key: 'sleep', label: '睡眠类型', count: sleepType.value.length },
+  ] as const);
 
   function resetPage() {
     page.value = 0;
@@ -184,7 +202,8 @@
 
   function changePage(delta: number) {
     page.value = Math.min(pages.value - 1, Math.max(0, Math.min(page.value, pages.value - 1) + delta));
-    resetPageScroll();
+    showCollectionHelp.value = false;
+    void nextTick(() => scrollToGallery('gallery-results'));
   }
 
   function pickIsland(id: string) {
@@ -215,8 +234,8 @@
     island.value = [];
     stars.value = [];
     view.value = 'all';
+    shiny.value = false;
     panel.value = 'none';
-    mapsExpanded.value = false;
     resetPage();
   }
 </script>
@@ -224,36 +243,81 @@
 <template>
   <div :id="containerId" class="v6-responsive-split gallery-v6" :style="layoutStyle">
     <div class="v6-pane-main v6-section-stack gallery-controls">
-    <div class="field">
-      <label>{{ translateUi('宝可梦') }}</label>
-      <div class="row gallery-search">
-        <input
-          :value="nameQuery"
-          :placeholder="translateUi('宝可梦名称')"
-          @input="setName(($event.target as HTMLInputElement).value)"
-        />
-      </div>
+    <div class="row gallery-search">
+      <input class="picker-search" v-model="nameQuery" :aria-label="translateUi('宝可梦名称')" :placeholder="translateUi('宝可梦名称')" @input="resetPage" />
+      <button type="button" class="art-mode" :class="{ on: shiny }" :aria-pressed="shiny"
+        :aria-label="translateUi('闪光')" @click="toggleShiny">
+        <span aria-hidden="true">✦</span>{{ translateUi(shiny ? '闪光' : '普通') }}
+      </button>
+      <button type="button" class="btn ghost" @click="resetFilters">{{ translateUi('重置') }}</button>
     </div>
-    <div class="field">
-      <label>{{ translateUi('地图') }}</label>
-      <div class="picker-opts">
-        <button
-          type="button"
-          :class="{ on: !island.length }" :aria-pressed="!island.length"
-          @click="pickIsland('all')"
-        >
-          {{ translateUi('全部地图') }}</button
-        ><button
-          v-for="item in visibleMaps"
-          :key="item.id"
-          type="button"
-          :class="{ on: island.includes(item.id) }" :aria-pressed="island.includes(item.id)"
-          @click="pickIsland(item.id)"
-        >
-          {{ gameText(item.name) }}
-        </button>
-        <button v-if="ISLANDS.length > 2" type="button" :aria-expanded="mapsExpanded" @click="mapsExpanded = !mapsExpanded"><span>{{ translateUi('更多') }}</span><span class="v6-filter-chevron" :class="{ expanded: mapsExpanded }" aria-hidden="true" /></button>
-      </div>
+    <div class="picker-filters gallery-facets">
+      <button v-for="facet in facets" :key="facet.key" type="button"
+        :class="{ on: panel === facet.key || facet.count }" :aria-expanded="panel === facet.key"
+        @click="togglePanel(facet.key)">
+        <span>{{ translateUi(facet.label) }}</span>
+        <b v-if="facet.count" class="choice-count">{{ facet.count }}</b>
+        <span v-else class="v6-filter-chevron" :class="{ expanded: panel === facet.key }" aria-hidden="true" />
+      </button>
+    </div>
+    <div v-if="panel === 'map'" class="picker-opts">
+      <button type="button" :class="{ on: !island.length }" @click="pickIsland('all')">{{ translateUi('全部地图') }}</button>
+      <button v-for="item in ISLANDS" :key="item.id" type="button" :class="{ on: island.includes(item.id) }"
+        :aria-pressed="island.includes(item.id)" @click="pickIsland(item.id)">{{ gameText(item.name) }}</button>
+    </div>
+    <div v-else-if="panel === 'type'" class="picker-opts">
+      <button
+        type="button"
+        :class="{ on: !berryType.length }"
+        @click="berryType = []; resetPage()"
+      >
+        {{ translateUi('全部') }}
+      </button>
+      <button
+        v-for="item in types"
+        :key="item"
+        type="button"
+        :class="{ on: berryType.includes(item) }"
+        @click="toggleChoice(berryType, item, types); resetPage()"
+      >
+        <BerryIcon :name="berryByType(item)?.name ?? ''" small />{{ gameText(item) }}
+      </button>
+    </div>
+    <div v-else-if="panel === 'spec'" class="picker-opts">
+      <button
+        type="button"
+        :class="{ on: !specialty.length }"
+        @click="specialty = []; resetPage()"
+      >
+        {{ translateUi('全部') }}
+      </button>
+      <button
+        v-for="item in specs"
+        :key="item"
+        type="button"
+        :class="{ on: specialty.includes(item) }"
+        @click="toggleChoice(specialty, item, specs); resetPage()"
+      >
+        <PokemonSpecialtyMark :specialty="item" :selected="specialty.includes(item)" />{{ gameText(SPECIALTY_LABELS[item]) }}
+      </button>
+    </div>
+    <div v-else-if="panel === 'sleep'" class="picker-opts">
+      <button
+        type="button"
+        :class="{ on: !sleepType.length }"
+        @click="sleepType = []; resetPage()"
+      >
+        {{ translateUi('全部') }}
+      </button>
+      <button
+        v-for="item in sleeps"
+        :key="item"
+        type="button"
+        :class="{ on: sleepType.includes(item) }"
+        @click="toggleChoice(sleepType, item, sleeps); resetPage()"
+      >
+        {{ gameText(SLEEP_TYPE_LABELS[item]) }}
+      </button>
     </div>
     <div class="picker-filters gallery-stars">
       <button
@@ -304,125 +368,29 @@
         {{ translateUi('反选') }}
       </button>
     </div>
-    <div class="picker-filters">
-      <button
-        type="button"
-        :class="{ on: panel === 'type' || berryType.length > 0 }"
-        :aria-expanded="panel === 'type'"
-        @click="togglePanel('type')"
-      >
-        <span>{{ translateUi('属性') }}</span><span class="v6-filter-chevron" :class="{ expanded: panel === 'type' }" aria-hidden="true" />
-      </button>
-      <button
-        type="button"
-        :class="{ on: panel === 'spec' || specialty.length > 0 }"
-        :aria-expanded="panel === 'spec'"
-        @click="togglePanel('spec')"
-      >
-        <span>{{ translateUi('类型') }}</span><span class="v6-filter-chevron" :class="{ expanded: panel === 'spec' }" aria-hidden="true" />
-      </button>
-      <button
-        type="button"
-        :class="{ on: panel === 'sleep' || sleepType.length > 0 }"
-        :aria-expanded="panel === 'sleep'"
-        @click="togglePanel('sleep')"
-      >
-        <span>{{ translateUi('睡眠类型') }}</span><span class="v6-filter-chevron" :class="{ expanded: panel === 'sleep' }" aria-hidden="true" />
-      </button>
-      <button type="button" @click="resetFilters">{{ translateUi('重置') }}</button>
-    </div>
-    <div v-if="panel === 'type'" class="picker-opts">
-      <button
-        type="button"
-        :class="{ on: !berryType.length }"
-        @click="berryType = []; resetPage()"
-      >
-        {{ translateUi('全部') }}
-      </button>
-      <button
-        v-for="item in types"
-        :key="item"
-        type="button"
-        :class="{ on: berryType.includes(item) }"
-        @click="toggleChoice(berryType, item, types); resetPage()"
-      >
-        <BerryIcon :name="berryByType(item)?.name ?? ''" small />{{ gameText(item) }}
-      </button>
-    </div>
-    <div v-else-if="panel === 'spec'" class="picker-opts">
-      <button
-        type="button"
-        :class="{ on: !specialty.length }"
-        @click="specialty = []; resetPage()"
-      >
-        {{ translateUi('全部') }}
-      </button>
-      <button
-        v-for="item in specs"
-        :key="item"
-        type="button"
-        :class="{ on: specialty.includes(item) }"
-        @click="toggleChoice(specialty, item, specs); resetPage()"
-      >
-        {{ gameText(SPECIALTY_LABELS[item]) }}
-      </button>
-    </div>
-    <div v-else-if="panel === 'sleep'" class="picker-opts">
-      <button
-        type="button"
-        :class="{ on: !sleepType.length }"
-        @click="sleepType = []; resetPage()"
-      >
-        {{ translateUi('全部') }}
-      </button>
-      <button
-        v-for="item in sleeps"
-        :key="item"
-        type="button"
-        :class="{ on: sleepType.includes(item) }"
-        @click="toggleChoice(sleepType, item, sleeps); resetPage()"
-      >
-        {{ gameText(SLEEP_TYPE_LABELS[item]) }}
-      </button>
-    </div>
     <p v-if="view === 'missing'" class="muted">
       {{ translateUi('当前选中的是还没有收集到的睡姿。') }}
     </p>
-    <p class="muted">
-      {{ filtered.length }} {{ translateUi('个睡姿 · 第') }}
-      {{ Math.min(page + 1, pages) }}/{{ pages }} {{ translateUi('页') }}
-    </p>
-    <div class="row gallery-pager">
-      <button
-        class="btn ghost"
-        type="button"
-        :disabled="page <= 0"
-        @click="changePage(-1)"
-      >
-        {{ translateUi('上一页') }}
-      </button>
-      <button
-        class="btn ghost"
-        type="button"
-        :disabled="Math.min(page, pages - 1) >= pages - 1"
-        @click="changePage(1)"
-      >
-        {{ translateUi('下一页') }}
-      </button>
     </div>
-    <article class="card stack">
-      <h3 v-if="wide">{{ translateUi('收集记录') }}</h3>
-      <button v-else type="button" class="btn ghost gallery-help-button" :aria-expanded="showCollectionHelp" @click="showCollectionHelp = !showCollectionHelp">{{ translateUi('收集记录') }}<span aria-hidden="true">{{ showCollectionHelp ? '⌃' : '›' }}</span></button>
-      <p v-if="wide || showCollectionHelp" class="muted">
+    <div id="gallery-results" class="v6-pane-detail v6-section-stack gallery-results">
+    <div class="gallery-summary">
+      <button type="button" class="btn ghost" :aria-label="translateUi('上一页')" :disabled="page <= 0" @click="changePage(-1)">‹</button>
+      <button type="button" class="gallery-count" :aria-expanded="showCollectionHelp" @click="showCollectionHelp = !showCollectionHelp">
+        {{ filtered.length }} {{ translateUi('个睡姿 · 第') }} {{ Math.min(page + 1, pages) }}/{{ pages }} {{ translateUi('页') }} ⓘ
+      </button>
+      <button type="button" class="btn ghost" :aria-label="translateUi('下一页')" :disabled="page >= pages - 1" @click="changePage(1)">›</button>
+    </div>
+    <article v-if="showCollectionHelp" class="card stack">
+      <h3>{{ translateUi('收集记录') }}</h3>
+      <p class="muted">
         {{
           translateUi(
-            '用图鉴立绘铺成照片墙，不抓取游戏内睡姿照片。默认每一张都已选中，表示这些睡姿都收集过。点卡片可以取消或重新选中。反选后，亮着的都是还没收集到的睡姿。'
+            '点卡片可标记或取消收集。反选只显示未收集的睡姿。切换普通和闪光不会改变收集记录，缺图时显示图鉴头像。'
           )
         }}
       </p>
     </article>
-    </div>
-    <div class="v6-pane-detail v6-section-stack gallery-results">
+    <p v-if="!filtered.length" class="muted">{{ translateUi('没有符合条件的睡姿') }}</p>
     <div :id="cards.containerId" class="style-wall gallery-card-grid" :style="{ gridTemplateColumns: 'repeat(' + cardsColumns + ', minmax(0, 1fr))' }">
       <button
         v-for="{ style, mapStyle, id, islands, key } in slice"
@@ -433,7 +401,8 @@
         :aria-pressed="foundKeys.has(id)" @click="planStore.toggleStyle(id)"
       >
         <div class="gallery-card-top"><b>★{{ style.stars }}</b><span class="gallery-found-mark" :class="{ found: foundKeys.has(id) }">{{ foundKeys.has(id) ? '✓' : '○' }}</span></div>
-        <PokeSprite :id="style.pokeId" :name="style.name" />
+        <SleepStyleImage :key="key + (shiny ? '-shine' : '-normal')" :poke-id="style.pokeId"
+          :rae-style-id="id" :stars="style.stars" :shiny="shiny" :name="gameText(style.name)" />
         <strong>{{ gameText(style.name) }}</strong>
         <span>{{ style.styleName ? sleepStyleText(style) : '？' }}</span>
         <div v-if="sleepReward(style)" class="gallery-rewards"><span>EXP {{ sleepReward(style)?.researchExp }} {{ translateUi('· 梦碎') }} {{ sleepReward(style)?.shards }}</span><span>{{ translateUi('· 糖果').replace(/^·\s*/, '') }} {{ sleepReward(style)?.candy }}</span></div>
@@ -444,7 +413,7 @@
         <em v-if="island.length && mapStyle">{{ translateUi('解锁等级 · {rank}', { rank: unlockRankLabel(mapStyle) }) }}</em>
       </button>
     </div>
-    <div class="row gallery-pager">
+    <div v-if="pages > 1" class="row gallery-pager">
       <button
         class="btn ghost"
         type="button"
@@ -466,9 +435,24 @@
   </div>
 </template>
 <style scoped>
-.gallery-v6 { align-items: flex-start; }
+.gallery-v6 { align-items: flex-start; gap: 8px; }
+.gallery-v6 .gallery-controls, .gallery-v6 .gallery-results { gap: 8px; }
+.gallery-controls .gallery-facets { grid-template-columns: repeat(3,minmax(0,1fr)) minmax(0,1.42fr); gap:4px; }
+.gallery-controls .gallery-stars { display:flex; flex-wrap:wrap; gap:4px; }
+.gallery-controls .gallery-stars button { flex:1 1 34px; }
+.gallery-controls .gallery-stars button:first-child { flex-basis:56px; }
+.gallery-controls .picker-filters button { padding:4px 2px; font-size:var(--font-13); }
+.gallery-summary { display:grid; grid-template-columns:44px minmax(0,1fr) 44px; align-items:center; gap:6px; }
+.gallery-summary .btn { padding:0; min-height:44px; font-size:22px; }
+.gallery-count { background:transparent; border:0; min-height:44px; color:var(--muted); font-size:var(--font-13); font-variant-numeric:tabular-nums; }
+.gallery-card-grid .style-card { position:relative; text-align:center; gap:4px; }
+.gallery-card-grid .style-card strong { font-size:var(--font-15); }
+.gallery-card-grid .style-card .gallery-rewards { width:100%; border-top:1px solid var(--line); padding-top:6px; margin-top:3px; }
+.gallery-card-top b { background:var(--ink-2); border-radius:10px; padding:2px 7px; font-size:var(--font-12); }
 .gallery-controls, .gallery-results { min-width: 0; }
-.gallery-search { flex-wrap: nowrap; }
+.gallery-search { flex-wrap: nowrap; gap:6px; }
+.art-mode { display:flex; align-items:center; justify-content:center; gap:4px; min-height:44px; padding:0 10px; border-radius:var(--radius-control); border:1px solid var(--line); background:var(--ink); color:var(--muted); font-size:var(--font-13); }
+.art-mode.on { color:var(--amber); border-color:var(--amber); background:var(--card); }
 .gallery-search > input { flex: 1; min-width: 0; width: 0; }
 .gallery-controls .picker-filters button,
 .gallery-controls .picker-opts button,
@@ -481,9 +465,8 @@
 .gallery-card-grid .style-card.on { outline: none; border-color: var(--sage); }
 .gallery-card-top { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 4px; }
 .gallery-card-top b { color: var(--amber); }
-.gallery-found-mark { width: 22px; height: 22px; border-radius: 6px; border: 1px solid var(--line); display: inline-flex; align-items: center; justify-content: center; font-size: 14px; }
-.gallery-found-mark.found { background: var(--sage); color: var(--ink); border-color: var(--sage); }
-.gallery-help-button { display: flex; align-items: center; justify-content: space-between; min-height: 44px; }
+.gallery-found-mark { width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--line); display: inline-flex; align-items: center; justify-content: center; font-size: 14px; }
+.gallery-found-mark.found { background: var(--sage); color: var(--on-sage); border-color: var(--sage); }
 .gallery-rewards { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
 .v6-filter-chevron { display: block; box-sizing: border-box; flex: none; width: 7px; height: 7px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: translateY(-2px) rotate(45deg); }
 .v6-filter-chevron.expanded { transform: translateY(2px) rotate(225deg); }

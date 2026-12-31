@@ -366,7 +366,7 @@ function carriedLabel(slot: number) {
       </p>
       <Dialog v-if="selecting" :title="translateUi(selecting === 'fixed' ? '固定成员' : '排除成员')" @close="selecting = null">
         <div class="stack">
-          <input v-model="query" type="text" :placeholder="translateUi('搜索名称或 Box 序号')" />
+          <input v-model="query" class="picker-search" type="text" :aria-label="translateUi('搜索名称或 Box 序号')" :placeholder="translateUi('搜索名称或 Box 序号')" />
           <SpecialtyFilter v-model="specialties" />
           <button v-for="row in visibleChoices" :key="row.p.uid" class="btn ghost score-choice" type="button" @click="choose(row.p.uid)">
             <PokeSprite :id="row.p.pokeId" :name="boxLabel(row.p)" :shiny="row.p.shiny" />

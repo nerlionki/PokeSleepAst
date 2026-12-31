@@ -159,7 +159,7 @@ async function wipe() {
           <h3>{{ translateUi('导入备份') }}</h3>
           <button class="btn ghost" type="button" :disabled="controlsDisabled" @click="chooseBackupFile">{{ readingFile ? translateUi("正在读取文件…") : translateUi("选择 JSON 文件") }}</button>
           <p class="muted">{{ translateUi(backupFileHint) }}</p>
-          <textarea v-model="incoming" :disabled="controlsDisabled" rows="6" :placeholder="translateUi('粘贴本机、sdrice 或 iqdooh Box JSON')" :aria-label="translateUi('待导入的 Box JSON')"></textarea>
+          <div class="field"><textarea v-model="incoming" :disabled="controlsDisabled" rows="3" :placeholder="translateUi('待导入的 Box JSON')" :aria-label="translateUi('待导入的 Box JSON')"></textarea></div>
           <ToggleField v-if="isIqdoohImport" v-model="iqdoohMaxSkillLevel" :disabled="controlsDisabled" label="土王导入缺失的主技能按满级处理" />
           <div class="row backup-actions">
             <button class="btn sage" type="button" :disabled="controlsDisabled" @click="applyImport(false)">{{ translateUi("合并导入") }}</button>

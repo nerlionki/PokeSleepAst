@@ -12,7 +12,7 @@ import { isLastRollExcluded, isRaeFiller, raeSpoBudget, raeSpoCost, RAE_SPO_RATE
 import type { IslandId, SleepType } from '../types'
 import { familyOf } from './candyPlan'
 import { ENCOUNTER_BANDS, ISLANDS, POKEDEX, SLEEP_STYLES, type SleepStyleRow } from './data'
-import { evolutionStages } from './evolution'
+import { rawEvolutionStages } from './evolutionTree'
 import { drowsyPower, encounterCount, RANK_ORDER, rankFromStrength, rankStrength, SPECIAL_POKEMON, styleUnlockIndex } from './sleep'
 import { sleepReward } from './sleepRewards'
 import { raeSleepStyleId, resolveSleepStyleRef, type SleepStyleRef } from './sleepStyleIdentity'
@@ -65,7 +65,7 @@ export function babyEfficiencyPokemonName(pokeId: number): string {
   const id = normalizeBabyEfficiencyPokemonId(pokeId)
   return BABY_POKEMON_NAMES[id] ?? POKEDEX.find(poke => poke.id === id)?.name ?? ''
 }
-export const BABY_POKEMON_IDS = POKEDEX.filter((poke) => normalizeBabyEfficiencyPokemonId(poke.id) === poke.id && evolutionStages(poke.id)[0]?.[0]?.id === poke.id).map((poke) => poke.id)
+export const BABY_POKEMON_IDS = POKEDEX.filter((poke) => normalizeBabyEfficiencyPokemonId(poke.id) === poke.id && rawEvolutionStages(poke.id)[0]?.[0]?.id === poke.id).map((poke) => poke.id)
 
 export interface EfficiencyStyle extends EfficiencyReward {
   sleepType: SleepType
@@ -109,6 +109,18 @@ interface EfficiencyCurves {
 }
 export interface EfficiencyProgress { percent: number, island: string, evaluatedStates: number }
 
+function validIterations(value: number) {
+  const { minIterations, maxIterations } = babyEfficiency_validateBabyEfficiency_ruleParameters
+  return Number.isInteger(value) && value >= minIterations && value <= maxIterations
+}
+
+// A hidden iteration count must still be usable after switching back to low precision.
+export function restoreEfficiencyOptions(defaults: BabyEfficiencyOptions, saved?: Partial<BabyEfficiencyOptions>): BabyEfficiencyOptions {
+  const options = { ...defaults, ...saved }
+  if (!validIterations(options.iterations)) options.iterations = defaults.iterations
+  return options
+}
+
 export function validateBabyEfficiency(options: BabyEfficiencyOptions, checkAvailability = true): string | null {
   if (options.objective != null && options.objective !== 'catch' && options.objective !== 'candy') return '请选择有效的效率目标'
   if (options.completionTarget != null) {
@@ -119,7 +131,7 @@ export function validateBabyEfficiency(options: BabyEfficiencyOptions, checkAvai
   if (options.sleepType != null && options.sleepType !== 'all' && !EFFICIENCY_SLEEP_TYPES.includes(options.sleepType)) return '请选择有效的睡眠类型'
   if (options.campTicket != null && typeof options.campTicket !== 'boolean') return '请选择是否使用露营券'
   if (options.splitSleep != null && typeof options.splitSleep !== 'boolean') return '请选择是否拆分睡眠'
-  if (options.precision === 'low' && (!Number.isInteger(options.iterations) || options.iterations < babyEfficiency_validateBabyEfficiency_ruleParameters.minIterations || options.iterations > babyEfficiency_validateBabyEfficiency_ruleParameters.maxIterations)) return '计算次数需为 100–100000 的整数'
+  if (options.precision === 'low' && !validIterations(options.iterations)) return '计算次数需为 100–100000 的整数'
   if (!Number.isFinite(options.eventMult) || options.eventMult <= 0 || options.eventMult > babyEfficiency_validateBabyEfficiency_ruleParameters.maxEventMultiplier) return '请选择有效的活动倍率'
   if (!babyEfficiency_config_ruleCatalogs.validateBabyEfficiencyList0.values.includes(options.eventMix)) return '请选择有效的跨睡眠类型模式'
   if (!babyEfficiency_config_ruleCatalogs.validateBabyEfficiencyList1.values.includes(options.precision)) return '请选择有效的搜索精度'
@@ -324,7 +336,9 @@ function mergeIntervals(intervals: EfficiencyInterval[]): EfficiencyInterval[] {
 }
 
 interface SplitLeaders { catch: { value: number, splits: number[] }, candy: { value: number, splits: number[] } }
-export const BABY_EFFICIENCY_CHECKPOINT_VERSION = 20
+export const BABY_EFFICIENCY_CHECKPOINT_VERSION = 21
+// The regular grid is deterministic. Only adaptive samples need storing.
+interface SampledSplit { score: number, extra: number[] }
 export interface BabyEfficiencyCheckpoint {
   version: typeof BABY_EFFICIENCY_CHECKPOINT_VERSION
   /** 捕捉目标组；用于丢弃南瓜精合并前的旧续算结果。 */
@@ -335,6 +349,7 @@ export interface BabyEfficiencyCheckpoint {
   leaders: SplitLeaders
   best: { catch: EfficiencyOptimum, candy: EfficiencyOptimum }
   evaluatedStates: number
+  sampledSplits: SampledSplit[][]
   curves?: EfficiencyCurves[]
 }
 const emptyLeaders = (): SplitLeaders => ({ catch: { value: -1, splits: [] }, candy: { value: -1, splits: [] } })
@@ -368,7 +383,10 @@ export function* babyEfficiencySteps(
   if (checkpoint && JSON.stringify(checkpoint.options) !== JSON.stringify(options)) throw new Error('续算规则或参数与检查点不一致，请重新计算')
   islands = islands.filter((island) => !options.island || options.island === 'all' || island.id === options.island)
   if (!islands.length) throw new Error('资料未收录这个家族可参与普通研究的睡姿')
-  const cache = new Map<string, EfficiencySimulation>()
+  // Bucket IDs are assigned per run. Recreate the exact key set from sampled
+  // points, leaving old values lazy instead of serializing simulation arrays.
+  const cache = new Map<string, EfficiencySimulation | undefined>()
+  const sampledSplits = checkpoint?.sampledSplits.map(rows => rows.slice()) ?? []
   const drawStateKey = createDrawStateKey()
   const best = checkpoint?.best ?? { catch: { value: 0, intervals: [] as EfficiencyInterval[] }, candy: { value: 0, intervals: [] as EfficiencyInterval[] } }
   const curves = options.precision === 'low' ? undefined : checkpoint?.curves ?? []
@@ -377,8 +395,7 @@ export function* babyEfficiencySteps(
   const baseSplits = options.splitSleep !== false ? Array.from({ length: Math.floor((babyEfficiency_babyEfficiencySteps_runtimeParameters.p004 as 99) / step) }, (_, index) => (index + 1) * step) : babyEfficiency_config_ruleCatalogs.babyEfficiencyStepsList2.values
   // 补齐同时比较整觉和拆觉；原宝宝效率保持原有拆觉开关含义。
   if (completion && options.splitSleep !== false) baseSplits.push((babyEfficiency_babyEfficiencySteps_runtimeParameters.p005 as 100))
-  const initialStates = checkpoint?.evaluatedStates ?? 0
-  const completedStates = () => initialStates + cache.size
+  const completedStates = () => cache.size
   let progressTime = 0
   let progressPercent = 0
   const update = (percent: number, island: string, force = false) => {
@@ -395,7 +412,7 @@ export function* babyEfficiencySteps(
     const options = { ...baseOptions, eventMult: effects.drowsyPowerMultiplier, eventMix: effects.eventMix }
     const island = activityEfficiencyIsland(originalIsland, context)
     const secondIsland = activityEfficiencyIsland(originalIsland, context, 1)
-    if (islandIndex < (checkpoint?.islandIndex ?? 0)) continue
+    const history = sampledSplits[islandIndex] ??= []
     const resumeIndex = islandIndex === checkpoint?.islandIndex ? checkpoint.splitIndex : 0
     let islandCurves = curves?.find(curve => curve.islandId === island.id)
     if (curves && !islandCurves) {
@@ -403,7 +420,6 @@ export function* babyEfficiencySteps(
       curves.push(islandCurves)
     }
     const maxCurveEnergy = MAX_EFFICIENCY_DROWSY_POWER / ((options.splitSleep === false ? 100 : 50) * options.eventMult)
-    update(islandIndex / islands.length * 100, island.name, true)
     const sessionCurves = new Map<number, CurveState[]>()
     const curveOf = (score: number, second = false) => {
       const key = second ? -score : score
@@ -411,7 +427,7 @@ export function* babyEfficiencySteps(
       return sessionCurves.get(key)!
     }
     const sessionCache = new Map<string, { catch: { value: number, types: SleepType[] }, candy: { value: number, types: SleepType[] } }>()
-    const sessionAt = (score: number, min: number, researchedBefore = 0) => {
+    const sessionAt = (score: number, min: number, researchedBefore: number, replay: boolean) => {
       const state = stateAt(curveOf(score, researchedBefore > 0), min)
       const sessionKey = `${score}:${min}:${researchedBefore}`
       const known = sessionCache.get(sessionKey)
@@ -421,6 +437,10 @@ export function* babyEfficiencySteps(
         const draw = efficiencyDrawState(island, state, type, options.eventMix, score * min * options.eventMult)
         draw.campTicket = !!options.campTicket && researchedBefore === 0
         const key = drawStateKey(draw)
+        if (replay) {
+          if (!cache.has(key)) cache.set(key, undefined)
+          continue
+        }
         let metric = cache.get(key)
         if (!metric) {
           metric = simulateEfficiencySlots(draw, iterations, efficiencyRandom(42), options.precision, firstHit ? 'first-hit' : 'expectation')
@@ -434,10 +454,10 @@ export function* babyEfficiencySteps(
           else if (comparison === 0) result[goal].types.push(type)
         }
       }
-      sessionCache.set(sessionKey, result)
+      if (!replay) sessionCache.set(sessionKey, result)
       return result
     }
-    const scanSplit = (first: number, position: number, total: number) => {
+    const scanSplit = (first: number, position: number, total: number, replay?: SampledSplit) => {
       const second = first === (babyEfficiency_babyEfficiencySteps_runtimeParameters.p008 as 100) ? 0 : (babyEfficiency_babyEfficiencySteps_runtimeParameters.p009 as 100) - first
       const curvesToMerge = second ? [curveOf(first), curveOf(second)] : [curveOf(first)]
       const highestScore = Math.max(first, second)
@@ -465,11 +485,12 @@ export function* babyEfficiencySteps(
         if (checked.has(index)) return values.get(index)
         checked.add(index)
         const min = starts[index]!
+        const a = sessionAt(first, min, 0, !!replay)
+        const b = second ? sessionAt(second, min, stateAt(curveOf(first), min).encounters + Number(!!options.campTicket), !!replay) : null
+        if (replay) return
         // Budget depletion can change within unlock intervals. Only report sampled
         // energies, including the finite per-sleep 5-billion-power search ceiling.
         const max = min >= stableFrom ? ceiling : min
-        const a = sessionAt(first, min)
-        const b = second ? sessionAt(second, min, stateAt(curveOf(first), min).encounters + Number(!!options.campTicket)) : null
         const totals = { catch: a.catch.value + (b?.catch.value ?? 0) - (firstHit && b ? a.catch.value * b.catch.value / iterations : 0), candy: a.candy.value + (b?.candy.value ?? 0) }
         values.set(index, totals)
         for (const goal of goals) {
@@ -498,6 +519,10 @@ export function* babyEfficiencySteps(
       }
       for (let index = 0; index < starts.length; index += stride) evaluate(index)
       evaluate(starts.length - 1)
+      if (replay) {
+        for (const index of replay.extra) evaluate(index)
+        return leaders
+      }
       if (options.precision === 'medium') {
         const neighbors = goals.flatMap(goal => leaders[goal].indexes).flatMap((index) => [index - 1, index + 1])
         for (const index of neighbors) evaluate(index)
@@ -518,10 +543,14 @@ export function* babyEfficiencySteps(
           }
         }
       }
+      history.push({ score: first, extra: stride === 1 ? [] : [...checked].filter(i => i % stride !== 0 && i !== starts.length - 1) })
       return leaders
     }
+    for (const row of history) scanSplit(row.score, 0, 1, row)
+    if (islandIndex < (checkpoint?.islandIndex ?? 0)) continue
+    update(islandIndex / islands.length * 100, island.name, true)
     const localLeaders = islandIndex === checkpoint?.islandIndex ? checkpoint.leaders : emptyLeaders()
-    const save = (splitIndex: number): BabyEfficiencyCheckpoint => ({ version: BABY_EFFICIENCY_CHECKPOINT_VERSION, targetPokeIds, options: { ...baseOptions }, islandIndex, splitIndex, leaders: localLeaders, best, evaluatedStates: completedStates(), ...(curves && { curves }) })
+    const save = (splitIndex: number): BabyEfficiencyCheckpoint => ({ version: BABY_EFFICIENCY_CHECKPOINT_VERSION, targetPokeIds, options: { ...baseOptions }, islandIndex, splitIndex, leaders: localLeaders, best, evaluatedStates: completedStates(), sampledSplits: sampledSplits.map(rows => rows.slice()), ...(curves && { curves }) })
     for (const [index, split] of baseSplits.entries()) {
       if (index < resumeIndex) continue
       const leaders = scanSplit(split, index, baseSplits.length + (options.precision === 'medium' ? (babyEfficiency_babyEfficiencySteps_runtimeParameters.p011 as 4) : 0))

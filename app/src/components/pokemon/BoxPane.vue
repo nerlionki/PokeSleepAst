@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { boxLabel } from '../../../../core/src/calc/boxFilter'
 import Dialog from '#platform/Dialog.vue'
 import { t as translateUi } from '../../../../core/src/ui/i18n';
 import ProgressDialog from '../../../../core/src/components/shared/ProgressDialog.vue';
@@ -101,9 +102,13 @@ watch([width, wide, view, overviewOpen, () => filtered.value.length > 0], () => 
     <div v-if="!box.pokemon.length" class="card muted">
       {{ translateUi('还没有盒子成员') }}
     </div>
+    <div v-else-if="browser.favoritesOnly && !browser.collection.length" class="card stack">
+      <p class="muted">{{ translateUi('暂无收藏。在 Box 中点「多选」，勾选宝可梦后点「收藏」。') }}</p>
+      <button class="btn ghost" type="button" @click="browser.favoritesOnly = false">{{ translateUi('返回 Box') }}</button>
+    </div>
     <div v-else-if="!filtered.length" class="card stack">
-      <p class="muted">{{ translateUi('暂无满足条件的宝可梦') }}</p>
-      <button class="btn ghost" type="button" @click="browser.clear()">
+      <p class="muted">{{ translateUi(browser.favoritesOnly ? '收藏中没有符合条件的宝可梦' : '暂无满足条件的宝可梦') }}</p>
+      <button v-if="browser.active || browser.filters.text" class="btn ghost" type="button" @click="browser.clear()">
         {{ translateUi('清除筛选') }}
       </button>
     </div>
@@ -132,7 +137,15 @@ watch([width, wide, view, overviewOpen, () => filtered.value.length > 0], () => 
           <div :style="{ height: after }" aria-hidden="true"></div>
         </div>
       </div>
-      <section v-if="wide" class="card v6-pane-detail v6-section-stack box-current">
+      <section v-if="wide && browser.multi" class="card v6-pane-detail v6-section-stack box-current">
+        <h3>{{ translateUi('已选中') }} · {{ browser.selected.length }}</h3>
+        <div class="checked-list" :style="scrollStyle">
+          <button v-for="p in browser.selected" :key="p.uid" type="button" class="data-row" @click="browser.toggle(p.uid)">
+            {{ boxLabel(p) }} · Lv.{{ p.level }} · {{ translateUi('移除') }}
+          </button>
+        </div>
+      </section>
+      <section v-else-if="wide" class="card v6-pane-detail v6-section-stack box-current">
         <h3>{{ translateUi('当前个体') }}</h3>
         <div :key="current?.uid || 'empty'" class="box-window" tabindex="0" :style="scrollStyle">
           <BoxIndividualDetail v-if="current && detailOpen" :pokemon="current" @edit="current && (closeDetail(), openEdit(current))" @compare="current && compareIndividual(current.uid)" @complete="current && (closeDetail(), resumeCompletion(current))" @remove="current && removePokemon(current.uid)" />
@@ -218,6 +231,7 @@ watch([width, wide, view, overviewOpen, () => filtered.value.length > 0], () => 
   .box-detail-select { border: 1px solid transparent; border-radius: 8px; padding: 4px; min-width: 0; color: var(--text); text-align: left; background: transparent; width: 100%; }
   .box-detail-select.on { border-color: var(--sage); }
   .box-current { align-self: start; min-width: 0; }
+  .checked-list { overflow-y: auto; }
   .box-current h3 { margin: 0; }
   .box-editor-fields { min-width: 0; }
 </style>

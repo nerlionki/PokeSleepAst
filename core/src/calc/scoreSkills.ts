@@ -41,6 +41,10 @@ export interface ScoreSkillContext {
   warning(text: string): void
 }
 
+function fixedAmount(value:SkillEffect['amount']) {
+  return value==null || typeof value==='number' || 'column' in value
+}
+
 /** Execute the same validated effects with seeded integer-event semantics. */
 export function scoreSkill(actor: ScoreActor, team: ScoreActor[], ctx: ScoreSkillContext, selectedId?: number, depth = 0): void {
   if (depth > gameParameter(1004, SKILL_EXECUTION.recursionLimit)) { ctx.warning('技能连锁超过模拟深度，结果存在截断'); return }
@@ -52,15 +56,36 @@ export function scoreSkill(actor: ScoreActor, team: ScoreActor[], ctx: ScoreSkil
   const base: ModelContext = { profile: 'sampled', skill: selected, level, actor, team, random: ctx.random, firstIngredient: actor.firstFood }
   const execute = (effects: SkillEffect[], bound?: ScoreActor, multiplier = 1) => {
     for (const effect of effects) {
-      // A deterministic team heal has one base amount for the full lineup.
-      // Resolve it once per activation. Conditional, random and traced
-      // effects still bind targets through the general model.
-      if (!ctx.trace && effect.op==='heal' && effect.target?.kind==='team' &&
-          !effect.chance && !effect.condition && (!effect.profiles || effect.profiles.includes('sampled')) &&
-          (typeof effect.amount==='number' || effect.amount && 'column' in effect.amount)) {
-        const amount=modelAmount(effect.amount,base)*multiplier
-        for (const member of team) ctx.heal(member,amount*member.factor*modifiers.healing)
-        continue
+      // Unconditional scalar operations have one inherited target. Avoid
+      // allocating a branch context for each activation in the hot loop.
+      // Dynamic amounts still go through modelAmount in original RNG order.
+      if (!ctx.trace && !effect.chance && !effect.condition) {
+        if (effect.profiles && !effect.profiles.includes('sampled')) continue
+        if (!effect.target || effect.target.kind==='self') {
+          const target=bound??actor
+          const amount=effect.amount
+          if (typeof amount==='number' || amount && ('column' in amount || 'range' in amount)) {
+            switch (effect.op) {
+              case 'charge': ctx.charge(modelAmount(amount,base)*multiplier); continue
+              case 'pot': ctx.pot(modelAmount(amount,base)*multiplier); continue
+              case 'crit': ctx.crit(modelAmount(amount,base)*multiplier); continue
+              case 'heal': ctx.heal(target,modelAmount(amount,base)*multiplier*target.factor*modifiers.healing); continue
+            }
+          }
+        } else if (effect.target.kind==='team') {
+          if (effect.op==='heal' && (typeof effect.amount==='number' || effect.amount && 'column' in effect.amount)) {
+            const amount=modelAmount(effect.amount,base)*multiplier
+            for (const member of team) ctx.heal(member,amount*member.factor*modifiers.healing)
+            continue
+          }
+          if (effect.op==='berries' && fixedAmount(effect.selfAmount) && fixedAmount(effect.otherAmount)) {
+            for (const member of team) {
+              const amount=modelAmount(member===actor ? effect.selfAmount : effect.otherAmount,base)
+              ctx.berries(member,Math.floor(amount*multiplier*modifiers.berry))
+            }
+            continue
+          }
+        }
       }
       for (const {target, ctx: model} of effectBranches(effect, base, bound, 1, ctx.trace)) {
         const targetActor = target as ScoreActor

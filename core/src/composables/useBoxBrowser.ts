@@ -59,9 +59,13 @@ export function useBoxBrowser() {
   })
   const active = computed(() => filterCount(filters.value) + Number(filters.value.shiny)
     + Number(filters.value.minLevel > 1) + Number(!!filters.value.nature))
-  const selected = computed(() => filtered.value.filter(p => checked.value.has(p.uid)))
+  const selected = computed(() => box.pokemon.filter(p => checked.value.has(p.uid)))
+  const hidden = computed(() => {
+    const visible = new Set(filtered.value.map(p => p.uid))
+    return selected.value.filter(p => !visible.has(p.uid))
+  })
   const canCompare = computed(() => selected.value.length > 0 && selected.value.every(p => !!pokeById(p.pokeId)))
-  watch(filtered, () => {
+  watch(selected, () => {
     if (selected.value.length !== checked.value.size) checked.value = new Set(selected.value.map(p => p.uid))
   })
   function toggle(uid: string) {
@@ -98,7 +102,7 @@ export function useBoxBrowser() {
   }
   return reactive({
     filters, view, sort, favorites, favoritesOnly, ready, failed, saving, multi, checked,
-    collection, filtered, active, canCompare, toggle, toggleMulti, saveFavorites, compare,
+    collection, filtered, selected, hidden, active, canCompare, toggle, toggleMulti, saveFavorites, compare,
     speciesCount: computed(() => new Set(collection.value.map(row => row.pokeId)).size),
     shinyCount: computed(() => collection.value.filter(row => row.shiny).length),
     clear: () => { filters.value = freshBoxFilters() },

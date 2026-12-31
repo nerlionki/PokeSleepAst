@@ -224,6 +224,8 @@ export interface ScorePolicy {
   mealFallback?: 'available' | 'surplus'
   reserveMeals: number
   rotateMinutes: number
+  finalMealTarget?: number
+  includePenultimateMeal?: boolean
   fill: boolean
   juiceAt: number
 }
@@ -266,7 +268,8 @@ export interface ScoreCheckpoint {
   reliefRefined?: number
   menuSource?: number
   menuReviewed?: boolean
-  easyReview?: { maximum: number, easy: number, count: number }
+  reserveReviewed?: boolean
+  easyReview?: { maximum: number, easy: number, count: number, fixedMenu: boolean, stable: boolean }
   boundarySamples?: number
   partial?: number
   controlProgress?: { slot:number, cursor:number, energy:number, releases:number, sum:number }

@@ -1,15 +1,15 @@
 <script setup lang="ts">
+import { featureComponent } from '#platform/resourcePage'
+import { boxLabel } from '../../../../core/src/calc/boxFilter'
 import Dialog from '#platform/Dialog.vue'
 import { t as translateUi } from '../../../../core/src/ui/i18n';
 import ProgressDialog from '../../generated/components/shared/ProgressDialog.vue';
-import BoxOverview from '../../generated/components/pokemon/BoxOverview.vue';
 import { hasShiny } from '../../../../core/src/calc/raeImage';
 import SpeciesSheet from '../../generated/components/shared/SpeciesSheet.vue';
 import PokemonPreview from '../../generated/components/pokemon/PokemonPreview.vue';
 import ShinyMark from '../../generated/components/shared/ShinyMark.vue';
 import MemberEditor from '../../generated/components/team/MemberEditor.vue';
 import OcrCompletionDialog from '../../generated/components/pokemon/OcrCompletionDialog.vue';
-import BoxTrainingPreview from '../../generated/components/pokemon/BoxTrainingPreview.vue';
 import BoxRecruitment from '../../generated/components/pokemon/BoxRecruitment.vue';
 import BoxIndividualDetail from '../../generated/components/pokemon/BoxIndividualDetail.vue'
 import BoxToolbar from '../../generated/components/pokemon/BoxToolbar.vue'
@@ -22,6 +22,9 @@ import { useBoxWindow } from '../../../../core/src/composables/useBoxWindow'
 import { useDataPaneLayout } from '../../../../core/src/composables/useDataPaneLayout'
 import { useBoxPane } from '../../../../core/src/composables/useBoxPane'
 import WxInput from '../../components/WxInput.vue'
+
+const BoxTrainingPreview = featureComponent(() => import(/* webpackChunkName: "feature-pokemon/BoxTrainingPreview" */ '../../generated/components/pokemon/BoxTrainingPreview.vue'))
+const BoxOverview = featureComponent(() => import(/* webpackChunkName: "feature-pokemon/BoxOverview" */ '../../generated/components/pokemon/BoxOverview.vue'))
 
 const {
   ocrBusy,
@@ -87,7 +90,7 @@ watch([width, wide, view, overviewOpen, () => filtered.value.length > 0], () => 
     <BoxToolbar :browser="browser" :collapsed="collapsed" :importing="ocrBusy" @add="picking = true" @import-shots="pickShots" @more="actionsOpen = !actionsOpen" />
     <BoxRecruitment :recent-import-uids="recentImportUids" :collapse-actions="!actionsOpen">
       <button class="btn ghost" type="button" @click="openOverview">{{ translateUi('Box 概览') }}</button>
-      <BoxTrainingPreview />
+      <BoxTrainingPreview v-if="actionsOpen" />
     </BoxRecruitment>
     <p v-if="ocrMsg" class="amber">{{ translateUi(ocrMsg) }}</p>
     <div v-if="pendingOcr.length" class="card box-pending-card">
@@ -102,9 +105,13 @@ watch([width, wide, view, overviewOpen, () => filtered.value.length > 0], () => 
     <div v-if="!box.pokemon.length" class="card muted">
       {{ translateUi('还没有盒子成员') }}
     </div>
+    <div v-else-if="browser.favoritesOnly && !browser.collection.length" class="card stack">
+      <p class="muted">{{ translateUi('暂无收藏。在 Box 中点「多选」，勾选宝可梦后点「收藏」。') }}</p>
+      <button class="btn ghost" type="button" @click="browser.favoritesOnly = false">{{ translateUi('返回 Box') }}</button>
+    </div>
     <div v-else-if="!filtered.length" class="card stack">
-      <p class="muted">{{ translateUi('暂无满足条件的宝可梦') }}</p>
-      <button class="btn ghost" type="button" @click="browser.clear()">
+      <p class="muted">{{ translateUi(browser.favoritesOnly ? '收藏中没有符合条件的宝可梦' : '暂无满足条件的宝可梦') }}</p>
+      <button v-if="browser.active || browser.filters.text" class="btn ghost" type="button" @click="browser.clear()">
         {{ translateUi('清除筛选') }}
       </button>
     </div>
@@ -133,7 +140,15 @@ watch([width, wide, view, overviewOpen, () => filtered.value.length > 0], () => 
           <div :style="{ height: after }" aria-hidden="true"></div>
         </scroll-view>
       </div>
-      <section v-if="wide" class="card v6-pane-detail v6-section-stack box-current">
+      <section v-if="wide && browser.multi" class="card v6-pane-detail v6-section-stack box-current">
+        <h3>{{ translateUi('已选中') }} · {{ browser.selected.length }}</h3>
+        <div class="checked-list" :style="scrollStyle">
+          <button v-for="p in browser.selected" :key="p.uid" type="button" class="data-row" @click="browser.toggle(p.uid)">
+            {{ boxLabel(p) }} · Lv.{{ p.level }} · {{ translateUi('移除') }}
+          </button>
+        </div>
+      </section>
+      <section v-else-if="wide" class="card v6-pane-detail v6-section-stack box-current">
         <h3>{{ translateUi('当前个体') }}</h3>
         <scroll-view :key="current?.uid || 'empty'" class="box-window" :scroll-y="true" :style="scrollStyle">
           <BoxIndividualDetail v-if="current && detailOpen" :pokemon="current" @edit="current && (closeDetail(), openEdit(current))" @compare="current && compareIndividual(current.uid)" @complete="current && (closeDetail(), resumeCompletion(current))" @remove="current && removePokemon(current.uid)" />
@@ -218,6 +233,7 @@ watch([width, wide, view, overviewOpen, () => filtered.value.length > 0], () => 
   .box-detail-select { border: 1px solid transparent; border-radius: 8px; padding: 4px; min-width: 0; color: var(--text); text-align: left; background: transparent; width: 100%; }
   .box-detail-select.on { border-color: var(--sage); }
   .box-current { align-self: start; min-width: 0; }
+  .checked-list { overflow-y: auto; }
   .box-current h3 { margin: 0; }
   .box-editor-fields { min-width: 0; }
 </style>

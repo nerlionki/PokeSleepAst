@@ -97,6 +97,10 @@ export class ScoreSkillReleaseHistory {
 
 
 interface Actor extends ScoreActor {
+  ordinal: number
+  maxFoodEnergy: number
+  meanFoodEnergy: number
+  role: ReturnType<typeof scoreSkillRoles>
   activity: ActivityValues
   pokemon: BoxPokemon, input: ProduceInput, poke: NonNullable<ReturnType<typeof pokeById>>
   subs: string[], carry: number, drops: { id: number, amount: number }[], ingredientRate: number, berryCount: number
@@ -188,7 +192,7 @@ interface ScoreCache {
   setup?: ReturnType<typeof simulationSetup>
   schedule?: number[]
   // Retain only the most recent immutable menu across successive seeds.
-  menu?: { key: string, meals: {time:number,recipe:typeof RECIPES[number]}[],
+  menu?: { policy:ScorePolicy, key: string, meals: {time:number,recipe:typeof RECIPES[number]}[],
     reserves: Map<number,Map<string,number>> }
   prefixes?: Map<string,unknown>
   rollbackFork?: { target:number, save:(snapshot:unknown, actors:number)=>void }
@@ -202,21 +206,20 @@ interface ScoreCache {
   fillerOrder?: Map<string,string[]>
   recipeCatalog?: WeakMap<ActivityValues, {recipe: typeof RECIPES[number], energy: number}[]>
   recipeOrder: WeakMap<ActivityValues, {recipe: typeof RECIPES[number], energy: number}[]>
-  supported: Set<string>
+  supported: Set<string|number>
   berries: Map<string,string[]>
   boosted: Map<number,boolean>
   globalEffects: Map<number, ActivityValues>
   activities: Map<string, ActivityValues>
   templates?: Map<string, Actor>
   bases?: Map<string, { rate: number, skillLevel: number, berryCount: number }>
-  roles: Map<string, ReturnType<typeof scoreSkillRoles>>
   days: Map<string, Map<string, DayStats>>
 }
 
 // Scope derived data to a single immutable input. No actor inventory,
 // counters, recovery or random state is shared between seeds.
 function simulationCache(): ScoreCache {
-  return { globalEffects:new Map(), recipeOrder: new WeakMap(), supported: new Set(), berries: new Map(), boosted: new Map(), activities: new Map(), roles: new Map(), days: new Map() }
+  return { globalEffects:new Map(), recipeOrder: new WeakMap(), supported: new Set(), berries: new Map(), boosted: new Map(), activities: new Map(), days: new Map() }
 }
 
 export function createMealSimulator(request: ScoreRequest, policy: ScorePolicy, meal: MealSupplyOptions) {
@@ -392,7 +395,11 @@ export function simulateScore(request: ScoreRequest, policy: ScorePolicy, seed: 
     const drops = selectedIngredientDrops(poke.ingredients, pokemon.ingredientSlots, pokemon.level)
     // Declare the fields written by sleep and rotation up front. Otherwise the
     // first reset changes the object layout inside the natural-help loop.
-    templates.set(pokemon.uid, { activationBonus: undefined, disguiseReady: undefined, rollbackGap: false,
+    const dropEnergy=drops.map(drop=>drop.amount*foodEnergy(String(drop.id)))
+    templates.set(pokemon.uid, { ordinal:templates.size,
+      maxFoodEnergy:Math.max(0,...dropEnergy),
+      meanFoodEnergy:dropEnergy.reduce((sum,value)=>sum+value,0)/Math.max(1,drops.length),
+      role:scoreSkillRoles(selected.name,poke.id), expectedActivationBonus:undefined, activationBonus: undefined, disguiseReady: undefined, rollbackGap: false,
       activity: effectsAt(start, poke), uid: pokemon.uid, pokemon, input, poke, subs, pokeId: poke.id, berry: poke.berry, skillId: selected.id, skill: selected.name,
       extraIngredient: ex.ingredientExtra, fixedDrops: [], storageLimit: skillStorageLimit(poke.specialty),
       ribbonSpeed: ribbon.speedCut, islandSpeed: ex.speed, favoredBerry: settings.berries.includes(poke.berry),
@@ -420,7 +427,7 @@ export function simulateScore(request: ScoreRequest, policy: ScorePolicy, seed: 
   function cappedCritFallback() {
     if (cache?.critFallback) return cache.critFallback
     if (localCritFallback) return localCritFallback
-    const rows = [...templates.values()].filter(m => !excluded.has(m.uid) && !scoreSkillRoles(m.skill, m.pokeId).crit)
+    const rows = [...templates.values()].filter(m => !excluded.has(m.uid) && !m.role.crit)
     const speed = (m: Actor) => instantInterval(m.poke.interval, m.pokemon.level, m.pokemon.nature, m.subs, 0,
       m.energy, settings.goodCamp, settings.island, m.favoredBerry, m.ribbonSpeed, m.islandSpeed) * m.activity.helpIntervalMultiplier
     const ranked = rows.map(m => ({ m, natural: (m.berryCount * m.unit * (1 - m.ingredientRate) +
@@ -432,10 +439,9 @@ export function simulateScore(request: ScoreRequest, policy: ScorePolicy, seed: 
     if (cache) cache.critFallback = localCritFallback
     return localCritFallback
   }
-  if (!cache && policy.dayAlternates && [...policyMembers].some(uid => {
-    const m = templates.get(uid)
-    return m && scoreSkillRoles(m.skill, m.pokeId).crit
-  })) cappedCritFallback()
+  // Uncached runs use the live actors as templates. Rank the fallback
+  // before any energy or activity changes, just like the cached roster.
+  if (!cache && policy.dayAlternates && [...policyMembers].some(uid=>templates.get(uid)?.role.crit)) cappedCritFallback()
   const actors = cache ? new Map<string, Actor>() : templates
   if (cache) {
     cache.templates = templates
@@ -445,22 +451,15 @@ export function simulateScore(request: ScoreRequest, policy: ScorePolicy, seed: 
     if (!roster) {
       const needed = new Set(policyMembers)
       if (policy.dayAlternates) {
-        const roleOf = (m: Actor) => {
-          const hit = cache.roles.get(m.uid)
-          if (hit) return hit
-          const role = scoreSkillRoles(m.skill,m.pokeId)
-          cache.roles.set(m.uid,role)
-          return role
-        }
         const limit = scoreSimulation_simulateScore_runtimeParameters.p005
-        if ([...needed].some(uid => templates.has(uid) && roleOf(templates.get(uid)!).crit)) {
+        if ([...needed].some(uid => templates.get(uid)?.role.crit)) {
           for (const uid of cappedCritFallback()) needed.add(uid)
         }
         let selfHealers = 0
         for (const uid of needed) {
           const m = templates.get(uid)
-          if (m && roleOf(m).selfHeal && ++selfHealers >= limit) {
-            cache.healFallback ??= [...templates.values()].filter(a=>roleOf(a).teamHeal).map(a=>a.uid)
+          if (m && m.role.selfHeal && ++selfHealers >= limit) {
+            cache.healFallback ??= [...templates.values()].filter(a=>a.role.teamHeal).map(a=>a.uid)
             for (const healer of cache.healFallback) needed.add(healer)
             break
           }
@@ -501,12 +500,6 @@ export function simulateScore(request: ScoreRequest, policy: ScorePolicy, seed: 
   let usedRecoveryAt = -1
   let restingHealer: { healer: Actor, original: Actor[], substitute: Actor, full: boolean } | undefined
   let fiveSelfHealFallback: { source: string, team: Actor[], healer: Actor } | undefined
-  const roles = new Map<Actor, ReturnType<typeof scoreSkillRoles>>()
-  for (const [uid, actor] of actors) {
-    const role = cache?.roles.get(uid) ?? scoreSkillRoles(actor.skill, actor.pokeId)
-    cache?.roles.set(uid, role)
-    roles.set(actor, role)
-  }
   const selfHealProcs = new Set<Actor>()
   const skillReleases = new ScoreSkillReleaseHistory()
   let releaseThreshold = SCORE_SKILL_DECAY.normalThreshold
@@ -598,8 +591,11 @@ export function simulateScore(request: ScoreRequest, policy: ScorePolicy, seed: 
     m.lastInterval = result
     return result
   }
+  // Without team-dependent bonuses, a validated activity day is shared by
+  // all meal and production events in this request.
   function checkActivity(domain: 'production' | 'cooking', minute: number) {
-    const key = domain + '/' + Math.floor((minute-resetMinute)/DAY_MINUTES) + '/' + activityTeam
+    const day=Math.floor((minute-resetMinute)/DAY_MINUTES)
+    const key = teamDependent ? domain + '/' + day + '/' + activityTeam : day*2+Number(domain==='cooking')
     if (cache?.supported.has(key)) return
     assertActivitySupported(settings.activity,domain,minute,settings.island)
     cache?.supported.add(key)
@@ -666,11 +662,13 @@ export function simulateScore(request: ScoreRequest, policy: ScorePolicy, seed: 
   }
   // An alternative meal may use surplus ingredients without spending tomorrow's breakfast.
   const rolling = !!(policy.mealFallback || policy.rollingReserve)
+  // Compact search reuses the same immutable policy for consecutive seeds.
+  const lastMenu=cache?.compact && cache.menu?.policy===policy ? cache.menu : undefined
   const menuKey = policy.mealRecipeIds && cache && !teamDependent
-    ? JSON.stringify([rolling,policy.weeklyRecipes,policy.mealRecipeIds,policy.reserveMeals]) : undefined
+    ? lastMenu?.key ?? JSON.stringify([rolling,policy.weeklyRecipes,policy.mealRecipeIds,policy.reserveMeals]) : undefined
   const prior = menuKey && cache?.menu?.key===menuKey ? cache.menu : undefined
   const plannedMeals: { time: number, recipe: typeof RECIPES[number] }[] = prior?.meals ?? []
-  if (menuKey && cache && !prior) cache.menu={key:menuKey,meals:plannedMeals,reserves:new Map()}
+  if (menuKey && cache && !prior) cache.menu={policy,key:menuKey,meals:plannedMeals,reserves:new Map()}
   if (rolling && policy.mealRecipeIds && !prior) {
     for (let day = Math.floor((start - 240) / 1440) * 1440; day < end; day += 1440) {
       for (const meal of mealMinutes) {
@@ -858,7 +856,7 @@ export function simulateScore(request: ScoreRequest, policy: ScorePolicy, seed: 
       if (pity || random() < m.rate * multiplier) {
         gaps?.delete(m)
         m.stock++; m.failures = 0; m.syncHelps = 0; m.rollbackGap = false
-        if (roles.get(m)?.selfHeal) selfHealProcs.add(m)
+        if (m.role.selfHeal) selfHealProcs.add(m)
       }
     }
   }
@@ -917,7 +915,11 @@ export function simulateScore(request: ScoreRequest, policy: ScorePolicy, seed: 
     const food: Record<string, number> | undefined = record ? {} : undefined
     let fruits = 0
     for (const m of members) {
-      fruits += m.heldBerries; creditBerries(m, m.heldBerries); m.heldBerries = 0
+      if (m.heldBerries) {
+        if (food) fruits += m.heldBerries
+        creditBerries(m, m.heldBerries)
+        m.heldBerries = 0
+      }
       if (m.heldCount) {
         if (m.heldId!==undefined) {
           if (food) add(food,m.heldId,m.heldCount)
@@ -945,7 +947,9 @@ export function simulateScore(request: ScoreRequest, policy: ScorePolicy, seed: 
   const teamKey = (team: readonly Actor[]) => {
     const prior=keys.get(team)
     if (prior) return prior
-    const id=JSON.stringify(team.map(m=>m.uid).sort())
+    // Template ordinals are unique and stable across policies and prefix
+    // restores within this simulator. These keys never leave its request.
+    const id=team.map(m=>m.ordinal).sort().join(',') || 'empty'
     keys.set(team,id)
     return id
   }
@@ -972,13 +976,13 @@ export function simulateScore(request: ScoreRequest, policy: ScorePolicy, seed: 
     const leaving = active.filter(member => !team.includes(member))
     const entering = team.filter(member => !active.includes(member))
     const energyBefore = record && active.length ? Object.fromEntries(active.map(member => [member.uid, member.energy])) : undefined
-    const reason = active.length && entering.some(member => roles.get(member)?.teamHeal) ? '换入奶妈'
-      : leaving.some(member => roles.get(member)?.teamHeal) ? '换下奶妈'
-        : crit >= scoreSimulation_release_ruleParameters.skillCritCap && leaving.some(member => roles.get(member)?.crit) ? '料理暴击加成已满' : undefined
+    const reason = !record ? undefined : active.length && entering.some(member => member.role.teamHeal) ? '换入奶妈'
+      : leaving.some(member => member.role.teamHeal) ? '换下奶妈'
+        : crit >= scoreSimulation_release_ruleParameters.skillCritCap && leaving.some(member => member.role.crit) ? '料理暴击加成已满' : undefined
     if (active.length) {
       collect(leaving.filter(m => m.stock || m.heldBerries || m.heldCount || m.activationBonus === 'collection'), true)
       segments[segments.length - 1]!.end = currentMinute
-      for (const m of new Set([...active, ...team])) {
+      for (const m of active.concat(entering)) {
         m.stock = 0
         if(gaps){
           const before=m.failures+m.syncHelps
@@ -997,7 +1001,7 @@ export function simulateScore(request: ScoreRequest, policy: ScorePolicy, seed: 
       settings.activity = sourceSettings.activity
       activityTeam = teamPokemonIds.join(',')
     }
-    for (const m of team) if (!active.includes(m)) { m.next = currentMinute; m.decay = currentMinute }
+    for (const m of entering) { m.next = currentMinute; m.decay = currentMinute }
     if (policy.relief && !sleep && team === select(policy.day[1]!)) reliefUsed=true
     active = team; currentKey = key
     activeHelping = helpingOf(active)
@@ -1008,12 +1012,13 @@ export function simulateScore(request: ScoreRequest, policy: ScorePolicy, seed: 
   }
   function estimatedProduction(m: Actor, minutes: number, team: Actor[], energy = m.energy, averageFood = false) {
     return minutes / interval(m, team, energy) * (m.berryCount * m.unit * (1 - m.ingredientRate) +
-      m.ingredientRate * (averageFood ? m.drops.reduce((sum, drop) => sum + drop.amount * foodEnergy(String(drop.id)), 0) / Math.max(1, m.drops.length) : Math.max(0, ...m.drops.map(drop => drop.amount * foodEnergy(String(drop.id))))))
+      m.ingredientRate * (averageFood ? m.meanFoodEnergy : m.maxFoodEnergy))
   }
   function estimatedTeamProduction(team: Actor[], minutes: number, recoveryMinutes = minutes, collectionMinutes = o.collectMinutes, averageFood = false) {
-    const recovery = new Map<Actor, number>()
+    let recovery: Map<Actor, number> | undefined
     const multiplier = skillRollMultiplier()
-    for (const m of team.filter(actor => roles.get(actor)?.teamHeal)) {
+    for (const m of team) {
+      if (!m.role.teamHeal) continue
       const sampleTeam = team.map(actor => ({ ...actor }))
       const healer = sampleTeam[team.indexOf(m)]!
       const storage = skillStorageLimit(m.poke.specialty) * Math.ceil(minutes / collectionMinutes)
@@ -1022,13 +1027,14 @@ export function simulateScore(request: ScoreRequest, policy: ScorePolicy, seed: 
         random: () => 0.5,
         heal(target, amount) {
           const actor = team.find(member => member.uid === target.uid)!
+          recovery ??= new Map()
           recovery.set(actor, (recovery.get(actor) ?? 0) + amount * triggers * m.activity.skillHealingMultiplier)
         },
         charge() {}, berries() {}, ingredient() {}, helps() {}, pot() {}, crit() {}, zone() {}, giveItem() {}, warning() {},
       })
     }
     return team.reduce((sum, m) => {
-      const energy = Math.min(scoreSimulation_release_ruleParameters.energyCap, m.energy + (recovery.get(m) ?? 0))
+      const energy = Math.min(scoreSimulation_release_ruleParameters.energyCap, m.energy + (recovery?.get(m) ?? 0))
       return sum + estimatedProduction(m, minutes, team, m.energy, averageFood) +
         estimatedProduction(m, recoveryMinutes, team, energy, averageFood) - estimatedProduction(m, recoveryMinutes, team, m.energy, averageFood)
     }, 0)
@@ -1036,7 +1042,7 @@ export function simulateScore(request: ScoreRequest, policy: ScorePolicy, seed: 
   const legalTeam = (members: Actor[]) => !teamRestrictionError(members.map(m => m.pokemon))
   function replaceCappedCrit(team: Actor[], preferred: Actor[], horizon: number, collectionMinutes = o.collectMinutes) {
     if (crit < scoreSimulation_release_ruleParameters.skillCritCap - Number.EPSILON || horizon <= 0) return team
-    const outgoing = team.filter(m => !fixed.has(m.uid) && roles.get(m)?.crit && !roles.get(m)?.teamHeal)
+    const outgoing = team.filter(m => !fixed.has(m.uid) && m.role.crit && !m.role.teamHeal)
     if (!outgoing.length) return team
     // Crit is useful again after the next meal; value substitutions only for
     // the period during which the bonus is actually saturated.
@@ -1112,7 +1118,7 @@ export function simulateScore(request: ScoreRequest, policy: ScorePolicy, seed: 
     if (!supported.length) return team
     const fallback = new Set(cappedCritFallback())
     const candidates = [...new Set([...preferred, ...actors.values()].filter(m => policyMembers.has(m.uid) || fallback.has(m.uid))) ]
-    return bestCappedCritTeam(team, candidates, supported, m => !excluded.has(m.uid) && !roles.get(m)?.crit, legalTeam, score)
+    return bestCappedCritTeam(team, candidates, supported, m => !excluded.has(m.uid) && !m.role.crit, legalTeam, score)
   }
   // Re-evaluate one production slot at a collection boundary. Keep support roles
   // and compare only legal replacements from the plan's own day/night rosters.
@@ -1140,7 +1146,7 @@ export function simulateScore(request: ScoreRequest, policy: ScorePolicy, seed: 
     const pot = cookingPotCapacity(settings.potSize + activity.potCapacityBonus, Math.floor((currentMinute - 240) / 1440) === 6,
       settings.goodCamp, extraPot, activity.potSizeMultiplier)
     const flexible = (m: Actor) => {
-      const role = roles.get(m)!
+      const role = m.role
       return !role.teamHeal && (!role.pot || !!(policy.planMeals && targetRecipe && pot >= targetRecipe.pot)) && !role.crit
     }
     let outgoing:Actor|undefined, best=Infinity
@@ -1181,7 +1187,7 @@ export function simulateScore(request: ScoreRequest, policy: ScorePolicy, seed: 
       }
       // A filled pot/crit bonus has no marginal value until cooking.
       for (const m of team) {
-        const role=roles.get(m)!
+        const role=m.role
         if (!dish || !(role.pot && pot<dish.pot || role.crit && crit<scoreSimulation_release_ruleParameters.skillCritCap)) continue
         // Marginal support for ranking rosters only. Never roll the live RNG
         // or credit a hypothetical skill to the inventory or meal planner.
@@ -1340,8 +1346,8 @@ export function simulateScore(request: ScoreRequest, policy: ScorePolicy, seed: 
     const alternatives = select(policy.dayAlternates[stocked ? 0 : 1]!)
     const team = adaptDay(replaceCappedCrit(preferred, alternatives, minutes), minutes)
     if (fixed.size && [...fixed].some(uid => !team.some(m => m.uid === uid))) return preferred
-    const healer = team.find(m => roles.get(m)?.teamHeal)
-    if (!healer && team.length === 5 && team.every(m => roles.get(m)?.selfHeal)) {
+    const healer = team.find(m => m.role.teamHeal)
+    if (!healer && team.length === 5 && team.every(m => m.role.selfHeal)) {
       const key = teamKey(team)
       if (fiveSelfHealFallback?.source === key && active.includes(fiveSelfHealFallback.healer)) {
         const fallback = fiveSelfHealFallback
@@ -1354,7 +1360,7 @@ export function simulateScore(request: ScoreRequest, policy: ScorePolicy, seed: 
       const needsRecovery = team.filter(m => active.includes(m) && m.energy <= low && !selfHealProcs.has(m))
       if (needsRecovery.length) {
         const replaceable = needsRecovery.length === team.length ? team : team.filter(m => !needsRecovery.includes(m))
-        const best = [...actors.values()].filter(m => !team.includes(m) && roles.get(m)?.teamHeal)
+        const best = [...actors.values()].filter(m => !team.includes(m) && m.role.teamHeal)
           .flatMap(member => replaceable.map(out => ({
             healer: member, team: team.map(m => m === out ? member : m),
           }))).filter(candidate => legalTeam(candidate.team))
@@ -1434,7 +1440,7 @@ export function simulateScore(request: ScoreRequest, policy: ScorePolicy, seed: 
     const team = Number.isFinite(switchLimit) || o.minStay ? active :
       select(o.device ? policy.settle[session.slot]! : policy.sleep[session.slot]!)
     const bonuses = team.filter(m => m.subs.includes('energyRecover')).length
-    const expBonus = 1 + team.filter(m => m.subs.includes('sleepExp')).length * scoreSimulation_settle_ruleParameters.sleepExpBonus
+    const expBonus = compact ? 1 : 1 + team.filter(m => m.subs.includes('sleepExp')).length * scoreSimulation_settle_ruleParameters.sleepExpBonus
     for (const m of team) {
       m.energy = sleepRecoveredEnergy(m.energy, score, m.input, settings.incense, bonuses)
       m.decay = currentMinute
@@ -1446,7 +1452,7 @@ export function simulateScore(request: ScoreRequest, policy: ScorePolicy, seed: 
     for (const m of actors.values()) if (!team.includes(m) && !sleepTeam.includes(m) && !active.includes(m)) {
       m.energy = sleepRecoveredEnergy(m.energy, Math.ceil(score * scoreSimulation_settle_ruleParameters.inactiveRecoveryShare), m.input, settings.incense, 0)
     }
-    note({ minute: session.settle, kind: 'settle', text: `${afterEnd ? '周期外' : ''}睡眠研究结算 ${score} 分；经验与活力分配给结算队`, members: team.map(m => m.uid) })
+    if (record) note({ minute: session.settle, kind: 'settle', text: `${afterEnd ? '周期外' : ''}睡眠研究结算 ${score} 分；经验与活力分配给结算队`, members: team.map(m => m.uid) })
   }
   // The active recipe categories and bonuses are fixed per activity context.
   // Cache only immutable recipe data. Tied pairs use catalog order for
@@ -1799,7 +1805,21 @@ export function simulateScore(request: ScoreRequest, policy: ScorePolicy, seed: 
     if (!bagCount) { note({ minute: currentMinute, kind: 'skip', text: '跳餐：没有可用食材' }); return }
     const required = takeRecipeIngredients(chosen, bag)
     const requiredCount = sumBag(required.consumed)
-    const space = !chosen || policy.fill ? pot-requiredCount : 0
+    // Commit the recipe before deciding whether to spend spare ingredients.
+    // Only earned energy and the ordinary meal count, never the pending crit.
+    let fill = policy.fill
+    if (chosen && policy.finalMealTarget != null && (!hasLaterMeal ||
+        policy.includePenultimateMeal && end-currentMinute<=1440 &&
+        mealMinutes.filter(time => {
+          const today=dayStart+time
+          return (today>currentMinute ? today : today+1440)<end
+        }).length===1)) {
+      const guaranteed = mealEnergy(recipeEnergy(chosen, settings, activity.recipeEnergyModifiers),
+        settings.areaBonus, activity.cookingEnergyMultiplier)
+      const target = hasLaterMeal ? policy.finalMealTarget*(currentMinute-start)/(end-start) : policy.finalMealTarget
+      fill = berry + zoneEnergy + skill + cooking + guaranteed < target
+    }
+    const space = !chosen || fill ? pot-requiredCount : 0
     const filler = space<=0 ? {used:0,energy:0,remain:required.remain,consumed:{}} : allocateIngredients(required.remain, space,
       0, activity.extraIngredientEnergyMultipliers, { orderCache:cache?.fillerOrder, reserve: key => Math.max(
         keep?.ingredients.find(i => String(i.id) === key)?.count ?? 0,
@@ -1961,7 +1981,7 @@ export function simulateScore(request: ScoreRequest, policy: ScorePolicy, seed: 
   // an expansion skill. Keep that case independent.
   const morning = !branch && !policy.relief && cache?.prefixes && !record && !supply &&
     (policy.planMeals || !cache.prefixSources || cache.prefixSources.has(policy)) &&
-    (!policy.adaptiveDay || ![...roles.values()].some(r=>r.pot)) && !policy.responsive &&
+    (!policy.adaptiveDay || ![...actors.values()].some(m=>m.role.pot)) && !policy.responsive &&
     start%1440===240 && mealMinutes[0]!>240 ? start-240+mealMinutes[0]! : -1
   const stats=branch && cache?.branchStats
   if(stats) stats.attempts++
@@ -2068,9 +2088,15 @@ export function simulateScore(request: ScoreRequest, policy: ScorePolicy, seed: 
     }
     const settling = event ? event.settling : sessionsSettling.get(t)
     if (t > start && settling) for (const s of settling) settle(s)
-    for (const m of active) while (m.next <= t && (supply || m.next < end) && !supply?.finished) {
-      help(m); m.next += interval(m)
-      if (supply) collect([m])
+    if (supply) {
+      for (const m of active) while (m.next<=t && !supply.finished) {
+        help(m); m.next+=interval(m); collect([m])
+      }
+    } else {
+      // The scheduled boundary already applied decay and sleep research.
+      for (const m of active) while (m.next<=t && m.next<end) {
+        help(m); m.next+=helpInterval(m,activeHelping,m.energy)
+      }
     }
     if (supply && t === start + DAY_MINUTES) supply.captureFirstDay()
     const collection = event?.collection ?? isCollection(t, !!(entering || waking), sleep)
@@ -2080,7 +2106,7 @@ export function simulateScore(request: ScoreRequest, policy: ScorePolicy, seed: 
       else if (!entering && policy.collectMode === 'targeted') collect(active.filter(m =>
         m.stock > 0 || m.activationBonus === 'collection' || m.drops.some(drop => (bag[drop.id] ?? 0) < reserve(String(drop.id)))))
       else if (!entering) collect(active.filter(m => (m.stock > 0 || m.activationBonus === 'collection') &&
-        (roles.get(m)?.teamHeal || roles.get(m)?.crit || roles.get(m)?.pot)))
+        (m.role.teamHeal || m.role.crit || m.role.pot)))
     }
     const nightNode = sleep && !entering && collection
     const nightAlternative = sleep && nightNode ? policy.sleepAfterCollect?.[sleep.slot] : undefined

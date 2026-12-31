@@ -8,7 +8,7 @@
 
   import { confirmRemoval } from '#platform/confirm';
   import PlanningTargetDialog from './PlanningTargetDialog.vue';
-  import { computed, ref, shallowRef } from 'vue';
+  import { computed, inject, ref, shallowRef } from 'vue';
   import { storeToRefs } from 'pinia';
   import { usePlanStore } from '../../stores/plans';
   import { useSettingsStore } from '../../stores/settings';
@@ -36,6 +36,17 @@ import { useActivities } from '../../composables/useActivities';
   const research = useEncounterActivity(activity.context)
   const goals = computed(() => plan.value.encounterGoals);
   const selectedId = shallowRef('');
+  const mobileEditor = shallowRef(false);
+  const tabScroll = inject<{ enter: () => void; back: () => void }>('tabScroll');
+  function openGoal(id: string) {
+    selectedId.value = id;
+    mobileEditor.value = true;
+    if (!wide.value) tabScroll?.enter();
+  }
+  function backToGoals() {
+    mobileEditor.value = false;
+    tabScroll?.back();
+  }
   const { containerId, wide, layoutStyle } = useDataPaneLayout();
   const selected = computed(() =>
     goals.value.find(goal => goal.id === selectedId.value)
@@ -104,14 +115,17 @@ import { useActivities } from '../../composables/useActivities';
     const goal = draft.value;
     if (!goal || !draftReady.value) return;
     goals.value.push(goal);
-    selectedId.value = goal.id;
+    openGoal(goal.id);
     draft.value = null;
   }
   async function remove(id: string) {
     if (!(await confirmRemoval('确认删除此遇见目标？'))) return;
     if (busy.value) return;
     plan.value.encounterGoals = goals.value.filter(goal => goal.id !== id);
-    if (selectedId.value === id) selectedId.value = '';
+    if (selectedId.value === id) {
+      selectedId.value = '';
+      mobileEditor.value = false;
+    }
   }
   function move(index: number, step: number) {
     if (busy.value) return;
@@ -134,7 +148,7 @@ import { useActivities } from '../../composables/useActivities';
 <template>
   <div :id="containerId" class="v6-section-stack v6-layout-wide encounter-planner">
     <div class="v6-responsive-split" :style="layoutStyle">
-      <div class="v6-pane-main v6-section-stack">
+      <div v-show="wide || !mobileEditor || !selected" class="v6-pane-main v6-section-stack">
     <header class="card v6-section-stack">
       <h3>{{ translateUi('我的遇见目标') }}</h3>
       <p class="muted">
@@ -197,7 +211,7 @@ import { useActivities } from '../../composables/useActivities';
           type="button"
           :disabled="busy"
           :aria-pressed="selectedId === goal.id"
-          @click="selectedId = goal.id"
+          @click="openGoal(goal.id)"
         >
           <span class="muted"
             >{{ index + 1 }} ·
@@ -247,25 +261,23 @@ import { useActivities } from '../../composables/useActivities';
           @close="draft = null" @save="saveGoal">
           <EncounterTargetPane :key="draft.id" :goal="draft" adding @valid="draftReady = $event" />
         </PlanningTargetDialog>
-        <section v-if="!draft && (!selected || wide)" class="card v6-section-stack goal-guide">
+        <section v-if="!draft && !selected" class="card v6-section-stack goal-guide">
           <h3>{{ translateUi('如何选择目标') }}</h3>
           <div><strong>{{ translateUi('捕捉') }}</strong><p class="muted">{{ translateUi('仅限一阶段宝可梦') }}</p></div>
           <div><strong>{{ translateUi('刷糖') }}</strong><p class="muted">{{ translateUi('统计家族研究糖果') }}</p></div>
           <div><strong>{{ translateUi('睡姿') }}</strong><p class="muted">{{ translateUi('选择要收集的具体睡姿') }}</p></div>
         </section>
+        <div v-if="selected" v-show="!draft && (wide || mobileEditor)" class="v6-section-stack">
+          <button v-if="!wide" type="button" class="btn ghost" :disabled="busy" @click="backToGoals">‹ {{ translateUi('我的遇见目标') }}</button>
+          <strong>{{ label(selected) }}</strong>
+          <EncounterTargetPane :key="selected.id" :goal="selected" @busy="busy = $event" />
+        </div>
+        <p v-else-if="goals.length && !draft" class="muted">
+          {{ translateUi('选择一个目标，设置参数并计算它的效率。') }}
+        </p>
       </div>
     </div>
-    <EncounterTargetPane
-      v-if="selected"
-      v-show="!draft"
-      :key="selected.id"
-      :goal="selected"
-      @busy="busy = $event"
-    />
-    <p v-else-if="goals.length" class="muted">
-      {{ translateUi('选择一个目标，设置参数并计算它的效率。') }}
-    </p>
-    <section v-if="goals.length" class="stack encounter-coverage">
+    <section v-if="goals.length && (wide || !mobileEditor || !selected)" class="stack encounter-coverage">
       <h3>{{ translateUi('多目标选岛推荐') }}</h3>
       <p class="muted">
         {{

@@ -9,6 +9,6 @@ import { recordPageScroll } from '../../platform/router'
 import ResourceLoading from '../../generated/components/shared/ResourceLoading.vue'
 import { useResourcePage } from '../../platform/resourcePage'
 usePageScroll(({ scrollTop }) => recordPageScroll('data', scrollTop))
-const { ready, Content } = useResourcePage(() => import('./content.vue'))
+const { ready, Content } = useResourcePage(() => import(/* webpackChunkName: "feature-data/content" */ './content.vue'))
 </script>
 <template><page-meta :page-style="pageScrollLocks.has('data') ? 'overflow: hidden;' : ''" /><Content v-if="ready" /><ResourceLoading v-else /></template>

@@ -2,7 +2,8 @@ import { readonly, shallowRef } from 'vue'
 import { activeSnapshot } from '../../../core/src/resources/runtime'
 import { loadJson, saveJson } from '../../../core/src/storage'
 import { gameLabel } from './gameLabelFacade'
-import { i18nPack, loadI18nPack } from './i18nRuntime'
+import { readCatalog, translate, hasInterfaceTranslations as hasTranslations } from '../../../core/src/ui/i18nLookup'
+import { loadI18nPack } from './i18nRuntime'
 
 export const languages = [
   { id: 'zh-CN', label: '简体中文' },
@@ -19,21 +20,9 @@ let hydration: Promise<void> | undefined
 let saving = Promise.resolve()
 
 type Values = Readonly<Record<string, string | number>>
-type Catalog = {
-  schemaVersion?: number
-  aliases?: Record<string, string>
-  locales?: Record<string, { messages?: Record<string, unknown> }>
-}
 
-function catalog(): Catalog | undefined {
-  const meta = activeSnapshot()?.data['meta.json'] as { i18n?: Catalog } | undefined
-  return meta?.i18n?.schemaVersion === 1 ? meta.i18n : undefined
-}
-
-function fill(result: string, values?: Values) {
-  return values
-    ? result.replace(/\{(\w+)\}/g, (token, name: string) => Object.hasOwn(values, name) ? String(values[name]) : token)
-    : result
+function catalog() {
+  return readCatalog(activeSnapshot()?.data['meta.json'])
 }
 
 export function hydrateLanguage() {
@@ -53,14 +42,11 @@ export async function setLanguage(next: Language) {
 }
 
 export function hasInterfaceTranslations(next: Language) {
-  const loaded = i18nPack()
-  return loaded ? loaded.hasInterfaceTranslations(catalog(), next) : next === 'zh-CN'
+  return hasTranslations(catalog(), next)
 }
 
 export function t(key = '', values?: Values) {
-  const current = selected.value
-  const loaded = i18nPack()
-  return loaded ? loaded.translate(catalog(), current, key, values) : fill(key, values)
+  return translate(catalog(), selected.value, key, values)
 }
 
 export function gameText(name = '') {
@@ -97,6 +83,5 @@ export function catalogText(kind: '活动标题' | '活动礼包', id: string | 
 export function sleepStyleText(style: { styleName: string; pokeId: number; stars: number }) {
   const current = selected.value
   const key = gameLabel(style.styleName)
-  const loaded = i18nPack()
-  return loaded ? loaded.translate(catalog(), current, key, undefined, `${style.pokeId}-${style.stars}`) : key
+  return translate(catalog(), current, key, undefined, `${style.pokeId}-${style.stars}`)
 }

@@ -110,7 +110,7 @@ if (props.adding) watch(canCalculate, value => emit('valid', value), { immediate
   <section class="v6-section-stack v6-layout-wide" :aria-busy="busy">
     <h3 v-if="!adding">{{ translateUi(title) }}</h3>
     <p v-if="!adding" class="muted">{{ translateUi("每天合计 100 分，搜索所选岛屿、能量和睡眠类型；每次仅计算当前目标。") }}</p>
-    <div class="target-fields" :class="adding ? 'v6-section-stack' : 'v6-responsive-split'">
+    <div class="target-fields v6-section-stack">
       <section :class="adding ? 'v6-section-stack' : 'card v6-pane-main v6-section-stack'">
       <PlanningTargetFields v-model:selection-mode="goal.selectionMode" v-model:style-id="options.completionTarget"
         :poke-id="options.pokeId" :style-target="isStyle" :allowed-ids="pokeIds" :faces="faces" :disabled="busy"

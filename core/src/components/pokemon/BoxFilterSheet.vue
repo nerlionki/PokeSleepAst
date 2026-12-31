@@ -58,9 +58,8 @@ function reset() {
       </div>
       <div v-for="group in groups" :key="group.key">
         <label v-if="group.key === 'mainSkill'" class="filter-row field">
-          <span>{{ t('性格') }}</span>
-          <select v-model="draft.nature">
-            <option value="">{{ t('全部') }}</option>
+          <select v-model="draft.nature" :aria-label="t('性格')">
+            <option value="">{{ t('性格') }} · {{ t('全部') }}</option>
             <option v-for="nature in NATURES" :key="nature.name" :value="nature.name">{{ gameText(nature.name) }}</option>
           </select>
         </label>

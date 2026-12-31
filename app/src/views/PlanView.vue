@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { t as translateUi } from '../../../core/src/ui/i18n'
 import { usePlanPage } from '../../../core/src/composables/usePlanPage'
-import GuideEntry from '../../../core/src/components/shared/GuideEntry.vue'
 import LegacyEncounterPane from '../../../core/src/components/plan/LegacyEncounterPane.vue'
 import CandyPane from '../../../core/src/components/plan/CandyPane.vue'
 import EncounterPane from '../../../core/src/components/plan/EncounterPane.vue'
@@ -25,7 +24,6 @@ const swipe = useTabSwipe(tab, () => options.value.filter(option => features.ena
 
 <template>
   <div @touchstart.stop="swipe.touchStart" @touchend.stop="swipe.touchEnd" @touchcancel.stop="swipe.touchCancel" class="stack fixed-tab-view">
-    <GuideEntry page="plan" :show-trigger="false" />
     <Segmented
       page-tabs
       guide-id="guide-plan-tabs"

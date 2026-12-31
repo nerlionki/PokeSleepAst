@@ -1,16 +1,8 @@
 import { loadI18nModule } from './nativeLoaders'
 
-type Values = Readonly<Record<string, string | number>>
-type Catalog = {
-  schemaVersion?: number
-  aliases?: Record<string, string>
-  locales?: Record<string, { messages?: Record<string, unknown> }>
-}
-
+// Only Chinese game-name normalization is packaged. The shared lookup reads the active snapshot.
 export type I18nPack = {
   gameLabel(name: string): string
-  translate(catalog: Catalog | undefined, language: string, key: string, values?: Values, scope?: string): string
-  hasInterfaceTranslations(catalog: Catalog | undefined, language: string): boolean
 }
 
 let pack: I18nPack | undefined

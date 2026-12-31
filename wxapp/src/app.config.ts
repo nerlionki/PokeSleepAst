@@ -51,6 +51,41 @@ export default defineAppConfig({
   },
   "subPackages": [
     {
+      "name": "feature-plan",
+      "root": "feature-plan",
+      "pages": [
+        "index"
+      ]
+    },
+    {
+      "name": "feature-team",
+      "root": "feature-team",
+      "pages": [
+        "index"
+      ]
+    },
+    {
+      "name": "feature-profile",
+      "root": "feature-profile",
+      "pages": [
+        "index"
+      ]
+    },
+    {
+      "name": "feature-data",
+      "root": "feature-data",
+      "pages": [
+        "index"
+      ]
+    },
+    {
+      "name": "feature-pokemon",
+      "root": "feature-pokemon",
+      "pages": [
+        "index"
+      ]
+    },
+    {
       "name": "ocr-pack0",
       "root": "ocr-pack0",
       "pages": [

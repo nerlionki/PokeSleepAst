@@ -18,6 +18,7 @@ const SOURCES = [
       : source
   ),
   { name: 'bigchi', note: '感谢 bigchi 提供面板概率计算器。', links: [] },
+  { name: '对门佬、GyKai、miku佬', note: '感谢三位分享 Box 数据，为冲分规划 2.0 的算法验证与迭代优化提供了宝贵的真实样本。', links: [] },
 ]
 </script>
 <template>

@@ -1,4 +1,4 @@
-import { DEFAULT_BABY_EFFICIENCY, DEFAULT_COMPLETION_EFFICIENCY, BABY_POKEMON_IDS, validateBabyEfficiency, type BabyEfficiencyOptions } from './babyEfficiency'
+import { DEFAULT_BABY_EFFICIENCY, DEFAULT_COMPLETION_EFFICIENCY, BABY_POKEMON_IDS, restoreEfficiencyOptions, validateBabyEfficiency, type BabyEfficiencyOptions } from './babyEfficiency'
 import type { CatchPurpose } from './catch'
 import type { CompletionSelectionMode } from './completionEfficiency'
 import { newUid } from './uid'
@@ -22,7 +22,7 @@ export function normalizeEncounterGoals(saved: unknown): EncounterGoal[] {
   return saved.flatMap((row): EncounterGoal[] => {
     if (!row || !['catch', 'candy', 'sleep'].includes(row.purpose) || !row.options) return []
     const defaults = row.purpose === 'sleep' ? DEFAULT_COMPLETION_EFFICIENCY : DEFAULT_BABY_EFFICIENCY
-    const options = { ...defaults, ...row.options } as BabyEfficiencyOptions
+    const options = restoreEfficiencyOptions(defaults, row.options)
     if (row.purpose !== 'sleep') {
       delete options.completionTarget
       if (!BABY_POKEMON_IDS.includes(options.pokeId)) options.pokeId = DEFAULT_BABY_EFFICIENCY.pokeId

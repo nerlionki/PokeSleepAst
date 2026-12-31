@@ -13,6 +13,8 @@ import { useProductionActivity } from '../../composables/useProductionActivity'
 import { useBoxStore } from '../../stores/box'
 import { useSettingsStore } from '../../stores/settings'
 import { catalogText, gameText, t } from '../../ui/i18n'
+import BoxPickerFilter from './BoxPickerFilter.vue'
+import PokeSprite from '../shared/PokeSprite.vue'
 import CandyBoostStats from '../shared/CandyBoostStats.vue'
 import IngredientIcon from '../shared/IngredientIcon.vue'
 import LevelSelector from '../shared/LevelSelector.vue'
@@ -34,6 +36,10 @@ const showChoices = ref(false)
 
 const available = computed(() => box.pokemon.filter(row => pokeById(row.pokeId)))
 const member = computed(() => available.value.find(row => row.uid === selected.value))
+function closePreview() {
+  open.value = false
+  selected.value = ''
+}
 const levels = computed(() => member.value && !member.value.ocrMissing?.includes('level')
   ? trainingTargetLevels(member.value.level) : [])
 const targetLevel = computed<number | null>({
@@ -106,15 +112,16 @@ const skillName = (id: string) => gameText(SUBSKILLS.find(skill => skill.id === 
 <template>
   <div>
     <button class="btn ghost" type="button" @click="open = true">{{ t('培养预演') }}</button>
-    <Dialog v-if="open" :title="t('培养预演')" @close="open = false">
-      <div v-if="available.length" class="stack">
-        <label class="field">
-          <span>{{ t('从 Box 带入') }}</span>
-          <select v-model="selected">
-            <option value="">{{ t('请选择') }}</option>
-            <option v-for="row in available" :key="row.uid" :value="row.uid">{{ gameText(boxLabel(row)) }} · Lv.{{ row.level }}</option>
-          </select>
-        </label>
+    <Dialog v-if="open" :key="member?.uid ?? 'picker'"
+      :title="member ? t('培养预演') : t('选择宝可梦')"
+      :back-label="member ? t('返回') : undefined" @back="selected = ''" @close="closePreview">
+      <div v-if="member" class="stack">
+        <button type="button" class="btn ghost training-member" @click="selected = ''">
+          <PokeSprite :id="member.pokeId" :shiny="member.shiny" :name="boxLabel(member)" />
+          <strong>{{ gameText(boxLabel(member)) }}</strong>
+          <span>Lv.{{ member.level }}</span>
+          <span class="muted">{{ t('重选') }}</span>
+        </button>
         <label class="field">
           <span>{{ t('培养目标') }}</span>
           <select v-model="goal">
@@ -128,156 +135,166 @@ const skillName = (id: string) => gameText(SUBSKILLS.find(skill => skill.id === 
           <strong>{{ t('目标等级') }}</strong>
           <LevelSelector v-model="targetLevel" :levels="levels" />
         </div>
-        <template v-if="member">
-          <template v-if="milestone">
-            <strong>Lv.{{ member.level }}<template v-if="member.level !== milestone.projected.level"> → Lv.{{ milestone.projected.level }}</template></strong>
-            <p v-if="milestone.projected.level > GAME_LEVEL_MAX" class="muted">
-              {{ t('超过当前游戏等级上限，结果为规划推算。') }}
-            </p>
-            <section v-if="goal !== 'seeds'" class="stack training-yield">
-              <strong>{{ t('培养消耗') }}</strong>
-              <CandyBoostStats v-if="cost && 'costs' in cost" :costs="cost.costs" :quota="cost.quota" highlight-over />
-              <p v-else class="amber">{{ t(cost && 'error' in cost ? cost.error : '请先确认等级和性格。') }}</p>
-            </section>
-            <div v-for="{ level, ingredient } in milestone.ingredients" :key="'ingredient-' + level" class="row">
-              <span class="muted">Lv.{{ level }}</span>
-              <template v-if="ingredient">
-                <IngredientIcon :id="ingredient.id" :name="ingredient.name" small />
-                <span>{{ gameText(ingredient.name) }} ×{{ ingredient.amount }}</span>
-              </template>
-              <span v-else class="muted">{{ t('解锁内容待确认') }}</span>
+        <template v-if="milestone">
+          <strong>Lv.{{ member.level }}<template v-if="member.level !== milestone.projected.level"> → Lv.{{ milestone.projected.level }}</template></strong>
+          <p v-if="milestone.projected.level > GAME_LEVEL_MAX" class="muted">
+            {{ t('超过当前游戏等级上限，结果为规划推算。') }}
+          </p>
+          <section v-if="goal !== 'seeds'" class="stack training-yield">
+            <strong>{{ t('培养消耗') }}</strong>
+            <CandyBoostStats v-if="cost && 'costs' in cost" :costs="cost.costs" :quota="cost.quota" highlight-over />
+            <p v-else class="amber">{{ t(cost && 'error' in cost ? cost.error : '请先确认等级和性格。') }}</p>
+          </section>
+          <div v-for="{ level, ingredient } in milestone.ingredients" :key="'ingredient-' + level" class="row">
+            <span class="muted">Lv.{{ level }}</span>
+            <template v-if="ingredient">
+              <IngredientIcon :id="ingredient.id" :name="ingredient.name" small />
+              <span>{{ gameText(ingredient.name) }} ×{{ ingredient.amount }}</span>
+            </template>
+            <span v-else class="muted">{{ t('解锁内容待确认') }}</span>
+          </div>
+          <div v-for="{ level, id } in milestone.subskills" :key="'subskill-' + level" class="row">
+            <span class="muted">Lv.{{ level }}</span>
+            <template v-if="id">
+              <SubskillIcon :id="id" decorative />
+              <span>{{ skillName(id) }}</span>
+            </template>
+            <span v-else class="muted">{{ t('解锁内容待确认') }}</span>
+          </div>
+          <div v-if="milestone.unlocksHelpingBonus && SUBSKILL_NOTES.helpingBonus" class="row sage">
+            <template v-if="!milestone.subskills.some(row => row.id === 'helpingBonus')">
+              <SubskillIcon id="helpingBonus" decorative />
+              <strong>{{ skillName('helpingBonus') }}</strong>
+            </template>
+            <span>{{ t(SUBSKILL_NOTES.helpingBonus) }}</span>
+          </div>
+          <section v-if="seeds" class="stack training-yield">
+            <div class="training-yield-line">
+              <strong>{{ t('主技能种子') }}</strong>
+              <div class="seed-controls">
+                <button type="button" class="btn ghost" :disabled="!seeds.goldUsed" @click="gold--">−</button>
+                <b>×{{ seeds.goldUsed }}</b>
+                <button type="button" class="btn ghost" :disabled="seeds.goldUsed >= seeds.maxGold" @click="gold++">+</button>
+              </div>
             </div>
-            <div v-for="{ level, id } in milestone.subskills" :key="'subskill-' + level" class="row">
-              <span class="muted">Lv.{{ level }}</span>
-              <template v-if="id">
-                <SubskillIcon :id="id" decorative />
-                <span>{{ skillName(id) }}</span>
-              </template>
-              <span v-else class="muted">{{ t('解锁内容待确认') }}</span>
+            <div v-if="seeds.before && seeds.skillName" class="training-yield-line muted">
+              <span>{{ gameText(seeds.skillName) }}</span>
+              <span>Lv.{{ seeds.before }}<template v-if="seeds.before !== seeds.after"> → Lv.{{ seeds.after }}</template></span>
             </div>
-            <div v-if="milestone.unlocksHelpingBonus && SUBSKILL_NOTES.helpingBonus" class="row sage">
-              <template v-if="!milestone.subskills.some(row => row.id === 'helpingBonus')">
-                <SubskillIcon id="helpingBonus" decorative />
-                <strong>{{ skillName('helpingBonus') }}</strong>
-              </template>
-              <span>{{ t(SUBSKILL_NOTES.helpingBonus) }}</span>
+            <div v-for="effect in seeds.effects" :key="effect.label" class="training-yield-line">
+              <span>{{ gameText(effect.label) }}</span>
+              <span>{{ gameText(effect.from) }} → {{ gameText(effect.to) }}</span>
             </div>
-            <section v-if="seeds" class="stack training-yield">
-              <div class="training-yield-line">
-                <strong>{{ t('主技能种子') }}</strong>
-                <div class="seed-controls">
-                  <button type="button" class="btn ghost" :disabled="!seeds.goldUsed" @click="gold--">−</button>
-                  <b>×{{ seeds.goldUsed }}</b>
-                  <button type="button" class="btn ghost" :disabled="seeds.goldUsed >= seeds.maxGold" @click="gold++">+</button>
+            <div class="training-yield-line">
+              <strong>{{ t('副技能种子') }}</strong>
+              <div class="seed-controls">
+                <button type="button" class="btn ghost" :disabled="!seeds.upgrades.length" @click="silverSlots.pop()">−</button>
+                <b>×{{ seeds.upgrades.length }}</b>
+                <button type="button" class="btn ghost" :disabled="!seeds.choices.length" @click="showChoices = !showChoices">{{ showChoices && seeds.choices.length ? '⌃' : '+' }}</button>
+              </div>
+            </div>
+            <div v-for="(step, index) in seeds.upgrades" :key="index" class="row sage">
+              <SubskillIcon :id="step.to" decorative />
+              <span>{{ skillName(step.from) }} → {{ skillName(step.to) }}</span>
+            </div>
+            <p v-if="seeds.missingSubs" class="muted">{{ t('请先确认全部副技能。') }}</p>
+            <p v-else-if="!seeds.choices.length" class="muted">{{ t('没有可升级的副技能。') }}</p>
+            <template v-else-if="showChoices">
+              <p class="muted">{{ t('选择要预演的升级结果，游戏内随机升级。') }}</p>
+              <button v-for="choice in seeds.choices" :key="choice.index + '-' + choice.to" type="button"
+                class="btn ghost seed-choice" @click="upgrade(choice.index, choice.count)">
+                <SubskillIcon :id="choice.to" decorative />
+                <span>{{ skillName(choice.from) }} → {{ skillName(choice.to) }}</span>
+                <b>×{{ choice.count }}</b>
+              </button>
+            </template>
+          </section>
+          <section class="stack training-yield">
+            <div class="row">
+              <strong>{{ t(goal === 'seeds' || (combined && seedOnlyYield) ? '种子收益' : '培养收益') }}</strong>
+              <span class="muted">{{ t(productionSettings.period === 'week' ? '每周' : '每日') }}</span>
+            </div>
+            <ToggleField v-model="activityEnabled" label="计入活动加成" :disabled="!ready" />
+            <template v-if="activityEnabled && result && 'activities' in result">
+              <p v-if="!result.activities.length" class="muted">{{ t('当前个体没有适用的产能加成。') }}</p>
+              <div v-for="(group, index) in result.activities" :key="index" class="training-bonuses stack">
+                <div class="row">
+                  <strong v-for="event in group.events" :key="event.id">{{ catalogText('活动标题', event.id, event.name) }}</strong>
+                  <strong v-if="group.custom">{{ t('自定义') }}</strong>
                 </div>
-              </div>
-              <div v-if="seeds.before && seeds.skillName" class="training-yield-line muted">
-                <span>{{ gameText(seeds.skillName) }}</span>
-                <span>Lv.{{ seeds.before }}<template v-if="seeds.before !== seeds.after"> → Lv.{{ seeds.after }}</template></span>
-              </div>
-              <div v-for="effect in seeds.effects" :key="effect.label" class="training-yield-line">
-                <span>{{ gameText(effect.label) }}</span>
-                <span>{{ gameText(effect.from) }} → {{ gameText(effect.to) }}</span>
-              </div>
-              <div class="training-yield-line">
-                <strong>{{ t('副技能种子') }}</strong>
-                <div class="seed-controls">
-                  <button type="button" class="btn ghost" :disabled="!seeds.upgrades.length" @click="silverSlots.pop()">−</button>
-                  <b>×{{ seeds.upgrades.length }}</b>
-                  <button type="button" class="btn ghost" :disabled="!seeds.choices.length" @click="showChoices = !showChoices">{{ showChoices && seeds.choices.length ? '⌃' : '+' }}</button>
-                </div>
-              </div>
-              <div v-for="(step, index) in seeds.upgrades" :key="index" class="row sage">
-                <SubskillIcon :id="step.to" decorative />
-                <span>{{ skillName(step.from) }} → {{ skillName(step.to) }}</span>
-              </div>
-              <p v-if="seeds.missingSubs" class="muted">{{ t('请先确认全部副技能。') }}</p>
-              <p v-else-if="!seeds.choices.length" class="muted">{{ t('没有可升级的副技能。') }}</p>
-              <template v-else-if="showChoices">
-                <p class="muted">{{ t('选择要预演的升级结果，游戏内随机升级。') }}</p>
-                <button v-for="choice in seeds.choices" :key="choice.index + '-' + choice.to" type="button"
-                  class="btn ghost seed-choice" @click="upgrade(choice.index, choice.count)">
-                  <SubskillIcon :id="choice.to" decorative />
-                  <span>{{ skillName(choice.from) }} → {{ skillName(choice.to) }}</span>
-                  <b>×{{ choice.count }}</b>
-                </button>
-              </template>
-            </section>
-            <section class="stack training-yield">
-              <div class="row">
-                <strong>{{ t(goal === 'seeds' || (combined && seedOnlyYield) ? '种子收益' : '培养收益') }}</strong>
-                <span class="muted">{{ t(productionSettings.period === 'week' ? '每周' : '每日') }}</span>
-              </div>
-              <ToggleField v-model="activityEnabled" label="计入活动加成" :disabled="!ready" />
-              <template v-if="activityEnabled && result && 'activities' in result">
-                <p v-if="!result.activities.length" class="muted">{{ t('当前个体没有适用的产能加成。') }}</p>
-                <div v-for="(group, index) in result.activities" :key="index" class="training-bonuses stack">
-                  <div class="row">
-                    <strong v-for="event in group.events" :key="event.id">{{ catalogText('活动标题', event.id, event.name) }}</strong>
-                    <strong v-if="group.custom">{{ t('自定义') }}</strong>
+                <span v-if="group.range" class="muted">{{ group.range }}</span>
+                <template v-for="row in group.bonuses" :key="row.key + (row.item || '')">
+                  <div v-if="row.key !== 'skillIngredientMultiplier'" class="training-yield-line">
+                    <span>{{ t(row.label) }} <template v-if="row.item">{{ gameText(row.item) }}</template></span>
+                    <strong class="sage">{{ row.value }}</strong>
                   </div>
-                  <span v-if="group.range" class="muted">{{ group.range }}</span>
-                  <template v-for="row in group.bonuses" :key="row.key + (row.item || '')">
-                    <div v-if="row.key !== 'skillIngredientMultiplier'" class="training-yield-line">
-                      <span>{{ t(row.label) }} <template v-if="row.item">{{ gameText(row.item) }}</template></span>
-                      <strong class="sage">{{ row.value }}</strong>
-                    </div>
-                  </template>
-                  <div v-if="group.levels" class="training-yield-line">
-                    <span>{{ t('活动期间主技能等级') }}</span>
-                    <strong>Lv.{{ group.levels.before }} → Lv.{{ group.levels.after }}</strong>
-                  </div>
-                </div>
-              </template>
-            </section>
-            <p v-if="result && 'error' in result" class="amber" role="alert">{{ t(result.error) }}</p>
-            <section v-else-if="result && 'metrics' in result" class="stack" aria-live="polite">
-              <div v-if="combined" class="row">
-                <button type="button" class="btn" :class="{ ghost: seedOnlyYield }" @click="seedOnlyYield = false">{{ t('升级和种子') }}</button>
-                <button type="button" class="btn" :class="{ ghost: !seedOnlyYield }" @click="seedOnlyYield = true">Lv.{{ milestone.projected.level }} · {{ t('仅看种子收益') }}</button>
-              </div>
-              <div v-if="result.carryBonus" class="training-yield-line">
-                <span>{{ t('副技能持有上限加成') }}</span>
-                <strong class="sage">{{ result.carryBonus > 0 ? '+' : '' }}{{ result.carryBonus }}</strong>
-              </div>
-              <div v-for="metric in summary" :key="metric.key" class="training-yield-line">
-                <span>{{ t(metric.label) }}</span>
-                <strong :class="deltaColor(metric.delta)">{{ signed(metric.delta) }}</strong>
-              </div>
-              <div v-if="result.ingredients.length" class="stack training-yield">
-                <div class="training-yield-line">
-                  <strong>{{ t('自然食材产量') }}</strong>
-                  <strong :class="deltaColor(naturalFoodDelta)">{{ signed(naturalFoodDelta) }}</strong>
-                </div>
-                <div v-for="food in result.ingredients" :key="food.name" class="training-yield-line">
-                  <span>{{ gameText(ingredientLabel(food.name)) }} <span v-if="food.added" class="sage">{{ t('新增') }}</span></span>
-                  <div class="food-values">
-                    <span class="muted">{{ formatOverviewAmount(food.before) }} → {{ formatOverviewAmount(food.after) }}</span>
-                    <b :class="deltaColor(food.delta)">{{ signed(food.delta) }}</b>
-                  </div>
-                </div>
-              </div>
-              <p class="muted">
-                {{ t('活动加成独立设置，其余产能设置沿用个体对比。') }}
-                <template v-if="member.tune?.carryMode === 'full'">{{ t('全时满包') }}</template>
-                <template v-else-if="member.tune?.carryMode === 'unlimited'">{{ t('无持有上限') }}</template>
-                <template v-else-if="productionSettings.sleepStart !== productionSettings.sleepEnd">
-                  {{ t('清醒时及时收取，睡眠期间按持有上限估算满包影响。') }}
-                  {{ productionSettings.sleepStart }}–{{ productionSettings.sleepEnd }}
                 </template>
-              </p>
-            </section>
-          </template>
-          <p v-else class="muted">{{ t(member.ocrMissing?.includes('level') ? '请先确认等级。' : '这个目标已没有下一档。') }}</p>
+                <div v-if="group.levels" class="training-yield-line">
+                  <span>{{ t('活动期间主技能等级') }}</span>
+                  <strong>Lv.{{ group.levels.before }} → Lv.{{ group.levels.after }}</strong>
+                </div>
+              </div>
+            </template>
+          </section>
+          <p v-if="result && 'error' in result" class="amber" role="alert">{{ t(result.error) }}</p>
+          <section v-else-if="result && 'metrics' in result" class="stack" aria-live="polite">
+            <div v-if="combined" class="row">
+              <button type="button" class="btn" :class="{ ghost: seedOnlyYield }" @click="seedOnlyYield = false">{{ t('升级和种子') }}</button>
+              <button type="button" class="btn" :class="{ ghost: !seedOnlyYield }" @click="seedOnlyYield = true">Lv.{{ milestone.projected.level }} · {{ t('仅看种子收益') }}</button>
+            </div>
+            <div v-if="result.carryBonus" class="training-yield-line">
+              <span>{{ t('副技能持有上限加成') }}</span>
+              <strong class="sage">{{ result.carryBonus > 0 ? '+' : '' }}{{ result.carryBonus }}</strong>
+            </div>
+            <div v-for="metric in summary" :key="metric.key" class="training-yield-line">
+              <span>{{ t(metric.label) }}</span>
+              <strong :class="deltaColor(metric.delta)">{{ signed(metric.delta) }}</strong>
+            </div>
+            <div v-if="result.ingredients.length" class="stack training-yield">
+              <div class="training-yield-line">
+                <strong>{{ t('自然食材产量') }}</strong>
+                <strong :class="deltaColor(naturalFoodDelta)">{{ signed(naturalFoodDelta) }}</strong>
+              </div>
+              <div v-for="food in result.ingredients" :key="food.name" class="training-yield-line">
+                <span>{{ gameText(ingredientLabel(food.name)) }} <span v-if="food.added" class="sage">{{ t('新增') }}</span></span>
+                <div class="food-values">
+                  <span class="muted">{{ formatOverviewAmount(food.before) }} → {{ formatOverviewAmount(food.after) }}</span>
+                  <b :class="deltaColor(food.delta)">{{ signed(food.delta) }}</b>
+                </div>
+              </div>
+            </div>
+            <p class="muted">
+              {{ t('活动加成独立设置，其余产能设置沿用个体对比。') }}
+              <template v-if="member.tune?.carryMode === 'full'">{{ t('全时满包') }}</template>
+              <template v-else-if="member.tune?.carryMode === 'unlimited'">{{ t('无持有上限') }}</template>
+              <template v-else-if="productionSettings.sleepStart !== productionSettings.sleepEnd">
+                {{ t('清醒时及时收取，睡眠期间按持有上限估算满包影响。') }}
+                {{ productionSettings.sleepStart }}–{{ productionSettings.sleepEnd }}
+              </template>
+            </p>
+          </section>
         </template>
+        <p v-else class="muted">{{ t(member.ocrMissing?.includes('level') ? '请先确认等级。' : '这个目标已没有下一档。') }}</p>
         <p v-if="settingsError" class="amber" role="alert">{{ t(settingsError) }}</p>
       </div>
+      <BoxPickerFilter v-else-if="available.length" :pokemon="available" v-slot="{ rows }">
+        <button v-for="row in rows" :key="row.uid" type="button" class="btn ghost training-member"
+          @click="selected = row.uid">
+          <PokeSprite :id="row.pokeId" :shiny="row.shiny" :name="boxLabel(row)" />
+          <strong>{{ gameText(boxLabel(row)) }}</strong>
+          <span>Lv.{{ row.level }}</span>
+          <span class="muted" aria-hidden="true">›</span>
+        </button>
+      </BoxPickerFilter>
       <p v-else class="muted">{{ t('先在 Box 加入可计算的个体。') }}</p>
     </Dialog>
   </div>
 </template>
 
 <style scoped>
+.training-member { display: flex; width: 100%; min-height: 48px; height: auto; gap: 10px; align-items: center; }
+.training-member strong { flex: 1; min-width: 0; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+.training-member span { flex: none; }
 .training-bonuses {
   border-left: 3px solid var(--line);
   padding-left: 10px;

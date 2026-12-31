@@ -8,7 +8,7 @@ type Dish = { ingredients: readonly {id:number,count:number}[] }
 export interface RosterMove { team:string[], score:number, servings:number, gain:number }
 
 function lineupProduction(team:string[],members:Map<string,ScoreRequest['box'][number]>,
-  profiles:Map<string,FastProfile>,request:ScoreRequest) {
+  profiles:ReadonlyMap<string,FastProfile>,request:ScoreRequest) {
   const helping=teamHelpingBonus(team.map(uid=>members.get(uid)!),request.settings.helpingBonus)
   let score=0, berries=0
   for(const uid of team) {
@@ -18,6 +18,40 @@ function lineupProduction(team:string[],members:Map<string,ScoreRequest['box'][n
     berries+=(profile.berryEnergy??0)*speed
   }
   return {score,berries}
+}
+
+// Once the last meal is over, food cannot fund another dish. Price the
+// whole roster so that losing a Helping Bonus counts against the replacement.
+export function closingTeam(request:ScoreRequest,profiles:ReadonlyMap<string,FastProfile>,team:string[]) {
+  const members=new Map(request.box.map(m=>[m.uid,m]))
+  const slot=team.findIndex(uid=>profiles.get(uid)?.healer && !request.options.fixed?.includes(uid))
+  if(slot<0)return
+  let best=lineupProduction(team,members,profiles,request).berries
+  let selected:string[]|undefined
+  for(const [uid,p] of profiles){
+    if(p.healer || team.includes(uid))continue
+    const variant=team.slice()
+    variant[slot]=uid
+    if(teamRestrictionError(variant.map(id=>members.get(id)!)))continue
+    const {berries}=lineupProduction(variant,members,profiles,request)
+    if(berries>best){ best=berries; selected=variant }
+  }
+  return selected
+}
+
+// With little margin over easy, test a second Helping Bonus in the
+// closing shift. Fixed members and the entire incoming roster stay legal.
+export function closingBonusPair(request:ScoreRequest,profiles:ReadonlyMap<string,FastProfile>,team:string[]) {
+  const members=new Map(request.box.map(m=>[m.uid,m]))
+  const energy=(uid:string)=>profiles.get(uid)?.berryEnergy??0
+  const outgoing=team.filter(uid=>!request.options.fixed?.includes(uid)).sort((a,b)=>energy(a)-energy(b)).slice(0,2)
+  if(outgoing.length<2 || !outgoing.some(id=>profiles.get(id)?.healer) ||
+      outgoing.every(id=>profiles.get(id)?.subs?.includes('helpingBonus')))return
+  const incoming=[...profiles].filter(([id,p])=>!team.includes(id) && !p.healer && p.subs?.includes('helpingBonus'))
+    .map(([id])=>id).sort((a,b)=>energy(b)-energy(a)).slice(0,2)
+  if(incoming.length!==2)return
+  const variant=team.map(id=>incoming[outgoing.indexOf(id)]??id)
+  if(!teamRestrictionError(variant.map(id=>members.get(id)!)))return variant
 }
 
 // The shorter search lacks the all-day annealing lane. Test a single
